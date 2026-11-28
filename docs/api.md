@@ -114,7 +114,7 @@ All report endpoints require an `ADMIN` JWT.
 
 ## MCP bridge
 
-- `POST /api/mcp` — read-only MCP server over Streamable HTTP (stateless). See `docs/mcp.md`.
+- `POST /api/mcp` — read-only MCP server over Streamable HTTP (stateless) + opt-in one-time `approve_plan`. Full control not implemented; paid Remote Assist design in `docs/remote-assist.md`. See `docs/mcp.md`.
 - Auth: `X-MCP-Token` (env `MCP_TOKEN`) or an ADMIN JWT bearer token.
 - Tools: `panel_status`, `list_users`, `list_nodes`, `health_summary`, `list_inbounds`,
   `list_subscription_templates`, `geodata_search`.
