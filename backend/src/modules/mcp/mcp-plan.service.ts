@@ -20,6 +20,9 @@ export type McpActor = {
   email?: string;
   role: Role;
   organizationId?: string | null;
+  // Only set for a remote-assist session; node tools require nodes=true.
+  scope?: { panel?: boolean; nodes?: boolean; root?: boolean };
+  remoteAssistSessionId?: string;
 };
 
 export type UserStatusPlan = {

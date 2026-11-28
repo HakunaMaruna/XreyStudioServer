@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { createHash, timingSafeEqual } from 'crypto';
 import { getJwtSecret } from '../../common/env';
 import { McpActor } from './mcp-plan.service';
+import { hashRemoteAssistToken } from '../remote-assist/signature';
 
 @Injectable()
 export class McpGuard implements CanActivate {
@@ -22,6 +23,28 @@ export class McpGuard implements CanActivate {
       for (const candidate of [mcpToken, bearer]) {
         if (candidate && this.matches(candidate, expected)) {
           req.mcpActor = await this.actorFromMcpToken(candidate);
+          return true;
+        }
+      }
+    }
+
+    // Короткоживущий токен удалённого помощника: не JWT и не пароль пользователя.
+    if (bearer) {
+      const session = await this.prisma.remoteAssistSession.findUnique({
+        where: { tokenHash: hashRemoteAssistToken(bearer) },
+        select: { id: true, actorEmail: true, organizationId: true, scope: true, status: true, expiresAt: true },
+      });
+      if (session && session.status === 'ACTIVE' && session.expiresAt.getTime() > Date.now()) {
+        const scope = (session.scope || {}) as { panel?: boolean; nodes?: boolean; root?: boolean };
+        if (scope.panel !== false) {
+          req.mcpActor = {
+            userId: `remote-assist:${session.id}`,
+            email: session.actorEmail,
+            role: Role.ADMIN,
+            organizationId: session.organizationId,
+          };
+          req.remoteAssistSessionId = session.id;
+          req.remoteAssistScope = scope;
           return true;
         }
       }

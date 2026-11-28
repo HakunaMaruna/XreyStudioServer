@@ -39,6 +39,7 @@ import { HealthChecksModule } from './modules/health-checks/health-checks.module
 import { SubscriptionTemplatesModule } from './modules/subscription-templates/subscription-templates.module';
 import { GeodataModule } from './modules/geodata/geodata.module';
 import { McpModule } from './modules/mcp/mcp.module';
+import { RemoteAssistModule } from './modules/remote-assist/remote-assist.module';
 import { ControlModule } from './modules/control/control.module';
 import { WizardModule } from './modules/wizard/wizard.module';
 import { CheburcheckModule } from './modules/cheburcheck/cheburcheck.module';
@@ -99,6 +100,7 @@ import { UserGroupsModule } from './modules/user-groups/user-groups.module';
     SubscriptionTemplatesModule,
     GeodataModule,
     McpModule,
+    RemoteAssistModule,
     ControlModule,
     WizardModule,
     CheburcheckModule,

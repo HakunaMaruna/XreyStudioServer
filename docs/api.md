@@ -465,3 +465,20 @@ curl -fsS -X POST -H "Authorization: Bearer $XSS_ADMIN_TOKEN" \
 
 Keep the JWT out of shell history and logs. The `scripts/snapshot.sh` CLI wraps these endpoints;
 see [snapshots.md](snapshots.md) for the terminal and offline workflow.
+
+## Remote assist (v2.60.12)
+
+Tenant side (ADMIN/OPERATOR):
+
+- `POST /api/remote-assist/sessions` — create a session (`scope`, `note`, `ttlMs`); returns `{ session, token, greeting }`. The raw token is returned once; only its hash and an encrypted copy are stored.
+- `GET /api/remote-assist/sessions` — list own sessions.
+- `POST /api/remote-assist/sessions/:id/revoke` — revoke immediately.
+- `GET/POST /api/remote-assist/sessions/:id/messages` — tenant chat.
+
+Master side (ADMIN):
+
+- `POST /api/remote-assist/requests` — signed tenant request (HMAC-SHA256 with `REMOTE_ASSIST_MASTER_TOKEN`), 202 queued. Checks timestamp, nonce replay, callback URL SSRF and scope.
+- `GET /api/remote-assist/requests?status=QUEUED` — list requests.
+- `POST /api/remote-assist/requests/:id/approve` — approve with optional `scope` (`panel`, `nodes`); only after this the session becomes ACTIVE.
+- `GET/POST /api/remote-assist/requests/:id/messages` — owner view of the chat.
+- `GET /api/remote-assist/assistant/sessions`, `POST /api/remote-assist/assistant/messages`, `POST /api/remote-assist/assistant/notified/:requestId` — automated agent endpoints, authenticated with `x-assistant-token` (`REMOTE_ASSIST_ASSISTANT_TOKEN`), no user JWT.

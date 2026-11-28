@@ -10,6 +10,7 @@ import { CreateTemplateDto } from './modules/subscription-templates/dto/template
 import { PublishPluginDto } from './modules/plugins/dto/publish-plugin.dto';
 import { StorePublishDto } from './modules/store/dto/store-publish.dto';
 import { TrafficReportDto } from './modules/traffic/dto/traffic.dto';
+import { RemoteAssistRequestDto } from './modules/remote-assist/dto/remote-assist.dto';
 
 function errors(dto: new () => object, value: unknown) {
   return validateSync(plainToInstance(dto, value, { enableImplicitConversion: false }));
@@ -49,6 +50,24 @@ describe('DTO validation for user-supplied payloads', () => {
     expect(errors(UpdateNodeDto, { port: 70000 })).toHaveLength(1);
     expect(errors(UpdateNodeDto, { address: '203.0.113.10', port: 9090, agentUrl: 'http://203.0.113.10:9090' })).toHaveLength(0);
     expect(errors(CreateNodeDto, { name: 'n', address: '127.0.0.1' })).toHaveLength(0);
+  });
+
+  it('requires a signed HTTPS request body for remote assist', () => {
+    const valid = {
+      requestId: 'eb07edf8-5fdd-450d-8a28-276cf0064ee5',
+      sessionId: 'b300ae4a-0ce9-4fee-8182-37c74b776105',
+      callbackUrl: 'https://panel.example/api/mcp',
+      tenantPanelUrl: 'https://panel.example',
+      scope: { panel: true, nodes: false, root: false },
+      requestedBy: { userId: 'eb07edf8-5fdd-450d-8a28-276cf0064ee5', email: 'admin@example.com', organizationId: null },
+      expiresAt: '2030-01-01T00:00:00.000Z',
+      nonce: 'abc',
+      timestamp: 1795889000000,
+      signature: 'aa'.repeat(32),
+    };
+    expect(errors(RemoteAssistRequestDto, valid)).toHaveLength(0);
+    expect(errors(RemoteAssistRequestDto, { ...valid, callbackUrl: 'http://panel.example/api/mcp' })).toHaveLength(1);
+    expect(errors(RemoteAssistRequestDto, { ...valid, timestamp: 0 })).toHaveLength(1);
   });
 
   it('validates traffic report periods and bounds', () => {

@@ -17,7 +17,11 @@ export class McpController {
     if (!actor?.userId || !actor.role) {
       throw new UnauthorizedException('MCP request has no authenticated actor');
     }
-    const server = this.service.createServer(actor);
+    const server = this.service.createServer({
+      ...actor,
+      scope: req.remoteAssistScope,
+      remoteAssistSessionId: req.remoteAssistSessionId,
+    });
     res.once('close', () => {
       void server.close().catch(() => undefined);
     });

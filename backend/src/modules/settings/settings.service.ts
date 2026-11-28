@@ -16,6 +16,11 @@ export type PanelSettings = {
   sessionMinutes: number;
   updateCheckEnabled: boolean;
   updateChannel: 'stable' | 'dev';
+  remoteAssistEnabled: boolean;
+  remoteAssistMasterUrl: string;
+  remoteAssistTtlMs: number;
+  remoteAssistChannel: 'telegram' | 'chat';
+  remoteAssistPlanRequired: boolean;
 };
 
 const DEFAULTS: PanelSettings = {
@@ -30,6 +35,11 @@ const DEFAULTS: PanelSettings = {
   sessionMinutes: 15,
   updateCheckEnabled: true,
   updateChannel: 'stable',
+  remoteAssistEnabled: false,
+  remoteAssistMasterUrl: 'https://msc.h2onetwork.pro',
+  remoteAssistTtlMs: 3600000,
+  remoteAssistChannel: 'telegram',
+  remoteAssistPlanRequired: true,
 };
 
 const FILE = process.env.SETTINGS_FILE || path.resolve(process.env.BACKUP_DIR || 'backups', 'panel-settings.json');
@@ -57,6 +67,21 @@ export class SettingsService {
     }
     if (patch.language && !['ru', 'en'].includes(patch.language)) delete patch.language;
     if (patch.theme && !['dark', 'light'].includes(patch.theme)) delete patch.theme;
+    if (patch.remoteAssistMasterUrl !== undefined) {
+      try {
+        const url = new URL(patch.remoteAssistMasterUrl);
+        const host = url.hostname.toLowerCase();
+        const privateHost = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.6[4-9]\.|0\.0\.0\.0|::1|\[::1\]|fc|fd|fe80)/.test(host) || host.endsWith('.local');
+        if (url.protocol !== 'https:' || url.username || url.password || privateHost) {
+          delete patch.remoteAssistMasterUrl;
+        }
+      } catch {
+        delete patch.remoteAssistMasterUrl;
+      }
+    }
+    if (patch.remoteAssistChannel && !['telegram', 'chat'].includes(patch.remoteAssistChannel)) {
+      delete patch.remoteAssistChannel;
+    }
     const channel = patch.updateChannel ?? current.updateChannel;
     const next: PanelSettings = {
       ...current,
@@ -65,6 +90,11 @@ export class SettingsService {
       sessionMinutes: Math.min(1440, Math.max(1, Number(patch.sessionMinutes ?? current.sessionMinutes))),
       updateChannel: channel === 'dev' ? 'dev' : 'stable',
       updateCheckEnabled: Boolean(patch.updateCheckEnabled ?? current.updateCheckEnabled),
+      remoteAssistEnabled: Boolean(patch.remoteAssistEnabled ?? current.remoteAssistEnabled),
+      remoteAssistMasterUrl: patch.remoteAssistMasterUrl ?? current.remoteAssistMasterUrl,
+      remoteAssistTtlMs: Math.min(24 * 3600000, Math.max(15 * 60000, Number(patch.remoteAssistTtlMs ?? current.remoteAssistTtlMs))),
+      remoteAssistChannel: patch.remoteAssistChannel ?? current.remoteAssistChannel,
+      remoteAssistPlanRequired: Boolean(patch.remoteAssistPlanRequired ?? current.remoteAssistPlanRequired),
     };
     await fs.mkdir(path.dirname(FILE), { recursive: true });
     await fs.writeFile(FILE, JSON.stringify(next, null, 2));

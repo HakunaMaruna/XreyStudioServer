@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { APP_VERSION } from '../../version';
 import { McpActor, McpPlanService } from './mcp-plan.service';
+import { AgentClientService } from '../config/agent-client.service';
 
 const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
 const toolError = (error: unknown) => ({
@@ -16,7 +17,11 @@ const toolError = (error: unknown) => ({
 
 @Injectable()
 export class McpService {
-  constructor(private prisma: PrismaService, private plans: McpPlanService) {}
+  constructor(
+    private prisma: PrismaService,
+    private plans: McpPlanService,
+    private agentClient: AgentClientService,
+  ) {}
 
   createServer(actor: McpActor) {
     const server = new McpServer(
@@ -239,6 +244,92 @@ export class McpService {
         }
       },
     );
+
+    // Node diagnostics are available only when the owner explicitly granted
+    // nodes=true for this remote-assist session. All calls go through the panel's
+    // agent client: no SSH credentials or agent secrets are exposed to MCP.
+    if (actor.scope?.nodes === true) {
+      const nodeWhere = () => (actor.organizationId ? { organizationId: actor.organizationId } : {});
+      const findNode = async (nodeId: string) => {
+        const node = await this.prisma.node.findFirst({ where: { id: nodeId, ...nodeWhere() } });
+        if (!node) throw new Error('Node not found in your organization');
+        return node;
+      };
+
+      tool(
+        'list_nodes',
+        { description: 'List nodes in your organization with status, version and last error (no secrets)' },
+        async () => {
+          const nodes = await this.prisma.node.findMany({
+            where: nodeWhere(),
+            select: {
+              id: true, name: true, address: true, status: true, agentVersion: true,
+              lastError: true, lastSeenAt: true, organizationId: true,
+            },
+            take: 100,
+          });
+          return text(nodes);
+        },
+      );
+
+      tool(
+        'node_health',
+        {
+          description: 'Live health of one node through the panel agent client',
+          inputSchema: { nodeId: z.string().uuid() },
+        },
+        async ({ nodeId }: { nodeId: string }) => {
+          try {
+            const node = await findNode(nodeId);
+            const health = await this.agentClient.health(node);
+            return text({ node: { id: node.id, name: node.name, status: node.status }, health });
+          } catch (error) {
+            return toolError(error);
+          }
+        },
+      );
+
+      tool(
+        'node_logs',
+        {
+          description: 'Recent logs from a node (read-only)',
+          inputSchema: {
+            nodeId: z.string().uuid(),
+            service: z.enum(['xray', 'singbox']),
+            lines: z.number().int().min(1).max(200).optional(),
+          },
+        },
+        async ({ nodeId, service, lines }: { nodeId: string; service: 'xray' | 'singbox'; lines?: number }) => {
+          try {
+            const node = await findNode(nodeId);
+            const logs = await this.agentClient.getLogs(node, service, lines ?? 50);
+            return text(logs);
+          } catch (error) {
+            return toolError(error);
+          }
+        },
+      );
+
+      tool(
+        'node_revisions',
+        {
+          description: 'Recent applied config revisions for a node (read-only)',
+          inputSchema: { nodeId: z.string().uuid() },
+        },
+        async ({ nodeId }: { nodeId: string }) => {
+          try {
+            await findNode(nodeId);
+            const revisions = await this.prisma.configRevision.findMany({
+              where: { nodeId }, orderBy: { version: 'desc' }, take: 20,
+              select: { id: true, version: true, createdAt: true, applied: true },
+            });
+            return text(revisions);
+          } catch (error) {
+            return toolError(error);
+          }
+        },
+      );
+    }
 
     return server;
   }

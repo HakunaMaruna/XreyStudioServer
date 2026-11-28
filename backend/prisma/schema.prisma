@@ -9,26 +9,26 @@ datasource db {
 }
 
 model Organization {
-  id                 String              @id @default(uuid())
-  name               String
-  slug               String              @unique
-  branding           Json?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  users              User[]
-  nodes              Node[]
-  squads             Squad[]
-  configProfiles     ConfigProfile[]
+  id                    String                 @id @default(uuid())
+  name                  String
+  slug                  String                 @unique
+  branding              Json?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  users                 User[]
+  nodes                 Node[]
+  squads                Squad[]
+  configProfiles        ConfigProfile[]
   subscriptionTemplates SubscriptionTemplate[]
-  rules              Rule[]
-  apiTokens          ApiToken[]
-  notificationRoutes NotificationRoute[]
-  routingProfiles    RoutingProfile[]
-  dnsProfiles        DnsProfile[]
-  balancers          Balancer[]
-  reverseTunnels     ReverseTunnel[]
-  vpnApps            VpnApp[]
-  chains             ProxyChain[]
+  rules                 Rule[]
+  apiTokens             ApiToken[]
+  notificationRoutes    NotificationRoute[]
+  routingProfiles       RoutingProfile[]
+  dnsProfiles           DnsProfile[]
+  balancers             Balancer[]
+  reverseTunnels        ReverseTunnel[]
+  vpnApps               VpnApp[]
+  chains                ProxyChain[]
 }
 
 model User {
@@ -96,21 +96,21 @@ model RefreshToken {
 }
 
 model Node {
-  id                   String           @id @default(uuid())
+  id                   String              @id @default(uuid())
   name                 String
   address              String
-  port                 Int              @default(443)
+  port                 Int                 @default(443)
   agentUrl             String?
   tokenHash            String
   agentSecret          String?
   jumpNodeId           String?
   ipv6Addresses        Json?
-  ipv6Enabled          Boolean       @default(false)
-  clientIpv6Enabled    Boolean       @default(true)
+  ipv6Enabled          Boolean             @default(false)
+  clientIpv6Enabled    Boolean             @default(true)
   ipv6Address          String?
   ipv6VerifiedAt       DateTime?
   ipv6LastError        String?
-  status               NodeStatus       @default(OFFLINE)
+  status               NodeStatus          @default(OFFLINE)
   lastSeenAt           DateTime?
   lastError            String?
   xrayVersion          String?
@@ -126,13 +126,13 @@ model Node {
   inbounds             Inbound[]
   revisions            ConfigRevision[]
   organizationId       String?
-  organization         Organization?    @relation(fields: [organizationId], references: [id])
+  organization         Organization?       @relation(fields: [organizationId], references: [id])
   configProfiles       ConfigProfile[]
   cheburchecks         CheburcheckResult[]
   reverseTunnels       ReverseTunnel[]
-  chainHops            ProxyChainHop[] @relation("ChainHopNode")
-  createdAt            DateTime         @default(now())
-  updatedAt            DateTime         @updatedAt
+  chainHops            ProxyChainHop[]     @relation("ChainHopNode")
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   @@index([organizationId])
   @@index([status])
@@ -187,12 +187,12 @@ model Inbound {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  fallbacks  InboundFallback[] @relation("InboundFallbacks")
-  fallbackOf InboundFallback[] @relation("FallbackChildren")
-  clients    InboundClient[]
-  squadLinks InboundSquad[]
-  reverseTunnels ReverseTunnel[]
-  rules      Rule[]
+  fallbacks       InboundFallback[] @relation("InboundFallbacks")
+  fallbackOf      InboundFallback[] @relation("FallbackChildren")
+  clients         InboundClient[]
+  squadLinks      InboundSquad[]
+  reverseTunnels  ReverseTunnel[]
+  rules           Rule[]
   routingProfiles RoutingProfile[]
 
   @@index([nodeId])
@@ -215,18 +215,18 @@ model InboundFallback {
 }
 
 model InboundClient {
-  id           String    @id @default(uuid())
-  inboundId    String
-  inbound      Inbound   @relation(fields: [inboundId], references: [id], onDelete: Cascade)
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  trafficLimit BigInt    @default(0)
-  expiresAt    DateTime?
-  enabled      Boolean   @default(true)
-  comment      String?
-  sortIndex    Int       @default(0)
+  id            String    @id @default(uuid())
+  inboundId     String
+  inbound       Inbound   @relation(fields: [inboundId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trafficLimit  BigInt    @default(0)
+  expiresAt     DateTime?
+  enabled       Boolean   @default(true)
+  comment       String?
+  sortIndex     Int       @default(0)
   sourceSquadId String?
-  createdAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
 
   @@unique([inboundId, userId])
   @@index([sourceSquadId])
@@ -287,34 +287,34 @@ model TelemetrySetting {
 }
 
 model TelemetryInstallation {
-  id        String               @id @default(uuid())
-  installId String               @unique
-  mode      String               @default("tenant")
+  id        String              @id @default(uuid())
+  installId String              @unique
+  mode      String              @default("tenant")
   version   String?
-  firstSeen DateTime             @default(now())
-  lastSeen  DateTime             @default(now())
+  firstSeen DateTime            @default(now())
+  lastSeen  DateTime            @default(now())
   snapshots TelemetrySnapshot[]
   logs      TelemetryLog[]
 }
 
 model TelemetrySnapshot {
-  id             String               @id @default(uuid())
+  id             String                @id @default(uuid())
   installationId String
   installation   TelemetryInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
   payload        Json
-  createdAt      DateTime             @default(now())
+  createdAt      DateTime              @default(now())
 
   @@index([installationId, createdAt])
 }
 
 model TelemetryLog {
-  id             String               @id @default(uuid())
+  id             String                @id @default(uuid())
   installationId String
   installation   TelemetryInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
   level          String
   source         String
   message        String
-  createdAt      DateTime             @default(now())
+  createdAt      DateTime              @default(now())
 
   @@index([installationId, createdAt])
 }
@@ -482,13 +482,13 @@ model Device {
 }
 
 model UserGroup {
-  id          String             @id @default(uuid())
-  name        String             @unique
+  id          String            @id @default(uuid())
+  name        String            @unique
   description String?
-  system      Boolean            @default(false)
+  system      Boolean           @default(false)
   permissions Json
-  createdAt   DateTime           @default(now())
-  updatedAt   DateTime           @updatedAt
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
   members     UserGroupMember[]
 }
 
@@ -504,21 +504,21 @@ model UserGroupMember {
 }
 
 model Squad {
-  id             String        @id @default(uuid())
-  name           String
-  description    String?
-  trafficLimit   BigInt        @default(0)
-  expiresAt      DateTime?
-  enabled        Boolean       @default(true)
-  organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  id                     String                @id @default(uuid())
+  name                   String
+  description            String?
+  trafficLimit           BigInt                @default(0)
+  expiresAt              DateTime?
+  enabled                Boolean               @default(true)
+  organizationId         String?
+  organization           Organization?         @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   subscriptionTemplateId String?
   subscriptionTemplate   SubscriptionTemplate? @relation(fields: [subscriptionTemplateId], references: [id], onDelete: SetNull)
-  users          User[]
-  chainBindings  ChainBinding[]
-  inboundLinks   InboundSquad[]
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  users                  User[]
+  chainBindings          ChainBinding[]
+  inboundLinks           InboundSquad[]
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
 
   @@index([enabled])
   @@index([organizationId])
@@ -646,16 +646,16 @@ model WizardCredential {
 }
 
 model NodeInstallJob {
-  installId      String            @id
-  status         String            @default("running")
-  stage          String            @default("start")
-  progress       Int               @default(0)
+  installId      String           @id
+  status         String           @default("running")
+  stage          String           @default("start")
+  progress       Int              @default(0)
   nodeId         String?
   error          String?
   userId         String?
   organizationId String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
   logs           NodeInstallLog[]
 
   @@index([userId, createdAt])
@@ -731,17 +731,17 @@ model NotificationCredential {
 }
 
 model NotificationPolicy {
-  id                 String   @id @default("default")
-  enabled            Boolean  @default(true)
-  quietHoursStart    String?
-  quietHoursEnd      String?
-  cooldownMinutes    Int      @default(0)
-  minSeverity        String   @default("warning")
-  escalationChannel  String?
-  infoIntervalMinutes        Int @default(60)
-  errorRepeatMinutes         Int @default(0)
-  cheburcheckIntervalMinutes Int @default(360)
-  updatedAt          DateTime @updatedAt
+  id                         String   @id @default("default")
+  enabled                    Boolean  @default(true)
+  quietHoursStart            String?
+  quietHoursEnd              String?
+  cooldownMinutes            Int      @default(0)
+  minSeverity                String   @default("warning")
+  escalationChannel          String?
+  infoIntervalMinutes        Int      @default(60)
+  errorRepeatMinutes         Int      @default(0)
+  cheburcheckIntervalMinutes Int      @default(360)
+  updatedAt                  DateTime @updatedAt
 }
 
 // CONTROL-режим: настройки PowerDNS, редактируемые в UI. Секреты шифруются.
@@ -765,22 +765,22 @@ model DnsProfile {
 
 // VLESS reverse: нода за NAT пробивает туннель к публичной ноде-порталу.
 model ReverseTunnel {
-  id             String        @id @default(uuid())
-  name           String
-  enabled        Boolean       @default(false)
-  nodeId         String
-  node           Node          @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  id              String        @id @default(uuid())
+  name            String
+  enabled         Boolean       @default(false)
+  nodeId          String
+  node            Node          @relation(fields: [nodeId], references: [id], onDelete: Cascade)
   portalInboundId String
-  portalInbound  Inbound       @relation(fields: [portalInboundId], references: [id], onDelete: Cascade)
-  publicPort     Int
-  internalAddress String       @default("127.0.0.1")
-  internalPort   Int
-  bridgeUuid     String        @default(uuid())
-  reverseDomain  String        @unique
-  organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  portalInbound   Inbound       @relation(fields: [portalInboundId], references: [id], onDelete: Cascade)
+  publicPort      Int
+  internalAddress String        @default("127.0.0.1")
+  internalPort    Int
+  bridgeUuid      String        @default(uuid())
+  reverseDomain   String        @unique
+  organizationId  String?
+  organization    Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([nodeId, enabled])
 }
@@ -794,20 +794,20 @@ enum PluginStatus {
 }
 
 model Plugin {
-  id            String       @id @default(uuid())
-  pluginId      String       @unique
-  version       String
-  manifest      Json
-  status        PluginStatus @default(INSTALLED)
-  settings      Json?
-  permissions   Json?
-  artifactPath  String?
-  signature     Json?
-  lastError     String?
-  lastHealthAt  DateTime?
-  enabledAt     DateTime?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id           String       @id @default(uuid())
+  pluginId     String       @unique
+  version      String
+  manifest     Json
+  status       PluginStatus @default(INSTALLED)
+  settings     Json?
+  permissions  Json?
+  artifactPath String?
+  signature    Json?
+  lastError    String?
+  lastHealthAt DateTime?
+  enabledAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 }
 
 model PluginRecipe {
@@ -882,17 +882,17 @@ model StorePlugin {
 }
 
 model StoreVersion {
-  id          String      @id @default(uuid())
-  pluginId    String
-  plugin      StorePlugin @relation(fields: [pluginId], references: [id], onDelete: Cascade)
-  version     String
-  manifest    Json
-  payload     Json
-  sha256      String
-  signature   Json?
-  changelog   String?
+  id            String      @id @default(uuid())
+  pluginId      String
+  plugin        StorePlugin @relation(fields: [pluginId], references: [id], onDelete: Cascade)
+  version       String
+  manifest      Json
+  payload       Json
+  sha256        String
+  signature     Json?
+  changelog     String?
   compatibility Json?
-  createdAt   DateTime    @default(now())
+  createdAt     DateTime    @default(now())
 
   @@unique([pluginId, version])
 }
@@ -904,7 +904,7 @@ enum StoreReviewStatus {
 }
 
 model StoreReview {
-  id        String           @id @default(uuid())
+  id        String            @id @default(uuid())
   pluginId  String
   version   String
   developer String
@@ -912,8 +912,8 @@ model StoreReview {
   status    StoreReviewStatus @default(PENDING)
   reviewer  String?
   note      String?
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 
   @@index([pluginId, version])
 }
@@ -986,13 +986,13 @@ model CheburcheckResult {
 }
 
 model NotificationDelivery {
-  id         String   @id @default(uuid())
-  event      String
-  channel    String
-  status     String
-  dedupeKey  String?
-  error      String?
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  event     String
+  channel   String
+  status    String
+  dedupeKey String?
+  error     String?
+  createdAt DateTime @default(now())
 
   @@index([dedupeKey, createdAt])
   @@index([createdAt])
@@ -1050,7 +1050,6 @@ model SnapshotPolicy {
   updatedAt          DateTime @updatedAt
 }
 
-
 model ProxyChain {
   id             String          @id @default(uuid())
   name           String
@@ -1069,38 +1068,38 @@ model ProxyChain {
 }
 
 model ProxyChainHop {
-  id         String      @id @default(uuid())
+  id         String     @id @default(uuid())
   chainId    String
-  chain      ProxyChain  @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  chain      ProxyChain @relation(fields: [chainId], references: [id], onDelete: Cascade)
   nodeId     String
-  node       Node        @relation("ChainHopNode", fields: [nodeId], references: [id], onDelete: Cascade)
+  node       Node       @relation("ChainHopNode", fields: [nodeId], references: [id], onDelete: Cascade)
   role       String
-  priority   Int         @default(0)
-  protocol   String      @default("vless")
-  security   String      @default("reality")
+  priority   Int        @default(0)
+  protocol   String     @default("vless")
+  security   String     @default("reality")
   port       Int
-  listen     String      @default("0.0.0.0")
+  listen     String     @default("0.0.0.0")
   uuid       String
   privateKey String?
   publicKey  String?
   shortId    String?
   sni        String?
-  enabled    Boolean     @default(true)
-  createdAt  DateTime    @default(now())
+  enabled    Boolean    @default(true)
+  createdAt  DateTime   @default(now())
 
   @@unique([chainId, nodeId, role])
   @@index([nodeId])
 }
 
 model ChainBinding {
-  id        String      @id @default(uuid())
+  id        String     @id @default(uuid())
   chainId   String
-  chain     ProxyChain  @relation(fields: [chainId], references: [id], onDelete: Cascade)
+  chain     ProxyChain @relation(fields: [chainId], references: [id], onDelete: Cascade)
   userId    String?
-  user      User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   squadId   String?
-  squad     Squad?      @relation(fields: [squadId], references: [id], onDelete: Cascade)
-  createdAt DateTime    @default(now())
+  squad     Squad?     @relation(fields: [squadId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
 
   @@index([userId])
   @@index([squadId])
@@ -1119,19 +1118,77 @@ model InboundSquad {
 }
 
 model UserExternalLink {
-  id             String      @id @default(uuid())
+  id             String    @id @default(uuid())
   userId         String
-  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind           String      @default("link")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           String    @default("link")
   value          String
   remark         String?
-  enabled        Boolean     @default(true)
-  sortIndex      Int         @default(0)
+  enabled        Boolean   @default(true)
+  sortIndex      Int       @default(0)
   lastFetchAt    DateTime?
   lastFetchError String?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([userId])
 }
 
+// Удалённый помощник: сессии выдаются tenant, запросы приходят на master.
+// Токены хранятся только хэшем; сырой токен показывается пользователю один раз.
+model RemoteAssistSession {
+  id                  String    @id @default(uuid())
+  requestId           String    @unique
+  organizationId      String?
+  actorUserId         String
+  actorEmail          String
+  scope               Json
+  status              String    @default("PENDING")
+  tokenHash           String    @unique
+  masterUrl           String
+  panelUrl            String
+  channel             String    @default("telegram")
+  note                String?
+  expiresAt           DateTime
+  createdAt           DateTime  @default(now())
+  acknowledgedAt      DateTime?
+  revokedAt           DateTime?
+  approvedAt          DateTime?
+  approvedBy          String?
+  tokenEncrypted      String?
+  assistantNotifiedAt DateTime?
+
+  @@index([organizationId])
+  @@index([status, expiresAt])
+}
+
+model RemoteAssistRequest {
+  id                  String    @id @default(uuid())
+  requestId           String    @unique
+  sessionId           String
+  callbackUrl         String
+  tenantPanelUrl      String
+  scope               Json
+  note                String?
+  requestedBy         Json
+  expiresAt           DateTime
+  status              String    @default("QUEUED")
+  approvedAt          DateTime?
+  approvedBy          String?
+  assistantNotifiedAt DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+model RemoteAssistMessage {
+  id          String   @id @default(uuid())
+  sessionId   String
+  authorType  String // tenant | assistant | owner
+  authorId    String?
+  authorLabel String?
+  text        String
+  createdAt   DateTime @default(now())
+
+  @@index([sessionId, createdAt])
+}
