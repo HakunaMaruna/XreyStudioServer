@@ -13,6 +13,21 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 > pg_dump 16 vs PGlite 19 (в CI проходит). `/work` чистый; proot блокирует запись объектов
 > git — синхронизируйте копированием loose objects из `/tmp/opencode/xss-work-225`.
 
+## Актуальное состояние (2026-11-28, v2.60.11)
+
+- `main` = `fd7c44e`, теги `v2.60.6`, `v2.60.7`, `v2.60.10`, `v2.60.11` опубликованы. Прод `msc.h2onetwork.pro` работает на v2.60.11, `/api/health` ok.
+- `2e3e53a` (v2.60.4): кнопка «Обновить до последней» появляется, когда агент старше панели; `MIN_AGENT_VERSION` поднята до `2.60.3`; для релизов без тега обновление берёт свежую ветку.
+- `f69d56a` (v2.60.5): сохранены метки времени запланированных дайджестов. `a9dfd60` (v2.60.6): упрощён мастер подключений. `4f550b0` (v2.60.8): список нод в подписке берётся из привязок. `0a30d68` (v2.60.9): авто-apply конфигов нод при смене привязок. `378b94b` (v2.60.10): восстановлены id шаблонов подписки в списке.
+- `5982c67` (v2.60.7): `subscriptionToken` убран из `/api/auth/me`; Swagger (`/api/docs`, `/docs-json`) выключен в проде по умолчанию, включается через `SWAGGER_ENABLED=true`.
+- `fd7c44e` (v2.60.11): DTO-валидация устройств, сквадов, шаблонов подписки, публикации плагинов (панель и store), нод и отчётов трафика; добавлен `backend/src/dto-validation.spec.ts`. На проде проверено: некорректные тела дают HTTP 400.
+- Все три ноды обновлены до агента `2.60.10` и ONLINE, `agentUpdateAvailable=false`. `xorek-node-2` обновлялся через jump-ноду.
+- **Старые записи ниже устарели.** Telegram на проде работает: бот `@h2onetworkalert_bot`, `TELEGRAM_CHAT_ID=-1003209071975`, уведомления идут через relay-ноду Амстердам (`NOTIFICATION_VIA_NODE_ID`), в журнале доставок `status=sent`, почасовые `DIGEST_SENT`. api.telegram.org недоступен с головного сервера, но это обходится через ноду. Отзывать старый токен `@h2oharness_bot` не нужно — он уже заменён.
+- Ключи OpenCode уже вынесены в env: `opencode.json` содержит `{env:OPENCODE_OMNI_KEY}`, `{env:OPENCODE_SPIDERSENSE_KEY}`, `{env:OPENCODE_SPIDERSENSE_FREE_KEY}`; секреты лежат в `~/.config/opencode/secrets.env` с режимом `0600`. Соответствующая старая рекомендация неактуальна.
+- Локальное окружение после перезапуска сервера восстановлено: git и Node 20.20.2 установлены в `~/.local/tools` (команды требуют `PATH`/`GIT_EXEC_PATH`), SSH-ключ `~/.ssh/id_ed25519_xss` авторизован на проде, GitHub PAT хранится в `~/.git-credentials` (`0600`) с `credential.helper=store`. Старый битый `.git` сохранён в `.git-broken-*` и исключён через `.git/info/exclude`.
+- Проверки v2.60.11: backend `tsc` 0, 63 suites / 290 tests, `nest build`, mock e2e 11 тестов; frontend `tsc` 0 и `npm run build` зелёные. Прод: health ok, версия в контейнере `2.60.11`, Swagger 404.
+- Открытое: файрвол 9090 на нодах (за пользователем; частично компенсируется `AGENT_ALLOWED_IPS`); AmneziaWG — issue #211; NestJS 12 / zod 4 и магазин плагинов отложены.
+- Правило: перед рекомендациями проверять фактическое состояние прода, а не этот файл целиком — разделы ниже исторические.
+
 ## Final UX branch status (2026-11-26, PR #208 merged)
 
 PR #208 (`ux/panel-2026-11-26`) влит в `main` как `7a77ea7`; CI зелёный (backend, frontend,
