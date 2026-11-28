@@ -283,7 +283,7 @@ curl -X PUT https://<панель>/api/users/<id>/inbounds \\
     icon: 'globe',
     markdown: `# API
 
-Swagger доступен по адресу \`/docs\`, OpenAPI-спецификация — \`/docs-json\`.
+Swagger доступен по адресу \`/docs\`, OpenAPI-спецификация — \`/docs-json\`. В проде они выключены по умолчанию; включить можно переменной \`SWAGGER_ENABLED=true\`.
 
 ## Авторизация
 

@@ -126,7 +126,6 @@ export class AuthService {
         trafficLimit: true,
         trafficUsed: true,
         expiresAt: true,
-        subscriptionToken: true,
         organizationId: true,
         createdAt: true,
       },

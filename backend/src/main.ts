@@ -39,14 +39,19 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.setGlobalPrefix('api');
 
-  const config = new DocumentBuilder()
-    .setTitle('XreyStudioServer API')
-    .setDescription('Xray Control Panel API')
-    .setVersion(APP_VERSION)
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document);
+  // Swagger describes every route, including admin ones. Keep it off by default
+  // in production; enable explicitly with SWAGGER_ENABLED=true when needed.
+  const swaggerEnabled = process.env.NODE_ENV !== 'production' || process.env.SWAGGER_ENABLED === 'true';
+  if (swaggerEnabled) {
+    const config = new DocumentBuilder()
+      .setTitle('XreyStudioServer API')
+      .setDescription('Xray Control Panel API')
+      .setVersion(APP_VERSION)
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('docs', app, document);
+  }
 
   await app.listen(process.env.PORT || 3000);
 }

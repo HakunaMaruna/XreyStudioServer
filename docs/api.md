@@ -360,7 +360,8 @@ All other endpoints use the global limit configured by `THROTTLE_LIMIT`/`THROTTL
 is backed by Redis (`REDIS_URL`) and falls back to in-memory storage when Redis is unset or
 unavailable; the configured limits still apply.
 
-Swagger UI: `/docs`
+Swagger UI: `/docs` (available outside production, or in production with `SWAGGER_ENABLED=true`).
+The OpenAPI JSON is served at `/docs-json` under the same condition.
 
 ## Telegram bot (optional)
 
