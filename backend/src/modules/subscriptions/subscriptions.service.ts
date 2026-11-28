@@ -249,9 +249,12 @@ export class SubscriptionsService {
       template: await this.effectiveTemplate(user),
       nodes: Array.from(
         new Map(
-          user.inbounds
-            .filter((i) => i.node && !(i.settings as any)?.chainId)
-            .map((i) => [i.node!.id, { id: i.node!.id, name: i.node!.name, address: i.node!.address }]),
+          [
+            ...user.inbounds,
+            ...(user.inboundClients || []).map((c: any) => c.inbound),
+          ]
+            .filter((i: any) => i?.node && !(i.settings as any)?.chainId)
+            .map((i: any) => [i.node!.id, { id: i.node!.id, name: i.node!.name, address: i.node!.address }]),
         ).values(),
       ),
       links: allLinks,
