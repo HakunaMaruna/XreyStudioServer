@@ -66,6 +66,7 @@ export class UsersService implements OnModuleInit {
           trafficLimit: true,
           trafficUsed: true,
           expiresAt: true,
+          subscriptionTemplateId: true,
           subscriptionToken: true,
           telegramId: true,
           organizationId: true,

@@ -97,6 +97,32 @@ export default function SubscriptionTemplatesPage() {
     catch (e: any) { setError(e.message); }
   };
 
+  // Чекбокс должен реагировать сразу: иначе controlled input возвращает старое
+  // значение, пока идёт PATCH, и кажется, что выбор вообще не работает.
+  const assignUser = async (userId: string, previous: string | null | undefined, checked: boolean) => {
+    const templateId = checked ? assignTemplate!.id : null;
+    setModalError('');
+    setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, subscriptionTemplateId: templateId } : u));
+    try {
+      await api.patch(`/api/users/${userId}`, { subscriptionTemplateId: templateId });
+    } catch (e: any) {
+      setUsers((prev) => prev.map((u) => u.id === userId ? { ...u, subscriptionTemplateId: previous } : u));
+      setModalError(e.message);
+    }
+  };
+
+  const assignSquad = async (squadId: string, previous: string | null | undefined, checked: boolean) => {
+    const templateId = checked ? assignTemplate!.id : null;
+    setModalError('');
+    setSquads((prev) => prev.map((sq) => sq.id === squadId ? { ...sq, subscriptionTemplateId: templateId } : sq));
+    try {
+      await api.patch(`/api/squads/${squadId}`, { subscriptionTemplateId: templateId });
+    } catch (e: any) {
+      setSquads((prev) => prev.map((sq) => sq.id === squadId ? { ...sq, subscriptionTemplateId: previous } : sq));
+      setModalError(e.message);
+    }
+  };
+
   const remove = async (id: string) => {
     if (!confirm(t.confirmDelete)) return;
     try { await api.delete(`/api/subscription-templates/${id}`); await load(); }
@@ -181,13 +207,7 @@ export default function SubscriptionTemplatesPage() {
               <label key={user.id} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-xs">
                 <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]"
                   checked={Boolean(assignTemplate && user.subscriptionTemplateId === assignTemplate.id)}
-                  onChange={async (e) => {
-                    setModalError('');
-                    try {
-                      await api.patch(`/api/users/${user.id}`, { subscriptionTemplateId: e.target.checked ? assignTemplate!.id : null });
-                      setUsers((prev) => prev.map((u) => u.id === user.id ? { ...u, subscriptionTemplateId: e.target.checked ? assignTemplate!.id : null } : u));
-                    } catch (err: any) { setModalError(err.message); }
-                  }} />
+                  onChange={(e) => void assignUser(user.id, user.subscriptionTemplateId, e.target.checked)} />
                 <span className="truncate">{user.email}</span>
               </label>
             ))}
@@ -199,13 +219,7 @@ export default function SubscriptionTemplatesPage() {
               <label key={squad.id} className="flex items-center gap-2 rounded-lg border border-line px-2 py-1.5 text-xs">
                 <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]"
                   checked={Boolean(assignTemplate && squad.subscriptionTemplateId === assignTemplate.id)}
-                  onChange={async (e) => {
-                    setModalError('');
-                    try {
-                      await api.patch(`/api/squads/${squad.id}`, { subscriptionTemplateId: e.target.checked ? assignTemplate!.id : null });
-                      setSquads((prev) => prev.map((sq) => sq.id === squad.id ? { ...sq, subscriptionTemplateId: e.target.checked ? assignTemplate!.id : null } : sq));
-                    } catch (err: any) { setModalError(err.message); }
-                  }} />
+                  onChange={(e) => void assignSquad(squad.id, squad.subscriptionTemplateId, e.target.checked)} />
                 <span className="truncate">{squad.name}</span>
               </label>
             ))}
