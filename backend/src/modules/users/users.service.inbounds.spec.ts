@@ -7,6 +7,7 @@ import { UsersService } from './users.service';
 describe('UsersService.setInbounds', () => {
   const actor = { userId: 'admin', email: 'a@e.com', role: Role.ADMIN } as any;
   let prisma: any;
+  let config: any;
   let service: UsersService;
 
   beforeEach(() => {
@@ -24,15 +25,17 @@ describe('UsersService.setInbounds', () => {
       $transaction: jest.fn().mockResolvedValue([]),
     };
     const inbounds = { findAll: jest.fn().mockResolvedValue([{ id: 'i1' }, { id: 'i2' }, { id: 'i3' }, { id: 'i4' }]) };
-    service = new UsersService(prisma, {} as any, {} as any, inbounds as any);
+    config = { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) };
+    service = new UsersService(prisma, {} as any, {} as any, inbounds as any, config as any);
   });
 
   it('attaches to every visible inbound in "all" mode', async () => {
     const result = await service.setInbounds('u1', { mode: 'all' }, actor);
-    expect(result).toEqual({ mode: 'all', inboundIds: ['i1', 'i2', 'i3', 'i4'], added: 1, removed: 0 });
+    expect(result).toMatchObject({ mode: 'all', inboundIds: ['i1', 'i2', 'i3', 'i4'], added: 1, removed: 0 });
     expect(prisma.inboundClient.createMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: [{ inboundId: 'i4', userId: 'u1', enabled: true }] }),
     );
+    expect(config.refreshNodesForInbounds).toHaveBeenCalledWith(['i4']);
   });
 
   it('replaces manual bindings but keeps squad bindings in "selected" mode', async () => {

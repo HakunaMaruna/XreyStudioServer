@@ -20,7 +20,7 @@ describe('InboundsService update', () => {
       },
       $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
     };
-    const service = new InboundsService(prisma);
+    const service = new InboundsService(prisma, { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) } as any);
     await service.update('i1', {
       clients: [{ userId: 'u1', trafficLimit: 0, enabled: true, sortIndex: 0 }],
       fallbacks: [{ childId: 'i2', path: '/', alpn: '', dest: '', xver: 0 }],
@@ -38,7 +38,7 @@ describe('InboundsService update', () => {
       },
       proxyChainHop: { findMany: jest.fn(async () => []) },
     };
-    const service = new InboundsService(prisma);
+    const service = new InboundsService(prisma, { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) } as any);
     await expect(service.create({ tag: 'x', protocol: 'vless', port: 443, nodeId: 'n1' } as any))
       .rejects.toThrow('Port 443 on this node is already used by "wizard-abc"; free port: 2054');
     expect(prisma.inbound.create).not.toHaveBeenCalled();

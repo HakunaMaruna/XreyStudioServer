@@ -4,12 +4,13 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ConfigGeneratorService } from '../config/config-generator.service';
 import { isSocket, nodeUsedPorts, pickFreePort } from '../../common/node-ports';
 import { BulkInboundUsersDto, CreateInboundDto, UpdateInboundDto } from './dto/inbound.dto';
 
 @Injectable()
 export class InboundsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private configGenerator: ConfigGeneratorService) {}
 
   // Подключения видны только своей организации; ADMIN видит все.
   private tenantWhere(user?: AuthUser): Prisma.InboundWhereInput {
@@ -190,6 +191,7 @@ export class InboundsService {
       },
     }));
     await this.prisma.$transaction(ops);
+    if (dto.clients !== undefined) await this.configGenerator.refreshNodesForInbounds([id]);
     return this.findOne(id, user);
   }
 
@@ -226,10 +228,12 @@ export class InboundsService {
         data: ids.map((userId) => ({ inboundId, userId })),
         skipDuplicates: true,
       });
-      return { inboundId, mode: dto.mode, scope: dto.scope, targetCount: ids.length, affected: result.count, skipped: ids.length - result.count };
+      const refreshed = await this.configGenerator.refreshNodesForInbounds([inboundId]);
+      return { inboundId, mode: dto.mode, scope: dto.scope, targetCount: ids.length, affected: result.count, skipped: ids.length - result.count, refreshed: refreshed.applied, refreshFailed: refreshed.failed };
     }
     const result = await this.prisma.inboundClient.deleteMany({ where: { inboundId, userId: { in: ids } } });
-    return { inboundId, mode: dto.mode, scope: dto.scope, targetCount: ids.length, affected: result.count, skipped: ids.length - result.count };
+    const refreshed = await this.configGenerator.refreshNodesForInbounds([inboundId]);
+    return { inboundId, mode: dto.mode, scope: dto.scope, targetCount: ids.length, affected: result.count, skipped: ids.length - result.count, refreshed: refreshed.applied, refreshFailed: refreshed.failed };
   }
 
   async remove(id: string, user?: AuthUser) {

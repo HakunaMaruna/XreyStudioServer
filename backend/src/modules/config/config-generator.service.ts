@@ -506,6 +506,31 @@ export class ConfigGeneratorService {
     return true;
   }
 
+  /**
+   * Regenerate and push configs for nodes whose clients changed. A failed node
+   * (offline, bad SSH, etc.) is reported but never breaks the binding request.
+   */
+  async refreshNodesForInbounds(inboundIds: string[]) {
+    if (!inboundIds.length) return { applied: [] as string[], failed: [] as Array<{ nodeId: string; error: string }> };
+    const inbounds = await this.prisma.inbound.findMany({
+      where: { id: { in: [...new Set(inboundIds)] } },
+      select: { nodeId: true },
+    });
+    const nodeIds = [...new Set(inbounds.map((row) => row.nodeId).filter(Boolean))] as string[];
+    const applied: string[] = [];
+    const failed: Array<{ nodeId: string; error: string }> = [];
+    for (const nodeId of nodeIds) {
+      try {
+        await this.applyRevision(nodeId);
+        applied.push(nodeId);
+      } catch (error: any) {
+        failed.push({ nodeId, error: String(error?.message || error).slice(0, 300) });
+        this.logger.warn(`Config refresh failed for node ${nodeId}: ${error?.message || error}`);
+      }
+    }
+    return { applied, failed };
+  }
+
   async createRevision(nodeId: string) {
     const { config } = await this.generateConfig(nodeId);
     const last = await this.prisma.configRevision.findFirst({

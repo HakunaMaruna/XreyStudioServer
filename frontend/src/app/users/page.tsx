@@ -388,6 +388,9 @@ export default function UsersPage() {
       setAttachIds(result.inboundIds || []);
       setNotice(`${t.inboundsSaved}: +${result.added ?? 0} / −${result.removed ?? 0}`);
       setTimeout(() => setNotice(''), 3000);
+      if (Array.isArray(result.refreshFailed) && result.refreshFailed.length) {
+        setAttachError(t.configRefreshPending.replace('{count}', String(result.refreshFailed.length)));
+      }
     } catch (e: any) {
       setAttachError(e.message);
     } finally {

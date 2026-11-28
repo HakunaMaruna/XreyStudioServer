@@ -6,6 +6,7 @@ import { Prisma, Role, UserStatus } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PasswordService } from '../../common/password.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ConfigGeneratorService } from '../config/config-generator.service';
 import { InboundsService } from '../inbounds/inbounds.service';
 import { SquadBindingService } from '../inbounds/squad-binding.service';
 import { BulkUsersDto, CreateUserDto, SetUserInboundsDto, UpdateUserDto, UsersQueryDto } from './dto/user.dto';
@@ -19,6 +20,7 @@ export class UsersService implements OnModuleInit {
     private passwords: PasswordService,
     private squadBindings: SquadBindingService,
     private inboundsService: InboundsService,
+    private configGenerator: ConfigGeneratorService,
   ) {}
 
   onModuleInit() {
@@ -150,7 +152,11 @@ export class UsersService implements OnModuleInit {
         skipDuplicates: true,
       }),
     ]);
-    return { mode: dto.mode, inboundIds: wanted, added: toAdd.length, removed: toRemove.length };
+    const refreshed = await this.configGenerator.refreshNodesForInbounds([...toAdd, ...toRemove]);
+    return {
+      mode: dto.mode, inboundIds: wanted, added: toAdd.length, removed: toRemove.length,
+      refreshed: refreshed.applied, refreshFailed: refreshed.failed,
+    };
   }
 
   async create(dto: CreateUserDto, actor: AuthUser) {

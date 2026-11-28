@@ -4,6 +4,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ConfigGeneratorService } from '../config/config-generator.service';
 
 /**
  * Live link between an inbound and a user group (squad).
@@ -14,7 +15,16 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class SquadBindingService {
   private readonly logger = new Logger(SquadBindingService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configGenerator: ConfigGeneratorService,
+  ) {}
+
+  private async refresh(inboundIds: string[]) {
+    if (!inboundIds.length) return;
+    await this.configGenerator.refreshNodesForInbounds(inboundIds).catch((error) =>
+      this.logger.warn(`Squad binding config refresh failed: ${error?.message || error}`));
+  }
 
   async list(inboundId: string) {
     const links = await this.prisma.inboundSquad.findMany({
@@ -46,12 +56,14 @@ export class SquadBindingService {
       update: {},
     });
     await this.sync(inboundId, squadId);
+    await this.refresh([inboundId]);
     return { inboundId, squadId, bound: true };
   }
 
   async unbind(inboundId: string, squadId: string) {
     await this.prisma.inboundSquad.deleteMany({ where: { inboundId, squadId } });
     await this.prisma.inboundClient.deleteMany({ where: { inboundId, sourceSquadId: squadId } });
+    await this.refresh([inboundId]);
     return { inboundId, squadId, bound: false };
   }
 
@@ -59,6 +71,7 @@ export class SquadBindingService {
     const links = await this.prisma.inboundSquad.findMany({ where: { squadId }, select: { inboundId: true } });
     await this.prisma.inboundSquad.deleteMany({ where: { squadId } });
     await this.prisma.inboundClient.deleteMany({ where: { sourceSquadId: squadId } });
+    await this.refresh(links.map((link) => link.inboundId));
     return links.length;
   }
 
@@ -100,6 +113,7 @@ export class SquadBindingService {
     });
     const results = [];
     for (const link of links) results.push(await this.sync(link.inboundId, squadId));
+    await this.refresh(links.map((link) => link.inboundId));
     return results;
   }
 

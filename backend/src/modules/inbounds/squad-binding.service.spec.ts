@@ -22,7 +22,7 @@ describe('SquadBindingService', () => {
         createMany: jest.fn(async () => ({ count: 1 })),
       },
     };
-    service = new SquadBindingService(prisma);
+    service = new SquadBindingService(prisma, { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) } as any);
   });
 
   it('binds a squad and syncs only squad-sourced clients', async () => {
