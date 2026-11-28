@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, Max } from 'class-validator';
 
 export class CreateNodeDto {
   @IsString()
@@ -11,6 +11,8 @@ export class CreateNodeDto {
 
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(65535)
   port?: number;
 
   @IsOptional()
@@ -30,22 +32,27 @@ export class CreateNodeDto {
 export class UpdateNodeDto {
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   name?: string;
 
   @IsOptional()
-  @IsString()
+  @Matches(/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\d{1,3}(?:\.\d{1,3}){3})$/, { message: 'invalid node address' })
   address?: string;
 
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(65535)
   port?: number;
 
   @IsOptional()
-  @IsString()
+  @Matches(/^https?:\/\//i, { message: 'agentUrl must use http or https' })
+  @MaxLength(512)
   agentUrl?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   organizationId?: string;
 
   @IsOptional()

@@ -363,6 +363,10 @@ unavailable; the configured limits still apply.
 Swagger UI: `/docs` (available outside production, or in production with `SWAGGER_ENABLED=true`).
 The OpenAPI JSON is served at `/docs-json` under the same condition.
 
+Request bodies are validated with `class-validator` (whitelist enabled). Malformed UUIDs,
+addresses, ports, periods and oversized batches return HTTP 400 with the failing field names;
+unknown fields are stripped.
+
 ## Telegram bot (optional)
 
 Set `TELEGRAM_BOT_TOKEN` plus `TELEGRAM_WEBHOOK_SECRET` (at least 16 characters) and point the

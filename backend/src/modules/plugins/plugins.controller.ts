@@ -9,6 +9,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { PluginCatalogService } from './plugin-catalog.service';
 import { PluginManagerService } from './plugin-manager.service';
 import { PluginPublishService } from './plugin-publish.service';
+import { PublishPluginDto } from './dto/publish-plugin.dto';
 
 @Controller('plugins')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -30,7 +31,7 @@ export class PluginsController {
   review(@Body() body: { pkg: any }) { return this.publish.review(body.pkg); }
 
   @Post('publish')
-  publishPlugin(@Body() body: any, @CurrentUser() user: AuthUser) { return this.publish.submit(body, user); }
+  publishPlugin(@Body() body: PublishPluginDto, @CurrentUser() user: AuthUser) { return this.publish.submit(body, user); }
 
   @Get('reviews')
   reviews(@CurrentUser() user: AuthUser) { return this.publish.listReviews(user); }

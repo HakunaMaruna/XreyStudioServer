@@ -8,6 +8,7 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { DevicesService } from './devices.service';
+import { AddDeviceDto, BindDeviceDto } from './dto/device.dto';
 
 @Controller('devices')
 export class DevicesController {
@@ -23,13 +24,13 @@ export class DevicesController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.OPERATOR)
-  add(@Body() body: { userId: string; hwid: string; name?: string }, @CurrentUser() user: AuthUser) {
+  add(@Body() body: AddDeviceDto, @CurrentUser() user: AuthUser) {
     return this.service.add(body.userId, body.hwid, body.name, user);
   }
 
   @Post('bind')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  bind(@Body() body: { token: string; hwid: string; name?: string }) {
+  bind(@Body() body: BindDeviceDto) {
     return this.service.bind(body.token, body.hwid, body.name);
   }
 

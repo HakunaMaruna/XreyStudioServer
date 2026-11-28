@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { StorePluginStatus } from '@prisma/client';
 import { StoreService } from './store.service';
+import { StorePublishDto } from './dto/store-publish.dto';
 
 @Controller()
 export class StoreController {
@@ -37,7 +38,7 @@ export class StoreController {
   checkUpdates(@Body() body: { versions: Record<string, string> }) { return this.service.checkUpdates(body.versions || {}); }
 
   @Post('api/store/publish')
-  publish(@Body() body: any, @Headers('x-store-token') token?: string) { return this.service.publish(body, token); }
+  publish(@Body() body: StorePublishDto, @Headers('x-store-token') token?: string) { return this.service.publish(body, token); }
 
   @Post('api/store/status/:slug')
   setStatus(@Param('slug') slug: string, @Body() body: { status: StorePluginStatus }, @Headers('x-store-token') token?: string) {
