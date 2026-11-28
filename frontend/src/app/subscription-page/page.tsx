@@ -22,6 +22,7 @@ type AppRow = {
   deepLinkTemplate: string | null; instructions: Record<string, string> | null;
   sortOrder: number; enabled: boolean;
 };
+type AppForm = Partial<AppRow> & { iconDataUrl?: string };
 type Tab = 'general' | 'apps' | 'preview';
 
 const PLATFORMS = ['android', 'ios', 'windows', 'macos', 'linux', 'android-tv', 'all'];
@@ -30,8 +31,8 @@ const BLOCKS: Array<[keyof Settings['blocks'], string]> = [
   ['instructions', 'instructions'], ['support', 'support'],
 ];
 
-const emptyApp = (): Partial<AppRow> => ({
-  name: '', platform: 'android', iconUrl: '', downloadUrl: '',
+const emptyApp = (): AppForm => ({
+  name: '', platform: 'android', iconUrl: '', iconDataUrl: undefined, downloadUrl: '',
   deepLinkTemplate: '', instructions: { ru: '', en: '' }, sortOrder: 100, enabled: true,
 });
 
@@ -41,7 +42,7 @@ export default function SubscriptionPageAdmin() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [apps, setApps] = useState<AppRow[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
-  const [appForm, setAppForm] = useState<Partial<AppRow>>(emptyApp());
+  const [appForm, setAppForm] = useState<AppForm>(emptyApp());
   const [appOpen, setAppOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,6 +75,23 @@ export default function SubscriptionPageAdmin() {
       setNotice(t.settingsSaved);
       await load();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  const uploadIcon = (file: File | undefined) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+      setModalError(t.subAdminIconFormat);
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setModalError(t.subAdminIconSize);
+      return;
+    }
+    setModalError('');
+    const reader = new FileReader();
+    reader.onload = () => setAppForm((prev) => ({ ...prev, iconDataUrl: String(reader.result || '') }));
+    reader.onerror = () => setModalError(t.subAdminIconFormat);
+    reader.readAsDataURL(file);
   };
 
   const saveApp = async (e: React.FormEvent) => {
@@ -212,7 +230,7 @@ export default function SubscriptionPageAdmin() {
                 <span className="mono min-w-0 break-all text-[10px] text-subtle">{app.deepLinkTemplate || '—'}</span>
                 <div className="ml-auto flex gap-1">
                   <IconButton icon="power" label={app.enabled ? t.disable : t.enable} onClick={() => toggleApp(app)} />
-                  <IconButton icon="edit" label={t.edit} onClick={() => { setEditing(app.id); setAppForm({ ...app }); setModalError(''); setAppOpen(true); }} />
+                  <IconButton icon="edit" label={t.edit} onClick={() => { setEditing(app.id); setAppForm({ ...app, iconDataUrl: undefined }); setModalError(''); setAppOpen(true); }} />
                   <IconButton icon="trash" label={t.delete} tone="danger" onClick={() => removeApp(app)} />
                 </div>
               </div>
@@ -238,7 +256,15 @@ export default function SubscriptionPageAdmin() {
               {PLATFORMS.map((platform) => <option key={platform}>{platform}</option>)}
             </select>
           </Field>
-          <Field label={t.subAdminIconUrl}><input className="field" value={appForm.iconUrl || ''} onChange={(e) => setAppForm({ ...appForm, iconUrl: e.target.value })} /></Field>
+          <Field label={t.subAdminIconUrl}><input className="field" value={appForm.iconUrl || ''} onChange={(e) => setAppForm({ ...appForm, iconUrl: e.target.value, iconDataUrl: undefined })} /></Field>
+          <Field label={t.subAdminIconUpload} hint={t.subAdminIconHint}>
+            <div className="flex items-center gap-3">
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="field flex-1" onChange={(e) => uploadIcon(e.target.files?.[0])} />
+              {(appForm.iconDataUrl || appForm.iconUrl) && (
+                <img src={appForm.iconDataUrl || appForm.iconUrl || ''} alt="icon" className="h-12 w-12 shrink-0 rounded object-cover" />
+              )}
+            </div>
+          </Field>
           <Field label={t.subAdminDownloadUrl}><input className="field" value={appForm.downloadUrl || ''} onChange={(e) => setAppForm({ ...appForm, downloadUrl: e.target.value })} /></Field>
           <Field label={t.subAdminDeepLink}><input className="field mono text-[11px]" value={appForm.deepLinkTemplate || ''} onChange={(e) => setAppForm({ ...appForm, deepLinkTemplate: e.target.value })} /></Field>
           <Field label={t.subAdminSortOrder}><input className="field" type="number" value={appForm.sortOrder ?? ''} onChange={(e) => setAppForm({ ...appForm, sortOrder: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'crypto';
+import sharp from 'sharp';
 import { Prisma, Role } from '@prisma/client';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -49,9 +53,13 @@ type AppInput = {
   sortOrder?: number;
   enabled?: boolean;
   organizationId?: string | null;
+  iconDataUrl?: string;
 };
 
 const PLATFORMS = ['android', 'ios', 'windows', 'macos', 'linux', 'android-tv', 'all'];
+const ICON_DIR = process.env.APP_UPLOAD_DIR || path.resolve(process.env.BACKUP_DIR || 'backups', '../uploads/apps');
+export const ICON_URL_PREFIX = '/api/subscription-page/icons/';
+const ICON_SIZE = 128;
 
 const DEFAULT_APPS: AppInput[] = [
   { name: 'Happ', platform: 'android', iconUrl: 'https://happ.app/favicon.ico', downloadUrl: 'https://happ.app/', deepLinkTemplate: 'happ://add/{subscription_url}', sortOrder: 10, instructions: { ru: 'Откройте Happ → «Добавить подписку» → вставьте ссылку.', en: 'Open Happ → Add subscription → paste the link.' } },
@@ -84,10 +92,46 @@ export class SubscriptionPageService {
 
   private safeUrl(value: string, field: string) {
     if (!value) return '';
+    if (field === 'iconUrl' && new RegExp(`^${ICON_URL_PREFIX}[0-9a-f-]+\\.webp$`).test(value)) return value;
     let url: URL;
     try { url = new URL(value); } catch { throw new BadRequestException(`Invalid ${field}`); }
     if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) throw new BadRequestException(`Invalid ${field}`);
     return value;
+  }
+
+  /** Принимаем PNG/JPEG/WebP/GIF, приводим к квадрату 128×128 WebP и сохраняем в uploads. */
+  private async storeIcon(dataUrl: string): Promise<string> {
+    const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+    if (!match) throw new BadRequestException('Invalid icon image');
+    const input = Buffer.from(match[2], 'base64');
+    if (!input.length || input.length > 8 * 1024 * 1024) throw new BadRequestException('Icon image is too large');
+    const output = await sharp(input, { failOn: 'error' })
+      .rotate()
+      .resize(ICON_SIZE, ICON_SIZE, { fit: 'cover', position: 'centre' })
+      .webp({ quality: 82 })
+      .toBuffer();
+    const name = `${randomUUID()}.webp`;
+    await fs.mkdir(ICON_DIR, { recursive: true });
+    await fs.writeFile(path.join(ICON_DIR, name), output, { mode: 0o644 });
+    return `${ICON_URL_PREFIX}${name}`;
+  }
+
+  private async deleteIcon(url?: string | null) {
+    if (!url || !url.startsWith(ICON_URL_PREFIX)) return;
+    const name = url.slice(ICON_URL_PREFIX.length);
+    if (!/^[0-9a-f-]+\.webp$/.test(name)) return;
+    await fs.unlink(path.join(ICON_DIR, name)).catch(() => undefined);
+  }
+
+  /** Public icon bytes — only generated names, no path traversal. */
+  async icon(name: string): Promise<{ data: Buffer; name: string }> {
+    if (!/^[0-9a-f-]+\.webp$/.test(name)) throw new BadRequestException('Invalid icon name');
+    try {
+      const data = await fs.readFile(path.join(ICON_DIR, name));
+      return { data, name };
+    } catch {
+      throw new BadRequestException('Icon not found');
+    }
   }
 
   // Пользовательский CSS не должен выходить за <style> или загружать внешний код.
@@ -174,10 +218,12 @@ export class SubscriptionPageService {
   async createApp(data: AppInput, actor: AuthUser) {
     if (actor.role !== Role.ADMIN) throw new BadRequestException('Admin role required');
     this.validateApp(data);
+    const { iconDataUrl, ...rest } = data;
+    const iconUrl = iconDataUrl ? await this.storeIcon(iconDataUrl) : data.iconUrl || null;
     return this.prisma.vpnApp.create({
       data: {
-        ...data,
-        iconUrl: data.iconUrl || null,
+        ...rest,
+        iconUrl,
         downloadUrl: data.downloadUrl || null,
         deepLinkTemplate: data.deepLinkTemplate || null,
         instructions: (data.instructions || null) as any,
@@ -189,13 +235,21 @@ export class SubscriptionPageService {
   async updateApp(id: string, data: Partial<AppInput>, actor: AuthUser) {
     if (actor.role !== Role.ADMIN) throw new BadRequestException('Admin role required');
     this.validateApp({ name: data.name || 'x', platform: data.platform || 'all', ...data });
-    const payload: Prisma.VpnAppUpdateInput = { ...data, instructions: (data.instructions || null) as any };
+    const previous = await this.prisma.vpnApp.findUnique({ where: { id }, select: { iconUrl: true } });
+    const { iconDataUrl, ...rest } = data;
+    const payload: Prisma.VpnAppUpdateInput = { ...rest, instructions: (data.instructions || null) as any };
+    if (iconDataUrl) {
+      payload.iconUrl = await this.storeIcon(iconDataUrl);
+      await this.deleteIcon(previous?.iconUrl);
+    }
     return this.prisma.vpnApp.update({ where: { id }, data: payload });
   }
 
   async removeApp(id: string, actor: AuthUser) {
     if (actor.role !== Role.ADMIN) throw new BadRequestException('Admin role required');
+    const previous = await this.prisma.vpnApp.findUnique({ where: { id }, select: { iconUrl: true } });
     await this.prisma.vpnApp.delete({ where: { id } });
+    await this.deleteIcon(previous?.iconUrl);
     return { removed: true };
   }
 

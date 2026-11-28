@@ -95,6 +95,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
       REDIS_URL: redis://redis:6379
       BACKUP_DIR: /app/backups
+      APP_UPLOAD_DIR: /app/uploads/apps
       AGENT_BASE_URL: http://agent:9090
       MCP_TOKEN: ${MCP_TOKEN:-}
       PDNS_API_URL: http://powerdns:8081
@@ -109,6 +110,7 @@ services:
       PLUGIN_AUTO_SNAPSHOT: ${PLUGIN_AUTO_SNAPSHOT:-true}
     volumes:
       - ./backups:/app/backups
+      - app_uploads:/app/uploads
       - letsencrypt:/etc/letsencrypt
       - certbot_webroot:/var/www/certbot
       - node_certs:/app/certs
@@ -199,6 +201,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  app_uploads:
   store_data:
   pdns_data:
   pgdata:

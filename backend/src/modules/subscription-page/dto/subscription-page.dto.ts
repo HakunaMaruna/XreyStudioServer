@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import {
-  IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min,
+  IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min,
 } from 'class-validator';
 
 export class UpdatePageSettingsDto {
@@ -24,6 +24,11 @@ export class VpnAppDto {
   @IsString() @MaxLength(120) name: string;
   @IsIn(['android', 'ios', 'windows', 'macos', 'linux', 'android-tv', 'all']) platform: string;
   @IsOptional() @IsString() @MaxLength(2000) iconUrl?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/, { message: 'iconDataUrl must be a PNG, JPEG, WebP or GIF data URL' })
+  @MaxLength(3_000_000)
+  iconDataUrl?: string;
   @IsOptional() @IsString() @MaxLength(2000) downloadUrl?: string;
   @IsOptional() @IsString() @MaxLength(1024) deepLinkTemplate?: string;
   @IsOptional() @IsObject() instructions?: Record<string, string>;
@@ -35,6 +40,11 @@ export class UpdateVpnAppDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string;
   @IsOptional() @IsIn(['android', 'ios', 'windows', 'macos', 'linux', 'android-tv', 'all']) platform?: string;
   @IsOptional() @IsString() @MaxLength(2000) iconUrl?: string;
+  @IsOptional()
+  @IsString()
+  @Matches(/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/, { message: 'iconDataUrl must be a PNG, JPEG, WebP or GIF data URL' })
+  @MaxLength(3_000_000)
+  iconDataUrl?: string;
   @IsOptional() @IsString() @MaxLength(2000) downloadUrl?: string;
   @IsOptional() @IsString() @MaxLength(1024) deepLinkTemplate?: string;
   @IsOptional() @IsObject() instructions?: Record<string, string>;

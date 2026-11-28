@@ -482,3 +482,11 @@ Master side (ADMIN):
 - `POST /api/remote-assist/requests/:id/approve` — approve with optional `scope` (`panel`, `nodes`); only after this the session becomes ACTIVE.
 - `GET/POST /api/remote-assist/requests/:id/messages` — owner view of the chat.
 - `GET /api/remote-assist/assistant/sessions`, `POST /api/remote-assist/assistant/messages`, `POST /api/remote-assist/assistant/notified/:requestId` — automated agent endpoints, authenticated with `x-assistant-token` (`REMOTE_ASSIST_ASSISTANT_TOKEN`), no user JWT.
+
+## Subscription page app icons (v2.60.13)
+
+`POST /api/subscription-page/apps` and `PATCH /api/subscription-page/apps/:id` accept an optional
+`iconDataUrl` field (`data:image/png|jpeg|webp|gif;base64,...`, up to 8 MB of source image). The
+server crops it to 128×128 and stores it as WebP under `/api/subscription-page/icons/<uuid>.webp`.
+The public icon endpoint needs no JWT and returns immutable cache headers. Uploaded files are
+removed when the icon is replaced or the app is deleted. A plain external `iconUrl` still works.
