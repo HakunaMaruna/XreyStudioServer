@@ -113,6 +113,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               { href: '/chains', label: t.chains, icon: 'route' },
               { href: '/wizard', label: t.wizard, icon: 'plus' },
               { href: '/health-checks', label: t.healthChecks, icon: 'pulse' },
+              { href: '/cluster', label: t.clusterTitle, icon: 'network' },
               { href: '/reverse', label: t.reverse, icon: 'network' },
             ],
           },

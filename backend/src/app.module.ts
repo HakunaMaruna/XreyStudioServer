@@ -58,6 +58,7 @@ import { ResilienceModule } from './modules/resilience/resilience.module';
 import { UserGroupsModule } from './modules/user-groups/user-groups.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { CloudModule } from './modules/cloud/cloud.module';
+import { ClusterStatusModule } from './modules/cluster/cluster.module';
 
 @Module({
   imports: [
@@ -122,6 +123,7 @@ import { CloudModule } from './modules/cloud/cloud.module';
     UserGroupsModule,
     BillingModule,
     CloudModule,
+    ClusterStatusModule,
   ],
   providers: [
     SeedService,
