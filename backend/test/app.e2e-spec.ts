@@ -71,6 +71,7 @@ describe('XSS API (e2e)', () => {
       update: jest.fn().mockImplementation(({ data }) =>
         Promise.resolve({ id: 'pay-1', amount: '10', currency: 'USD', status: 'pending', ...data }),
       ),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     subscriptionPlan: {
       findUnique: jest.fn().mockResolvedValue({ id: 'plan-1', name: 'Pro', trafficGb: 10, durationDays: 30 }),

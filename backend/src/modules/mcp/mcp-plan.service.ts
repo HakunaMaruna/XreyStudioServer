@@ -225,7 +225,7 @@ export class McpPlanService {
     if (!isOwnerActor(actor)) {
       const actorOrganizationId = actor.organizationId ?? null;
       if ((plan.organizationId ?? null) !== actorOrganizationId ||
-          (target.organizationId && target.organizationId !== actorOrganizationId)) {
+          (target.organizationId ?? null) !== actorOrganizationId) {
         throw new ForbiddenException('Plan target is outside the actor organization');
       }
     }
