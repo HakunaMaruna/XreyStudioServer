@@ -333,6 +333,30 @@ fi
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
 
+# Агент нельзя ставить на тот же сервер, где стоит панель: это ломает изоляцию
+# и Port 9090 конфликтует с control-стеком. Для локальной разработки есть
+# ALLOW_PANEL_SELF_AGENT=true.
+if [ "$MODE" = "node" ] && [ "${ALLOW_PANEL_SELF_AGENT:-}" != "true" ]; then
+  PANEL_HOST="$(printf '%s' "$PANEL_URL" | sed -E 's|^https?://||; s|/.*$||; s|:[0-9]+$||')"
+  LOCAL_IPS="$(hostname -I 2>/dev/null || true)"
+  SELF=0
+  case "$PANEL_HOST" in
+    localhost|127.*|0.0.0.0|::1) SELF=1 ;;
+  esac
+  if [ -f "$PWD/docker-compose.control.yml" ]; then SELF=1; fi
+  if [ -n "$PANEL_HOST" ] && printf '%s' "$LOCAL_IPS" | grep -qw -- "$PANEL_HOST"; then SELF=1; fi
+  if command -v getent >/dev/null 2>&1 && [ -n "$PANEL_HOST" ]; then
+    for ip in $(getent ahostsv4 "$PANEL_HOST" 2>/dev/null | awk '{print $1}' | sort -u); do
+      printf '%s' "$LOCAL_IPS" | grep -qw -- "$ip" && SELF=1
+    done
+  fi
+  if [ "$SELF" -eq 1 ]; then
+    say "  ${C_RED}Нельзя установить агента на сервер панели. Используйте отдельную ноду.${C_RESET}"
+    say "  ${C_DIM}Для локальной разработки: ALLOW_PANEL_SELF_AGENT=true ./install.sh --mode node ...${C_RESET}"
+    exit 1
+  fi
+fi
+
 say "${C_BLUE}▸ $(t checking)${C_RESET}"
 if ! command -v git >/dev/null 2>&1; then
   say "  ${C_RED}$(t git_required)${C_RESET}"; [ "$DRY_RUN" -eq 0 ] && exit 1

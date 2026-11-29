@@ -10,6 +10,7 @@ import { NodeStatus, Prisma, Role } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import * as net from 'net';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { assertNotPanelHost } from '../../common/panel-host';
 import { PrismaService } from '../../prisma/prisma.service';
 import { encryptSecret } from '../../common/secret-crypto';
 import { APP_VERSION, isAgentOutdated, isAgentUpdateAvailable } from '../../version';
@@ -109,6 +110,8 @@ export class NodesService {
   }
 
   async create(dto: CreateNodeDto, actor: AuthUser) {
+    await assertNotPanelHost(dto.address, 'address');
+    if (dto.agentUrl) await assertNotPanelHost(dto.agentUrl, 'agentUrl');
     if (actor.role !== Role.ADMIN && dto.organizationId && dto.organizationId !== actor.organizationId) {
       throw new ForbiddenException('Cannot assign a node to another organization');
     }
@@ -128,6 +131,8 @@ export class NodesService {
   }
 
   async update(id: string, dto: UpdateNodeDto, actor: AuthUser) {
+    if (dto.address) await assertNotPanelHost(dto.address, 'address');
+    if (dto.agentUrl) await assertNotPanelHost(dto.agentUrl, 'agentUrl');
     await this.findOne(id, actor);
     const data: Prisma.NodeUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name;

@@ -13,6 +13,7 @@ import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { APP_VERSION } from '../../version';
 import { Client, ConnectConfig } from 'ssh2';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { assertNotPanelHost } from '../../common/panel-host';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ProvisionNodeDto } from './dto/provision.dto';
 import { UpdateNodeAgentDto } from './dto/update-agent.dto';
@@ -295,6 +296,7 @@ export class NodeProvisionService {
 
   async provision(dto: ProvisionNodeDto, actor: AuthUser, progress?: ProvisionProgress) {
     this.enabled();
+    await assertNotPanelHost(dto.host, 'host');
     if (actor.role !== Role.ADMIN && actor.role !== Role.OPERATOR) throw new ForbiddenException('Admin or operator role required');
 
     const agentToken = randomBytes(32).toString('hex');

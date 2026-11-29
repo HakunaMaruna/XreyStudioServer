@@ -232,3 +232,13 @@ Keep the previous image tag in `docker-compose.yml`. To roll back:
    verification checklist above.
 
 Never remove the database volume to "fix" a failed migration: that destroys user data.
+
+## Запрет установки агента на сервер панели (с v2.60.21)
+
+Агент нельзя установить на тот же сервер, где работает панель: это нарушает изоляцию и создаёт конфликт портов/контейнеров. Проверка работает на всех путях:
+
+- `POST /api/nodes`, `PATCH /api/nodes/:id` — по `address` и `agentUrl`;
+- мастер и `POST /api/node-provision` — по SSH-хосту;
+- `./install.sh --mode node` — по `PANEL_URL` и локальным IP.
+
+Сравниваются loopback, все локальные адреса интерфейсов и адреса, в которые резолвится `PANEL_URL`. Для локальной разработки и тестов проверку можно отключить: `ALLOW_PANEL_SELF_AGENT=true`.
