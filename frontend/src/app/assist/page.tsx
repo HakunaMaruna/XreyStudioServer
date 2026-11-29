@@ -17,6 +17,10 @@ type RequestRow = {
   requestedBy: { email: string };
 };
 type Message = { id: string; authorType: string; authorLabel: string | null; text: string; createdAt: string };
+type PlanRow = {
+  id: string; kind: string; preview: Record<string, unknown>; expiresAt: string; status: string;
+  actor: { userId: string; role: string };
+};
 type Selection = { id: string; kind: 'request' | 'session'; requestId?: string };
 
 function AssistPageInner() {
@@ -33,6 +37,8 @@ function AssistPageInner() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [approvalToken, setApprovalToken] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -43,8 +49,12 @@ function AssistPageInner() {
       setMe(who);
       setSessions(Array.isArray(sess) ? sess : (sess as any).items || []);
       if (who?.role === 'ADMIN') {
-        const reqs = await api.get('/api/remote-assist/requests').catch(() => []);
+        const [reqs, pendingPlans] = await Promise.all([
+          api.get('/api/remote-assist/requests').catch(() => []),
+          api.get('/api/remote-assist/plans').catch(() => []),
+        ]);
         setRequests(Array.isArray(reqs) ? reqs : (reqs as any).items || []);
+        setPlans(Array.isArray(pendingPlans) ? pendingPlans : []);
       }
     } catch (e: any) { setError(e.message || String(e)); }
   }, []);
@@ -95,6 +105,18 @@ function AssistPageInner() {
     setBusy(true); setError('');
     try {
       await api.post(`/api/remote-assist/sessions/${session.id}/revoke`);
+      await load();
+    } catch (e: any) { setError(e.message || String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const approvePlan = async (plan: PlanRow) => {
+    if (!approvalToken.trim()) { setError(t.assistApprovalTokenRequired); return; }
+    setBusy(true); setError('');
+    try {
+      await api.post(`/api/remote-assist/plans/${plan.id}/approve`, { approvalToken: approvalToken.trim() });
+      setApprovalToken('');
+      setNotice(t.assistPlanApproved);
       await load();
     } catch (e: any) { setError(e.message || String(e)); }
     finally { setBusy(false); }
@@ -164,6 +186,23 @@ function AssistPageInner() {
           </div>
         </div>
 
+        <div className="rounded-lg border border-line bg-panel p-3 lg:col-span-3">
+          <h2 className="mb-2 text-sm font-semibold">{t.assistPlans}</h2>
+          {plans.length === 0 && <p className="text-xs text-subtle">{t.assistNoPlans}</p>}
+          {plans.map((plan) => (
+            <div key={plan.id} className="mb-2 rounded border border-line p-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-fg">{plan.kind}</span>
+                <span className="text-[10px] text-subtle">{new Date(plan.expiresAt).toLocaleString()}</span>
+              </div>
+              <pre className="mono mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] text-muted">{JSON.stringify(plan.preview, null, 2)}</pre>
+              <div className="mt-2 flex items-center gap-2">
+                <input type="password" className="field flex-1" placeholder={t.assistApprovalToken} value={approvalToken} onChange={(e) => setApprovalToken(e.target.value)} />
+                <Button size="sm" variant="primary" loading={busy} onClick={() => void approvePlan(plan)}>{t.assistApprovePlan}</Button>
+              </div>
+            </div>
+          ))}
+        </div>
         <div className="rounded-lg border border-line bg-panel p-3 lg:col-span-2">
           <h2 className="mb-2 text-sm font-semibold">{t.assistChat}</h2>
           {!selected && <p className="text-xs text-muted">{t.assistNoSessions}</p>}

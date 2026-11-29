@@ -166,3 +166,8 @@ POST /api/remote-assist/requests
 - [x] Платный флаг, приветствие в Telegram, документация в панели.
 - [x] MCP write-планы для пользователей, inbound'ов, правил, сквадов и шаблонов; `approve_plan` с токеном владельца, dry-run preview, идемпотентность, лимиты, no-secrets.
 - [x] Snapshot перед каждым применённым планом помощника.
+
+Greeting channels now include `telegram`, `chat` (first message in the shared chat), `email`
+(destination from `ALERT_EMAIL_TO`) and `webhook` (configured webhook). If the selected channel
+is not configured, the greeting is still returned in the create response but `greetingSent`
+will be `false`.

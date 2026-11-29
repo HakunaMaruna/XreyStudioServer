@@ -17,6 +17,8 @@ describe('McpPlanService', () => {
   const prisma: any = {
     user: { findUnique: jest.fn(), update: jest.fn() },
     auditLog: { create: jest.fn() },
+    subscriptionPlan: { create: jest.fn() },
+    backupSettings: { upsert: jest.fn() },
   };
   let service: McpPlanService;
 
@@ -175,6 +177,43 @@ describe('McpPlanService', () => {
     await expect(service.createWritePlan(admin, {
       kind: 'node_apply', payload: { nodeId: '44c3b3b7-1b17-4303-bb58-77031aa42861' },
     })).rejects.toThrow(/nodes scope/);
+  });
+
+
+  it('lets the panel owner approve an assistant plan with the owner token', async () => {
+    const assistant: McpActor = {
+      userId: 'remote-assist:sess-1', email: 'assistant@example.com', role: Role.ADMIN,
+      remoteAssistSessionId: 'sess-1', scope: { panel: true, nodes: false, root: false },
+    };
+    const plan = await service.createWritePlan(assistant, {
+      kind: 'create_plan',
+      payload: { name: 'Basic', price: 100, trafficGb: 50, durationDays: 30 },
+      idempotencyKey: 'owner-approve-1',
+    });
+    expect(prisma.subscriptionPlan.create).not.toHaveBeenCalled();
+
+    prisma.subscriptionPlan.create.mockResolvedValue({ id: 'plan-row-1', name: 'Basic', price: 100, currency: 'RUB' });
+    const approved = await service.approvePlanAsOwner(admin, plan.id, APPROVAL_TOKEN);
+    expect(approved.success).toBe(true);
+    expect(prisma.subscriptionPlan.create).toHaveBeenCalled();
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'MCP_APPROVE_CREATE_PLAN' }),
+    }));
+  });
+
+  it('creates a snapshot before applying and blocks the plan when snapshot fails', async () => {
+    const failing = new McpPlanService(
+      prisma,
+      { create: jest.fn(async () => { throw new Error('pg_dump failed'); }) } as any,
+      { applyRevision: jest.fn() } as any,
+      { restart: jest.fn() } as any,
+    );
+    const plan = await failing.createWritePlan(admin, {
+      kind: 'backup_settings', payload: { enabled: true, intervalHours: 12 },
+    });
+    await expect(failing.approveWritePlan(admin, { planId: plan.id, approvalToken: APPROVAL_TOKEN }))
+      .rejects.toThrow(/pg_dump failed/);
+    expect(prisma.backupSettings.upsert).not.toHaveBeenCalled();
   });
 
 });

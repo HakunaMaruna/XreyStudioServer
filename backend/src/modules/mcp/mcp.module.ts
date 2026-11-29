@@ -14,6 +14,6 @@ import { McpService } from './mcp.service';
   imports: [JwtModule.register({ secret: getJwtSecret() }), ConfigModule, SnapshotsModule],
   controllers: [McpController],
   providers: [McpService, McpPlanService, McpGuard],
-  exports: [McpService],
+  exports: [McpService, McpPlanService],
 })
 export class McpModule {}

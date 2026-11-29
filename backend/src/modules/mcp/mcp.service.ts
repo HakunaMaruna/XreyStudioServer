@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { Injectable } from '@nestjs/common';
-import { UserStatus } from '@prisma/client';
+import { Role, UserStatus } from '@prisma/client';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -294,6 +294,41 @@ export class McpService {
       organizationId: orgField,
       idempotencyKey: idempotencyField,
     }, 'create_template');
+
+    planTool('plan_create_plan', 'Prepare a subscription plan (safe numeric fields only)', {
+      name: z.string().min(1).max(120),
+      price: z.number().min(0).max(1000000),
+      currency: z.string().min(3).max(3).optional(),
+      trafficGb: z.number().int().min(0).max(100000).optional(),
+      durationDays: z.number().int().min(1).max(3650).optional(),
+      deviceLimit: z.number().int().min(0).max(1000).optional(),
+      enabled: z.boolean().optional(),
+      idempotencyKey: idempotencyField,
+    }, 'create_plan');
+
+    planTool('plan_create_host', 'Prepare a routing host entry', {
+      address: z.string().min(1).max(253),
+      port: z.number().int().min(1).max(65535),
+      sni: z.string().max(253).optional(),
+      note: z.string().max(500).optional(),
+      enabled: z.boolean().optional(),
+      idempotencyKey: idempotencyField,
+    }, 'create_host');
+
+    if (actor.role === Role.ADMIN) {
+      planTool('plan_create_organization', 'Prepare a new tenant organization (admin only)', {
+        name: z.string().min(1).max(120),
+        slug: z.string().min(1).max(120).regex(/^[a-z0-9-]+$/),
+        idempotencyKey: idempotencyField,
+      }, 'create_organization');
+    }
+
+    planTool('plan_backup_settings', 'Prepare safe backup schedule/retention changes', {
+      enabled: z.boolean().optional(),
+      intervalHours: z.number().int().min(1).max(720).optional(),
+      retention: z.number().int().min(1).max(365).optional(),
+      idempotencyKey: idempotencyField,
+    }, 'backup_settings');
 
     if (actor.scope?.nodes === true) {
       planTool('plan_node_apply', 'Prepare applying a config revision to a node (requires nodes scope)', {

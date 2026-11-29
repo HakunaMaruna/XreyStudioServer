@@ -106,3 +106,8 @@ if the snapshot fails, the plan is not applied. Every application writes an audi
 the plan id, preview and snapshot id. Secrets are never accepted in plan inputs and are redacted
 from previews, responses and audit metadata. Tenant-owned objects are filtered by the actor's
 organization; ADMIN accounts and the actor's own account are protected from status changes.
+
+Additional plan kinds: `create_plan`, `create_host`, `create_organization` (admin only) and
+`backup_settings`. Plans created by a remote assistant are listed in the panel **Assistant**
+page (`GET /api/remote-assist/plans`) and can be approved there with the owner token
+(`POST /api/remote-assist/plans/:id/approve`) — the owner does not need to call MCP directly.

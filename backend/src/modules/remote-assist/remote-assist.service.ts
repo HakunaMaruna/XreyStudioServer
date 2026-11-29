@@ -151,9 +151,30 @@ export class RemoteAssistService {
 
     const greeting = `Здравствуйте, я ваш удалённый помощник. Вы дали временный доступ до ${expiresAt.toISOString()}. Что случилось?`;
     let greetingSent = false;
-    if (config.remoteAssistChannel === 'telegram') {
-      const result = await this.notifications.sendTelegram(greeting);
-      greetingSent = result.sent;
+    switch (config.remoteAssistChannel) {
+      case 'telegram': {
+        const result = await this.notifications.sendTelegram(greeting);
+        greetingSent = result.sent;
+        break;
+      }
+      case 'chat': {
+        await this.prisma.remoteAssistMessage.create({
+          data: { sessionId, authorType: 'assistant', authorLabel: 'Помощник', text: greeting },
+        });
+        greetingSent = true;
+        break;
+      }
+      case 'email': {
+        const to = await this.notifications.settingValue('ALERT_EMAIL_TO');
+        const result = await this.notifications.sendEmail(to, 'Удалённый помощник', greeting);
+        greetingSent = result.sent;
+        break;
+      }
+      case 'webhook': {
+        const result = await this.notifications.sendWebhook({ event: 'REMOTE_ASSIST_REQUEST', sessionId, text: greeting });
+        greetingSent = result.sent;
+        break;
+      }
     }
 
     await this.audit.log({

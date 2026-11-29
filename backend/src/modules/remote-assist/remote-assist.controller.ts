@@ -14,10 +14,15 @@ import {
   ApproveRequestDto, AssistantMessageDto, CreateRemoteAssistSessionDto, RemoteAssistRequestDto, SendMessageDto,
 } from './dto/remote-assist.dto';
 import { RemoteAssistService } from './remote-assist.service';
+import { McpPlanService } from '../mcp/mcp-plan.service';
+import { ApprovePlanDto } from './dto/remote-assist.dto';
 
 @Controller('remote-assist')
 export class RemoteAssistController {
-  constructor(private readonly service: RemoteAssistService) {}
+  constructor(
+    private readonly service: RemoteAssistService,
+    private readonly planService: McpPlanService,
+  ) {}
 
   /** Master-side ingress: authenticated by HMAC signature, not by a user token. */
   @Post('requests')
@@ -57,6 +62,20 @@ export class RemoteAssistController {
   @Post('requests/:id/messages')
   postOwnerMessage(@Param('id') id: string, @Body() body: SendMessageDto, @CurrentUser() user: AuthUser) {
     return this.service.postOwnerMessage(id, user, body.text);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN)
+  @Get('plans')
+  plans() {
+    return this.planService.listPlansForOwner();
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN)
+  @Post('plans/:id/approve')
+  approvePlan(@Param('id') id: string, @Body() body: ApprovePlanDto, @CurrentUser() user: AuthUser) {
+    return this.planService.approvePlanAsOwner(user as any, id, body.approvalToken);
   }
 
   // ---- Tenant view ----

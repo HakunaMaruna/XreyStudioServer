@@ -58,7 +58,8 @@ function getApprovalToken(): string | null {
 export type McpWriteKind =
   | 'create_user' | 'update_user' | 'create_inbound' | 'update_inbound'
   | 'create_rule' | 'create_squad' | 'create_template'
-  | 'node_apply' | 'node_restart';
+  | 'node_apply' | 'node_restart' | 'create_plan' | 'create_host'
+  | 'create_organization' | 'backup_settings';
 
 export type McpWritePlan = {
   id: string;
@@ -273,6 +274,7 @@ export class McpPlanService {
     const allowed: McpWriteKind[] = [
       'create_user', 'update_user', 'create_inbound', 'update_inbound',
       'create_rule', 'create_squad', 'create_template', 'node_apply', 'node_restart',
+      'create_plan', 'create_host', 'create_organization', 'backup_settings',
     ];
     if (!allowed.includes(input.kind)) throw new ForbiddenException('Unsupported plan kind');
     const pending = [...this.writePlans.values()].filter((plan) => plan.status === 'pending' && plan.actor.userId === actor.userId);
@@ -345,6 +347,22 @@ export class McpPlanService {
         return { action: 'create squad', name: payload.name, enabled: payload.enabled ?? true };
       case 'create_template':
         return { action: 'create subscription template', name: payload.name, title: payload.title };
+      case 'create_plan':
+        return { action: 'create subscription plan', name: payload.name, price: payload.price, currency: payload.currency ?? 'RUB' };
+      case 'create_host':
+        return { action: 'create host', address: payload.address, port: payload.port, sni: payload.sni ?? null };
+      case 'create_organization':
+        if (actor.role !== Role.ADMIN) throw new ForbiddenException('Only an admin can create organizations');
+        return { action: 'create organization', name: payload.name, slug: payload.slug };
+      case 'backup_settings':
+        return {
+          action: 'update backup settings',
+          changes: {
+            enabled: payload.enabled,
+            intervalHours: payload.intervalHours,
+            retention: payload.retention,
+          },
+        };
       case 'node_apply':
       case 'node_restart': {
         if (actor.scope?.nodes !== true) throw new ForbiddenException('nodes scope is required');
@@ -365,6 +383,7 @@ export class McpPlanService {
   async approveWritePlan(
     actor: McpActor,
     input: { planId: string; approvalToken: string },
+    ownerOverride = false,
   ): Promise<{ success: true; plan: McpWritePlan; result: Record<string, unknown> }> {
     this.assertActor(actor);
     const configuredToken = getApprovalToken();
@@ -382,8 +401,11 @@ export class McpPlanService {
     const plan = this.writePlans.get(input.planId);
     if (!plan || plan.status !== 'pending') throw new NotFoundException('Plan not found or already used');
     if (plan.expiresAtMs <= Date.now()) { plan.status = 'used'; throw new ForbiddenException('Plan expired'); }
-    if (plan.actor.userId !== actor.userId || plan.actorRole !== actor.role) {
+    if (!ownerOverride && (plan.actor.userId !== actor.userId || plan.actorRole !== actor.role)) {
       throw new ForbiddenException('Plan belongs to a different MCP actor');
+    }
+    if (ownerOverride && actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Only an admin can approve another actor’s plan');
     }
     this.assertOrganization(actor, plan.payload);
 
@@ -502,6 +524,55 @@ export class McpPlanService {
         });
         return template;
       }
+      case 'create_plan': {
+        const plan = await this.prisma.subscriptionPlan.create({
+          data: {
+            name: String(payload.name),
+            price: Number(payload.price),
+            currency: String(payload.currency || 'RUB'),
+            trafficGb: Number(payload.trafficGb || 0),
+            durationDays: Number(payload.durationDays || 30),
+            deviceLimit: Number(payload.deviceLimit || 0),
+            enabled: payload.enabled !== false,
+          },
+          select: { id: true, name: true, price: true, currency: true },
+        });
+        return plan;
+      }
+      case 'create_host': {
+        const host = await this.prisma.host.create({
+          data: {
+            address: String(payload.address),
+            port: Number(payload.port),
+            sni: payload.sni ? String(payload.sni) : null,
+            note: payload.note ? String(payload.note) : null,
+            enabled: payload.enabled !== false,
+          },
+          select: { id: true, address: true, port: true },
+        });
+        return host;
+      }
+      case 'create_organization': {
+        if (plan.actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can create organizations');
+        const organization = await this.prisma.organization.create({
+          data: { name: String(payload.name), slug: String(payload.slug) },
+          select: { id: true, name: true, slug: true },
+        });
+        return organization;
+      }
+      case 'backup_settings': {
+        const data: Record<string, unknown> = {};
+        if (payload.enabled !== undefined) data.enabled = Boolean(payload.enabled);
+        if (payload.intervalHours !== undefined) data.intervalHours = Math.min(720, Math.max(1, Number(payload.intervalHours)));
+        if (payload.retention !== undefined) data.retention = Math.min(365, Math.max(1, Number(payload.retention)));
+        const updated = await this.prisma.backupSettings.upsert({
+          where: { id: 'default' },
+          create: { id: 'default', enabled: Boolean(payload.enabled ?? true), intervalHours: Number(payload.intervalHours ?? 24), retention: Number(payload.retention ?? 7) },
+          update: data as Prisma.BackupSettingsUpdateInput,
+          select: { id: true, enabled: true, intervalHours: true, retention: true },
+        });
+        return updated;
+      }
       case 'node_apply': {
         const result = await this.configGenerator.applyRevision(String(payload.nodeId));
         return { applied: true, nodeId: payload.nodeId, version: (result as any)?.version ?? null };
@@ -513,6 +584,22 @@ export class McpPlanService {
         return { restarted: true, nodeId: payload.nodeId, result: result as any };
       }
     }
+  }
+
+
+  /** Owner view of pending plans (panel UI), without secrets. */
+  listPlansForOwner(): McpWritePlan[] {
+    return [...this.writePlans.values()]
+      .filter((plan) => plan.status === 'pending' && plan.expiresAtMs > Date.now())
+      .map((plan) => this.toWritePublic(plan));
+  }
+
+  /** Approve a remotely created plan from the panel UI with the owner token. */
+  async approvePlanAsOwner(actor: McpActor, planId: string, approvalToken: string) {
+    if (!actor?.userId || actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Admin role required to approve plans');
+    }
+    return this.approveWritePlan(actor, { planId, approvalToken }, true);
   }
 
 }

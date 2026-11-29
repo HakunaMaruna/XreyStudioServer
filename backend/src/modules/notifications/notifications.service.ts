@@ -215,6 +215,11 @@ export class NotificationsService {
     }
   }
 
+  /** Read a non-secret notification setting (for integrations that need a destination). */
+  async settingValue(key: string): Promise<string> {
+    return this.settings.value(key as 'ALERT_EMAIL_TO');
+  }
+
   async sendEmail(to: string | undefined, subject: string, text: string): Promise<ChannelResult> {
     const host = await this.settings.value('SMTP_HOST');
     const from = (await this.settings.value('EMAIL_FROM')) || (await this.settings.value('SMTP_USER'));

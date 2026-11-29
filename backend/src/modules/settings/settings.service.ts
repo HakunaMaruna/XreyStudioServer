@@ -21,7 +21,7 @@ export type PanelSettings = {
   remoteAssistEnabled: boolean;
   remoteAssistMasterUrl: string;
   remoteAssistTtlMs: number;
-  remoteAssistChannel: 'telegram' | 'chat';
+  remoteAssistChannel: 'telegram' | 'chat' | 'email' | 'webhook';
   remoteAssistPlanRequired: boolean;
 };
 
@@ -100,7 +100,7 @@ export class SettingsService {
         delete patch.remoteAssistMasterUrl;
       }
     }
-    if (patch.remoteAssistChannel && !['telegram', 'chat'].includes(patch.remoteAssistChannel)) {
+    if (patch.remoteAssistChannel && !['telegram', 'chat', 'email', 'webhook'].includes(patch.remoteAssistChannel)) {
       delete patch.remoteAssistChannel;
     }
     const channel = patch.updateChannel ?? current.updateChannel;

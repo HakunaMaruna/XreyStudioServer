@@ -113,3 +113,11 @@ export class RemoteAssistRequestDto implements RemoteAssistSignedPayload {
   @MaxLength(128)
   signature: string;
 }
+
+export class ApprovePlanDto {
+  // Owner-only MCP_APPROVAL_TOKEN, entered explicitly in the panel UI.
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  approvalToken: string;
+}
