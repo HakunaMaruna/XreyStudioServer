@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional,
-  IsString, Matches, Max, MaxLength, Min,
+  IsString, Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 
 export class BalancerMemberDto {
@@ -70,4 +71,23 @@ export class ParseBalancerSourceDto {
   @IsString()
   @MaxLength(20000)
   source: string;
+}
+
+export class BalancerNodeSelectionDto {
+  @IsString()
+  @MaxLength(64)
+  nodeId: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  inboundId?: string;
+}
+
+export class ImportBalancerNodesDto {
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ValidateNested({ each: true })
+  @Type(() => BalancerNodeSelectionDto)
+  selections: BalancerNodeSelectionDto[];
 }

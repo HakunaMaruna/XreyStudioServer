@@ -33,6 +33,10 @@ type ParsedMember = {
   uuid?: string; password?: string; method?: string; security?: string; sni?: string;
   publicKey?: string; shortId?: string; flow?: string; transport?: string; path?: string;
 };
+type NodeSource = {
+  id: string; name: string; address: string; status: string;
+  inbounds: Array<{ id: string; tag: string; protocol: string; port: number; security: string }>;
+};
 type BalancerRow = {
   id: string;
   name: string;
@@ -111,6 +115,9 @@ export default function BalancersPage() {
   const [selectedMembers, setSelectedMembers] = useState<number[]>([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [memberAdvanced, setMemberAdvanced] = useState<Record<number, boolean>>({});
+  const [nodeSources, setNodeSources] = useState<NodeSource[]>([]);
+  const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
+  const [checkResults, setCheckResults] = useState<any[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,6 +131,7 @@ export default function BalancersPage() {
     if (!isLoggedIn()) { window.location.href = '/login'; return; }
     load();
     api.get('/api/balancers/recipes').then((data: any) => setRecipes(Array.isArray(data) ? data : data.items || [])).catch(() => undefined);
+    api.get('/api/balancers/nodes').then((data: any) => setNodeSources(Array.isArray(data) ? data : [])).catch(() => undefined);
   }, [load]);
 
   const memberToForm = (member: BalancerRow['members'][number]): MemberForm => {
@@ -146,6 +154,52 @@ export default function BalancersPage() {
       flow: String(settings.clients?.[0]?.flow || ''),
       enabled: member.enabled,
     };
+  };
+
+  const importNodes = async () => {
+    if (!selectedNodes.length) return;
+    setBusy(true); setModalError('');
+    try {
+      const selections = selectedNodes.map((key) => {
+        const [nodeId, inboundId] = key.split('|');
+        return { nodeId, inboundId };
+      });
+      const data = await api.post('/api/balancers/nodes/import', { selections });
+      const members: ParsedMember[] = Array.isArray(data) ? data : (data as any).members || [];
+      setForm((prev) => ({
+        ...prev,
+        members: [
+          ...prev.members.filter((member) => member.address || member.uuid || member.password),
+          ...members.map((member) => ({
+            ...emptyMember(),
+            protocol: member.protocol,
+            address: member.address,
+            port: String(member.port),
+            uuid: member.uuid || '',
+            password: member.password || '',
+            security: member.security || 'none',
+            sni: member.sni || '',
+            publicKey: member.publicKey || '',
+            shortId: member.shortId || '',
+            flow: member.flow || '',
+            transport: member.transport || 'tcp',
+            enabled: true,
+          })),
+        ],
+      }));
+      setSelectedNodes([]);
+      setNotice(t.balancerApplyNotice);
+    } catch (e: any) { setModalError(e.message || String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const checkChannels = async (row: BalancerRow) => {
+    setBusy(true); setError('');
+    try {
+      const results = await api.post(`/api/balancers/${row.id}/check`, {});
+      setCheckResults(Array.isArray(results) ? results : (results as any).results || []);
+    } catch (e: any) { setError(e.message || String(e)); }
+    finally { setBusy(false); }
   };
 
   const parseSource = async () => {
@@ -189,7 +243,7 @@ export default function BalancersPage() {
   };
 
   const startCreate = () => {
-    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
+    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
   };
 
   const startEdit = (row: BalancerRow) => {
@@ -212,7 +266,7 @@ export default function BalancersPage() {
       network: String(row.rule?.network || ''),
       members: row.members.map(memberToForm),
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
   };
 
   const applyRecipe = (recipe: any) => {
@@ -249,7 +303,7 @@ export default function BalancersPage() {
         enabled: m.enabled !== false,
       })),
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
   };
 
   const buildPayload = () => ({
@@ -387,6 +441,7 @@ export default function BalancersPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1">
+                  <IconButton icon="activity" label={t.balancerCheck} onClick={() => void checkChannels(row)} />
                   <IconButton icon="power" label={row.enabled ? t.disable : t.enable} onClick={() => toggle(row)} />
                   <IconButton icon="edit" label={t.edit} onClick={() => startEdit(row)} />
                   <IconButton icon="trash" label={t.delete} tone="danger" onClick={() => remove(row)} />
@@ -451,6 +506,31 @@ export default function BalancersPage() {
             </div>
           )}
         </div>
+        {nodeSources.length > 0 && (
+          <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerOurNodes}</p>
+            <div className="space-y-1">
+              {nodeSources.flatMap((node) => node.inbounds.map((inbound) => {
+                const key = `${node.id}|${inbound.id}`;
+                return (
+                  <label key={key} className="flex items-center gap-2 rounded border border-line px-2 py-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={selectedNodes.includes(key)}
+                      onChange={(e) => setSelectedNodes((prev) => e.target.checked ? [...prev, key] : prev.filter((item) => item !== key))}
+                    />
+                    <span className="font-medium text-fg">{node.name} / {inbound.tag}</span>
+                    <span className="mono text-[10px] text-muted">{inbound.protocol} · {node.address}:{inbound.port}</span>
+                  </label>
+                );
+              }))}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <Button size="sm" variant="primary" icon="plus" disabled={!selectedNodes.length} loading={busy} onClick={() => void importNodes()}>{t.balancerAddSelected}</Button>
+              <span className="text-[10px] text-muted">{t.balancerUseNodes}</span>
+            </div>
+          </div>
+        )}
         {recipes.length > 0 && (
           <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{lang === 'ru' ? 'Готовые рецепты' : 'Ready recipes'}</p>
@@ -580,6 +660,19 @@ export default function BalancersPage() {
 
           {preview && <CodeBlock>{String(JSON.stringify(preview, null, 2))}</CodeBlock>}
         </form>
+      </Modal>
+
+      <Modal open={checkResults !== null} onClose={() => setCheckResults(null)} title={t.balancerCheckResults} icon={<Icon name="activity" size={16} />}>
+        <div className="space-y-2">
+          {(checkResults || []).map((result: any, index: number) => (
+            <div key={index} className="flex items-center justify-between gap-2 rounded border border-line px-3 py-2 text-xs">
+              <span className="mono truncate text-muted">{result.address}:{result.port}</span>
+              <span className={result.ok ? 'text-success' : 'text-danger'}>
+                {result.ok ? `${t.enabled} · ${result.latencyMs ?? 0} ms` : (result.error || t.disabled)}
+              </span>
+            </div>
+          ))}
+        </div>
       </Modal>
     </>
   );

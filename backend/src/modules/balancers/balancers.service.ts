@@ -6,7 +6,7 @@ import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers } from './balancer-builder';
-import { BalancerMemberDto, CreateBalancerDto, UpdateBalancerDto } from './dto/balancer.dto';
+import { BalancerMemberDto, CreateBalancerDto, ImportBalancerNodesDto, UpdateBalancerDto } from './dto/balancer.dto';
 import { parseProxyLinks, ParsedMember } from './link-parser';
 import { assertPublicHttpsUrl } from '../remote-assist/url-guard';
 
@@ -151,6 +151,120 @@ export class BalancersService {
         config: JSON.parse(decryptSecret(member.config)) as Record<string, unknown>,
       })),
     };
+  }
+
+  /** Nodes/inbounds that can be used as balancer exits without manual credentials. */
+  async nodeSources(actor: AuthUser) {
+    const nodes = await this.prisma.node.findMany({
+      where: actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null },
+      select: {
+        id: true, name: true, address: true, status: true,
+        inbounds: {
+          where: { enabled: true, protocol: { in: ['vless', 'vmess', 'trojan', 'shadowsocks'] } },
+          select: { id: true, tag: true, protocol: true, port: true, security: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return nodes.filter((node) => node.inbounds.length > 0);
+  }
+
+  /** Create a dedicated panel client for selected nodes and return ready member drafts. */
+  async importNodeMembers(dto: ImportBalancerNodesDto, actor: AuthUser) {
+    if (!Array.isArray(dto.selections) || !dto.selections.length) {
+      throw new BadRequestException('Select at least one node');
+    }
+    const members: ParsedMember[] = [];
+    for (const selection of dto.selections) {
+      const node = await this.prisma.node.findFirst({
+        where: {
+          id: selection.nodeId,
+          ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }),
+        },
+        include: {
+          inbounds: {
+            where: {
+              enabled: true,
+              protocol: { in: ['vless', 'vmess', 'trojan', 'shadowsocks'] },
+              ...(selection.inboundId ? { id: selection.inboundId } : {}),
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
+        },
+      });
+      if (!node || !node.inbounds.length) {
+        throw new BadRequestException(`Node ${selection.nodeId} has no suitable inbound`);
+      }
+      const inbound = node.inbounds[0];
+      const settings = (inbound.settings || {}) as Record<string, any>;
+      const email = `balancer-${node.id}-${inbound.id}@xss.local`;
+      let user = await this.prisma.user.findUnique({ where: { email } });
+      if (!user) {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            passwordHash: require('crypto').randomBytes(32).toString('base64url'),
+            role: 'USER',
+            status: 'ACTIVE',
+            organizationId: node.organizationId || null,
+            deviceLimit: 0,
+          },
+        });
+      }
+      await this.prisma.inboundClient.upsert({
+        where: { inboundId_userId: { inboundId: inbound.id, userId: user.id } },
+        create: { inboundId: inbound.id, userId: user.id, enabled: true, comment: 'balancer' },
+        update: { enabled: true },
+      });
+      const security = ['tls', 'reality'].includes(inbound.security) ? inbound.security : 'none';
+      members.push({
+        name: `${node.name} / ${inbound.tag}`,
+        protocol: inbound.protocol,
+        address: node.address,
+        port: inbound.port,
+        ...(['vless', 'vmess'].includes(inbound.protocol)
+          ? { uuid: user.subscriptionToken }
+          : { password: user.subscriptionToken }),
+        security,
+        ...(security !== 'none' ? { sni: inbound.sni || settings.publicHost || '' } : {}),
+        ...(security === 'reality'
+          ? {
+              publicKey: String(settings.realityPublicKey || ''),
+              shortId: String((settings.realityShortIds || [''])[0] || ''),
+              sni: String((settings.realityServerNames || [''])[0] || ''),
+            }
+          : {}),
+        ...(inbound.flow ? { flow: inbound.flow } : {}),
+        ...(inbound.transport && !['tcp', 'raw'].includes(inbound.transport) ? { transport: inbound.transport } : {}),
+      });
+    }
+    return { members, needsApply: true };
+  }
+
+  /** Reachability probe for every member (TCP connect, no credentials are sent). */
+  async checkMembers(id: string, actor: AuthUser) {
+    const row = await this.findOwned(id, actor);
+    const net = await import('net');
+    const results = await Promise.all(row.members.map(async (member) => {
+      const config = JSON.parse(decryptSecret(member.config)) as Record<string, any>;
+      const settings = config.settings || {};
+      const address = String(settings.vnext?.[0]?.address || settings.address || '');
+      const port = Number(settings.vnext?.[0]?.port || settings.port || 0);
+      if (!member.enabled) return { id: member.id, address, port, ok: false, error: 'member disabled' };
+      if (!address || !port) return { id: member.id, address, port, ok: true, latencyMs: 0, note: 'freedom' };
+      return new Promise<any>((resolve) => {
+        const started = Date.now();
+        const socket = net.connect({ host: address, port, timeout: 3000 }, () => {
+          socket.end();
+          resolve({ id: member.id, address, port, ok: true, latencyMs: Date.now() - started });
+        });
+        socket.once('timeout', () => { socket.destroy(); resolve({ id: member.id, address, port, ok: false, error: 'timeout' }); });
+        socket.once('error', (error: Error) => { socket.destroy(); resolve({ id: member.id, address, port, ok: false, error: error.message }); });
+      });
+    }));
+    return results;
   }
 
   /** Import members from pasted proxy links or a subscription URL. */
