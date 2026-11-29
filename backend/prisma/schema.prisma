@@ -475,6 +475,7 @@ model Device {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   hwid       String    @unique
   name       String?
+  ipAddress  String?
   lastSeenAt DateTime?
   createdAt  DateTime  @default(now())
 

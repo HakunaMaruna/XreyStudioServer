@@ -29,7 +29,7 @@ export class DevicesService {
     });
   }
 
-  async add(userId: string, rawHwid: string, name?: string, actor?: AuthUser) {
+  async add(userId: string, rawHwid: string, name?: string, actor?: AuthUser, ipAddress?: string) {
     const hwid = normalizeHwid(rawHwid);
     if (!hwid) throw new BadRequestException('hwid is required');
     const user = await this.prisma.user.findFirst({
@@ -44,19 +44,19 @@ export class DevicesService {
     }
     return this.prisma.device.upsert({
       where: { hwid },
-      create: { userId, hwid, name },
-      update: { name: name ?? undefined, lastSeenAt: new Date() },
+      create: { userId, hwid, name, ipAddress: ipAddress || null },
+      update: { name: name ?? undefined, lastSeenAt: new Date(), ...(ipAddress ? { ipAddress } : {}) },
     });
   }
 
-  async bind(token: string, rawHwid: string, name?: string) {
+  async bind(token: string, rawHwid: string, name?: string, ipAddress?: string) {
     const hwid = normalizeHwid(rawHwid);
     if (!hwid) throw new BadRequestException('hwid is required');
     const user = await this.prisma.user.findUnique({ where: { subscriptionToken: token } });
     if (!user) throw new NotFoundException('Subscription not found');
     if (user.status !== 'ACTIVE') throw new ForbiddenException('User is not active');
     // Токен подписки уже доказывает владение пользователем — тенант не нужен.
-    const device = await this.add(user.id, hwid, name);
+    const device = await this.add(user.id, hwid, name, undefined, ipAddress);
     return { bound: true, hwid: device.hwid, deviceLimit: user.deviceLimit };
   }
 
@@ -67,7 +67,10 @@ export class DevicesService {
     return { success: true };
   }
 
-  async touch(hwid: string) {
-    await this.prisma.device.updateMany({ where: { hwid }, data: { lastSeenAt: new Date() } });
+  async touch(hwid: string, ipAddress?: string) {
+    await this.prisma.device.updateMany({
+      where: { hwid },
+      data: { lastSeenAt: new Date(), ...(ipAddress ? { ipAddress } : {}) },
+    });
   }
 }

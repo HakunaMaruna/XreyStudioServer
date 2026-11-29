@@ -9,14 +9,14 @@ import { DevicesService } from '../devices/devices.service';
 export class SubscriptionsController {
   constructor(private service: SubscriptionsService, private devices: DevicesService) {}
 
-  private async checkDevice(token: string, hwid?: string) {
+  private async checkDevice(token: string, hwid?: string, ipAddress?: string) {
     if (!hwid) return;
     const status = await this.service.getStatus(token);
     const user = await this.service.loadUser(token);
     if (user.deviceLimit > 0 && status.deviceCount >= user.deviceLimit && !status.deviceIds.includes(hwid)) {
       throw new ForbiddenException('Device limit reached');
     }
-    await this.devices.touch(hwid);
+    await this.devices.touch(hwid, ipAddress);
   }
 
   private send(res: any, type: string, body: any, headers?: Record<string, string>) {
@@ -36,32 +36,32 @@ export class SubscriptionsController {
   }
 
   @Get(':token/raw')
-  async raw(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Res() res: any) {
-    await this.checkDevice(token, hwid);
+  async raw(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
     return this.send(res, 'text/plain', await this.service.raw(token), await this.clientHeaders(token));
   }
 
   @Get(':token/base64')
-  async base64(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Res() res: any) {
-    await this.checkDevice(token, hwid);
+  async base64(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
     return this.send(res, 'text/plain', await this.service.base64(token), await this.clientHeaders(token));
   }
 
   @Get(':token/clash')
-  async clash(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Res() res: any) {
-    await this.checkDevice(token, hwid);
+  async clash(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
     return this.send(res, 'text/yaml', await this.service.clash(token), await this.clientHeaders(token));
   }
 
   @Get(':token/singbox')
-  async singbox(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Res() res: any) {
-    await this.checkDevice(token, hwid);
+  async singbox(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
     return this.send(res, 'application/json', await this.service.singbox(token), await this.clientHeaders(token));
   }
 
   @Get(':token/json')
-  async getJson(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Res() res: any) {
-    await this.checkDevice(token, hwid);
+  async getJson(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
     return this.send(res, 'application/json', await this.service.json(token), await this.clientHeaders(token));
   }
 
@@ -73,7 +73,7 @@ export class SubscriptionsController {
     @Req() req: any,
     @Res() res: any,
   ) {
-    await this.checkDevice(token, hwid);
+    await this.checkDevice(token, hwid, req.ip);
     const selected =
       parseSubscriptionFormat(format) || detectSubscriptionFormat(req.headers['user-agent']);
 

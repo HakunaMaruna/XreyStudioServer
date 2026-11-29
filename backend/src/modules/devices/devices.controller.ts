@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
 import { Throttle } from '@nestjs/throttler';
@@ -24,14 +25,14 @@ export class DevicesController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.OPERATOR)
-  add(@Body() body: AddDeviceDto, @CurrentUser() user: AuthUser) {
-    return this.service.add(body.userId, body.hwid, body.name, user);
+  add(@Body() body: AddDeviceDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.service.add(body.userId, body.hwid, body.name, user, req.ip);
   }
 
   @Post('bind')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
-  bind(@Body() body: BindDeviceDto) {
-    return this.service.bind(body.token, body.hwid, body.name);
+  bind(@Body() body: BindDeviceDto, @Req() req: Request) {
+    return this.service.bind(body.token, body.hwid, body.name, req.ip);
   }
 
   @Delete(':id')

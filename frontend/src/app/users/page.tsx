@@ -64,8 +64,8 @@ export default function UsersPage() {
   const [deviceLimitError, setDeviceLimitError] = useState('');
   const [profiles, setProfiles] = useState<{ id: string; name: string }[]>([]);
   const [subTemplates, setSubTemplates] = useState<{ id: string; name: string }[]>([]);
-  const [devices, setDevices] = useState<{ id: string; hwid: string; name: string | null; lastSeenAt: string | null }[]>([]);
-  const [hwidInput, setHwidInput] = useState('');
+  const [devices, setDevices] = useState<{ id: string; hwid: string; name: string | null; ipAddress: string | null; lastSeenAt: string | null }[]>([]);
+  const [devicesOpen, setDevicesOpen] = useState(false);
   const [externalLinks, setExternalLinks] = useState<ExternalLinkRow[]>([]);
   const [externalLinkForm, setExternalLinkForm] = useState<{ kind: 'link' | 'subscription'; value: string; remark: string }>({
     kind: 'link', value: '', remark: '',
@@ -810,37 +810,18 @@ export default function UsersPage() {
                   <Icon name="alert" size={14} /> {deviceLimitError}
                 </div>
               )}
-              <p className="-mt-2 mb-3 text-[11px] text-subtle">
-                {t.devices}: {devices.length} / {Number(connection.deviceLimit || 0) === 0 ? '∞' : connection.deviceLimit}
-              </p>
-              <p className="mb-2 text-xs font-semibold text-subtle">{t.devices}</p>
-              <div className="mb-2 flex gap-2">
-                <input value={hwidInput} onChange={(e) => setHwidInput(e.target.value)} placeholder={t.hwid} className="field" />
-                <Button icon="plus" disabled={!hwidInput} onClick={async () => {
-                  try {
-                    await api.post('/api/devices', { userId: connection.id, hwid: hwidInput });
-                    setHwidInput('');
-                    const list = await api.get(`/api/devices?userId=${connection.id}`);
-                    setDevices(Array.isArray(list) ? list : list.data || []);
-                  } catch (e: any) { setError(e.message); }
-                }}>{t.bindDevice}</Button>
-              </div>
-              <div className="space-y-1">
-                {devices.length === 0 && <p className="text-xs text-subtle">—</p>}
-                {devices.map((device) => (
-                  <div key={device.id} className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/50 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="mono truncate text-xs text-fg">{device.hwid}</p>
-                      <p className="text-[10px] text-subtle">{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : device.name || '—'}</p>
-                    </div>
-                    <IconButton icon="trash" label={t.delete} tone="danger" onClick={async () => {
-                      await api.delete(`/api/devices/${device.id}`);
-                      const list = await api.get(`/api/devices?userId=${connection.id}`);
-                      setDevices(Array.isArray(list) ? list : list.data || []);
-                    }} />
-                  </div>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => setDevicesOpen(true)}
+                className="mb-1 flex w-full items-center justify-between rounded-lg border border-line bg-surface-2 px-3 py-2 text-left transition-colors hover:border-brand/40"
+              >
+                <span className="flex items-center gap-2 text-xs font-semibold text-subtle">
+                  <Icon name="activity" size={14} /> {t.devices}
+                </span>
+                <span className="mono text-sm font-semibold text-fg">
+                  {devices.length} / {Number(connection.deviceLimit || 0) === 0 ? '∞' : connection.deviceLimit}
+                </span>
+              </button>
             </div>
             <div className="border-t border-line pt-4">
               <p className="mb-2 text-xs font-semibold text-subtle">{t.configProfiles}</p>
@@ -998,6 +979,32 @@ export default function UsersPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal open={devicesOpen} onClose={() => setDevicesOpen(false)} title={t.devices}
+        subtitle={connection ? `${connection.email} · ${devices.length} / ${Number(connection.deviceLimit || 0) === 0 ? '∞' : connection.deviceLimit}` : ''}
+        icon={<Icon name="activity" size={16} />} size="lg">
+        <div className="space-y-2">
+          {devices.length === 0 && <p className="text-xs text-subtle">{t.noDevices}</p>}
+          {devices.map((device) => (
+            <div key={device.id} className="flex items-start gap-3 rounded-lg border border-line bg-surface-2/50 px-3 py-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs font-semibold text-fg">{device.name || t.deviceUnnamed}</p>
+                <p className="mono truncate text-[11px] text-muted">{device.hwid}</p>
+                <p className="text-[10px] text-subtle">
+                  {t.deviceIp}: {device.ipAddress || '—'} · {t.deviceLastSeen}: {device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : '—'}
+                </p>
+              </div>
+              <IconButton icon="trash" label={t.delete} tone="danger" onClick={async () => {
+                try {
+                  await api.delete(`/api/devices/${device.id}`);
+                  const list = await api.get(`/api/devices?userId=${connection.id}`);
+                  setDevices(Array.isArray(list) ? list : list.data || []);
+                } catch (e: any) { setError(e.message); }
+              }} />
+            </div>
+          ))}
+        </div>
       </Modal>
     </>
   );

@@ -108,6 +108,7 @@ describe('XSS API (e2e, PostgreSQL: v2.9 devices)', () => {
     await bind(user.subscriptionToken, 'hwid-bind', 'Renamed phone').expect(201);
     expect((await listDevices(user.id)).body).toHaveLength(1);
     expect((await listDevices(user.id)).body[0].name).toBe('Renamed phone');
+    expect((await listDevices(user.id)).body[0].ipAddress).toBeTruthy();
 
     const added = await auth(
       request(app.getHttpServer())
