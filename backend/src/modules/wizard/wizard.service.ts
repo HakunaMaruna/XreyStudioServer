@@ -130,8 +130,10 @@ export class WizardService {
       include: { logs: { orderBy: { createdAt: 'asc' } } },
     });
     if (!job) throw new NotFoundException('Installation not found');
-    if (user.role !== Role.ADMIN && user.role !== Role.OPERATOR && job.userId !== user.userId) {
-      throw new ForbiddenException('Installation belongs to another user');
+    if (user.role !== Role.ADMIN) {
+      const sameOwner = job.userId === user.userId ||
+        (user.organizationId != null && job.organizationId === user.organizationId);
+      if (!sameOwner) throw new ForbiddenException('Installation belongs to another user');
     }
     return job;
   }

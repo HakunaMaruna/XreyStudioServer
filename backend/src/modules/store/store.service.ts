@@ -4,11 +4,24 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException,
 import { timingSafeEqual } from 'crypto';
 import { StorePluginStatus, StoreReviewStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { PluginPackage, sha256Package, validatePackage } from '../plugins/plugin-package';
+import { PluginPackage, reviewPackage, sha256Package, validatePackage, verifyPackageSignature } from '../plugins/plugin-package';
+
+const OUR_AUTHORS = ['XreyStudio', 'XreyStudioServer', 'DEV XSS', 'XSS Store'];
 
 @Injectable()
 export class StoreService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private async markOurPluginsRecommended() {
+    await this.prisma.storePlugin.updateMany({
+      where: { author: { in: OUR_AUTHORS }, recommended: false },
+      data: { recommended: true },
+    });
+  }
+
+  assertAdminToken(token: string | undefined) {
+    this.assertAdmin(token);
+  }
 
   private assertAdmin(token: string | undefined) {
     const expected = process.env.STORE_ADMIN_TOKEN || '';
@@ -27,6 +40,7 @@ export class StoreService {
   }
 
   async list(query: { search?: string; category?: string }) {
+    await this.markOurPluginsRecommended();
     const plugins = await this.prisma.storePlugin.findMany({
       where: {
         status: StorePluginStatus.PUBLISHED,
@@ -51,6 +65,8 @@ export class StoreService {
         iconUrl: plugin.iconUrl,
         screenshots: plugin.screenshots,
         rating: plugin.rating,
+        recommended: plugin.recommended,
+        developerLabel: OUR_AUTHORS.includes(plugin.author) ? 'XSS Store' : null,
         latestVersion: plugin.versions[0]?.version || null,
         versionId: plugin.versions[0]?.id || null,
         manifest: plugin.versions[0]?.manifest || null,
@@ -62,6 +78,7 @@ export class StoreService {
   }
 
   async details(slug: string) {
+    await this.markOurPluginsRecommended();
     const plugin = await this.prisma.storePlugin.findUnique({
       where: { slug },
       include: { versions: { orderBy: { createdAt: 'desc' } } },
@@ -76,6 +93,8 @@ export class StoreService {
       iconUrl: plugin.iconUrl,
       screenshots: plugin.screenshots,
       rating: plugin.rating,
+      recommended: plugin.recommended,
+      developerLabel: OUR_AUTHORS.includes(plugin.author) ? 'XSS Store' : null,
       status: plugin.status,
       versions: plugin.versions.map((version) => ({
         id: version.id,
@@ -130,6 +149,13 @@ export class StoreService {
     const pkg = validatePackage(body.pkg);
     const manifest = pkg.manifest;
     if (manifest.id !== body.slug) throw new BadRequestException('slug must match manifest id');
+    // Direct store publish must not bypass the master pipeline: verify signature and static review.
+    const allowUnsigned = process.env.NODE_ENV !== 'production' && process.env.PLUGIN_ALLOW_UNSIGNED === 'true';
+    verifyPackageSignature(pkg, [process.env.PLUGIN_STORE_PUBLIC_KEY, process.env.PLUGIN_STORE_PUBLIC_KEY_OLD], allowUnsigned);
+    const blocking = reviewPackage(pkg).filter((item) => item.level === 'blocking');
+    if (blocking.length) {
+      throw new BadRequestException(`Package rejected by static review: ${blocking.map((item) => item.message).join('; ')}`);
+    }
     const plugin = await this.prisma.storePlugin.upsert({
       where: { slug: body.slug },
       create: {
@@ -140,7 +166,7 @@ export class StoreService {
         category: body.category || 'utility',
         iconUrl: body.iconUrl || null,
         screenshots: (body.screenshots || null) as any,
-        status: body.status || StorePluginStatus.DRAFT,
+        status: StorePluginStatus.REVIEW,
       },
       update: {
         name: body.name,
@@ -149,7 +175,7 @@ export class StoreService {
         category: body.category || 'utility',
         iconUrl: body.iconUrl || null,
         screenshots: (body.screenshots || null) as any,
-        status: body.status || StorePluginStatus.DRAFT,
+        status: StorePluginStatus.REVIEW,
       },
     });
     const checksum = sha256Package(pkg);
@@ -216,6 +242,38 @@ export class StoreService {
       await this.prisma.storePlugin.updateMany({ where: { slug: review.pluginId }, data: { status: StorePluginStatus.PUBLISHED } });
     }
     return updated;
+  }
+
+  /** Public user ratings for a published plugin. */
+  async ratings(slug: string) {
+    const plugin = await this.prisma.storePlugin.findUnique({ where: { slug }, select: { id: true, rating: true } });
+    if (!plugin) throw new NotFoundException('Plugin not found');
+    const rows = await this.prisma.storeRating.findMany({
+      where: { pluginId: slug }, orderBy: { createdAt: 'desc' }, take: 50,
+    });
+    return {
+      average: plugin.rating,
+      count: rows.length,
+      items: rows.map((row) => ({ rating: row.rating, text: row.text, author: row.userId.slice(0, 8), createdAt: row.createdAt })),
+    };
+  }
+
+  /** Called by the panel through the internal store token with the authenticated user identity. */
+  async rate(slug: string, input: { userId: string; rating: number; text?: string }) {
+    const plugin = await this.prisma.storePlugin.findUnique({ where: { slug }, select: { id: true } });
+    if (!plugin) throw new NotFoundException('Plugin not found');
+    if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+      throw new BadRequestException('Rating must be 1..5');
+    }
+    await this.prisma.storeRating.upsert({
+      where: { pluginId_userId: { pluginId: slug, userId: input.userId } },
+      create: { pluginId: slug, userId: input.userId, rating: input.rating, text: input.text?.slice(0, 2000) || null },
+      update: { rating: input.rating, text: input.text?.slice(0, 2000) || null },
+    });
+    const all = await this.prisma.storeRating.findMany({ where: { pluginId: slug }, select: { rating: true } });
+    const average = all.length ? all.reduce((sum, row) => sum + row.rating, 0) / all.length : 0;
+    await this.prisma.storePlugin.update({ where: { slug }, data: { rating: Math.round(average * 10) / 10 } });
+    return this.ratings(slug);
   }
 
   async revocations() {

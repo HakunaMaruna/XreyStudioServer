@@ -372,8 +372,8 @@ export class ConfigGeneratorService {
     }
 
     const [balancerConfig, dnsConfig] = await Promise.all([
-      this.balancers.buildForConfig(),
-      this.dnsProfiles.buildForConfig(),
+      this.balancers.buildForConfig(node.organizationId || null),
+      this.dnsProfiles.buildForConfig(node.organizationId || null),
     ]);
 
     const config: any = {

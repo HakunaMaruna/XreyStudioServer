@@ -110,6 +110,6 @@
 
 ---
 
-**Связанные документы:** [Политика конфиденциальности](PRIVACY.md) ·
+**Связанные документы:** [Условия использования](USAGE-TERMS.md) · [Политика конфиденциальности](PRIVACY.md) ·
 [Лицензия AGPL-3.0-or-later](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/LICENSE) ·
 [Политика IP](IP-POLICY.md) · [Руководство](user-guide.md)

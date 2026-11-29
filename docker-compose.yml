@@ -105,7 +105,9 @@ services:
 
   caddy:
     image: caddy:2-alpine
-    env_file: .env
+    # Caddy only needs DOMAIN; never mount the whole panel .env here.
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"

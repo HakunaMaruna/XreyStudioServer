@@ -4,13 +4,25 @@ import { BadRequestException } from '@nestjs/common';
 import { lookup } from 'dns/promises';
 import { networkInterfaces } from 'os';
 
+
+function unwrapMapped(host: string): string {
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(host);
+  if (!mapped) return host;
+  const high = parseInt(mapped[1], 16);
+  const low = parseInt(mapped[2], 16);
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+}
+
 function hostnameOf(value: string): string {
   const raw = String(value || '').trim();
-  if (/^\[?[0-9a-fA-F:]+\]?$/.test(raw) && raw.includes(':')) return raw.replace(/^\[|\]$/g, '').toLowerCase();
+  if (/^\[[0-9a-fA-F:]+\](:\d+)?$/.test(raw)) {
+    try { return unwrapMapped(new URL(`http://${raw}`).hostname.toLowerCase()); } catch { /* fall through */ }
+  }
+  if (/^[0-9a-fA-F:]+$/.test(raw) && raw.includes(':')) return unwrapMapped(raw.toLowerCase());
   if (raw.includes('://')) {
     try { return new URL(raw).hostname.replace(/^\[|\]$/g, ''); } catch { /* fall through */ }
   }
-  return raw.replace(/^\[|\]$/g, '').split(':')[0];
+  return unwrapMapped(raw.replace(/^\[|\]$/g, '').split(':')[0].toLowerCase());
 }
 
 async function addressesOf(host: string): Promise<string[]> {

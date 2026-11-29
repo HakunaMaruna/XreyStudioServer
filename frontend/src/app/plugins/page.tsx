@@ -18,7 +18,9 @@ type CatalogPlugin = {
   id: string; name: string; author: string; description: string; category: string;
   latestVersion: string | null; versionId?: string | null; manifest?: { permissions?: string[] }; iconUrl?: string | null;
   revoked?: boolean; tags?: string[]; authorUrl?: string | null;
+  rating?: number; recommended?: boolean; developerLabel?: string | null;
 };
+type Ratings = { average: number; count: number; items: Array<{ rating: number; text: string | null; author: string; createdAt: string }> };
 type Catalog = { plugins: CatalogPlugin[]; categories?: string[]; offline?: boolean; cached?: boolean; error?: string };
 type Policy = { whitelist?: string[]; blacklist?: string[]; mandatory?: string[]; forcedUpdates?: string[] };
 type Tab = 'installed' | 'catalog' | 'policy' | 'publish' | 'reviews';
@@ -41,6 +43,10 @@ export default function PluginsPage() {
   const [reviewRows, setReviewRows] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
   const [modalError, setModalError] = useState('');
+  const [ratingsFor, setRatingsFor] = useState<CatalogPlugin | null>(null);
+  const [ratings, setRatings] = useState<Ratings | null>(null);
+  const [ratingValue, setRatingValue] = useState(5);
+  const [ratingText, setRatingText] = useState('');
 
   const load = useCallback(async () => {
     setError('');
@@ -165,6 +171,28 @@ export default function PluginsPage() {
     finally { setBusy(false); }
   };
 
+  const openRatings = async (plugin: CatalogPlugin) => {
+    setRatingsFor(plugin); setRatings(null); setModalError(''); setRatingValue(5); setRatingText('');
+    try {
+      const data = await api.get<Ratings>(`/api/plugins/${encodeURIComponent(plugin.id)}/ratings`);
+      setRatings(data);
+    } catch (e: any) { setModalError(e.message || String(e)); }
+  };
+
+  const submitRating = async () => {
+    if (!ratingsFor) return;
+    setBusy(true); setModalError('');
+    try {
+      const data = await api.post<Ratings>(`/api/plugins/${encodeURIComponent(ratingsFor.id)}/ratings`, {
+        rating: ratingValue, text: ratingText.trim(),
+      });
+      setRatings(data); setRatingText(''); await load();
+    } catch (e: any) { setModalError(e.message || String(e)); }
+    finally { setBusy(false); }
+  };
+
+  const stars = (value: number) => '★'.repeat(Math.max(0, Math.min(5, Math.round(value || 0)))) + '☆'.repeat(5 - Math.max(0, Math.min(5, Math.round(value || 0))));
+
   const listField = (value: string | undefined) => value ? value.split(',').map((v) => v.trim()).filter(Boolean) : [];
 
   return (
@@ -240,9 +268,10 @@ export default function PluginsPage() {
                         <div className="flex min-w-0 items-center gap-1.5">
                           <p className="truncate text-[13px] font-semibold text-fg">{plugin.name}</p>
                           {plugin.revoked && <Badge tone="danger">revoked</Badge>}
+                          {plugin.recommended && <Badge tone="success">{t.pluginRecommended}</Badge>}
                         </div>
                         <div className="flex min-w-0 items-center gap-1.5 text-[10px]">
-                          <span className={cn('truncate', ours ? 'font-semibold text-success' : 'text-subtle')}>{plugin.author}</span>
+                          <span className="truncate font-semibold text-success">{t.pluginDeveloper}: {plugin.developerLabel || (ours ? 'XSS Store' : plugin.author)}</span>
                           {authorUrl && <a href={authorUrl} target="_blank" rel="noopener noreferrer" title={t.pluginAuthorTelegram} aria-label={t.pluginAuthorTelegram} className="shrink-0 text-brand hover:underline"><Icon name="external" size={11} /></a>}
                           <span className="shrink-0 text-subtle">· {plugin.latestVersion || '—'}</span>
                         </div>
@@ -260,7 +289,12 @@ export default function PluginsPage() {
                       </button>
                     )}
                     <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                      <Badge tone="neutral">{plugin.category || 'plugin'}</Badge>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => void openRatings(plugin)} className="text-xs text-warning hover:underline" title={t.pluginReviews}>
+                          {stars(plugin.rating || 0)} <span className="text-subtle">{plugin.rating?.toFixed(1) || '0.0'}</span>
+                        </button>
+                        <Badge tone="neutral">{plugin.category || 'plugin'}</Badge>
+                      </div>
                       {installed ? (
                         <Button size="sm" variant="subtle" icon="sliders" disabled={busy} onClick={() => openSettings(installed)}>{t.pluginOpen}</Button>
                       ) : (
@@ -376,6 +410,27 @@ export default function PluginsPage() {
             <Badge tone={entry.level === 'error' ? 'danger' : 'neutral'}>{entry.level}</Badge>{' '}
             <span className="text-muted">{entry.message}</span>
           </div>)}
+        </div>
+      </Modal>
+      <Modal open={Boolean(ratingsFor)} onClose={() => setRatingsFor(null)} title={`${t.pluginReviews}: ${ratingsFor?.name || ''}`} icon={<Icon name="check" size={16} />}>
+        <div className="space-y-3">
+          <p className="text-xs text-muted">{t.pluginRating}: {stars(ratings?.average || 0)} {(ratings?.average || 0).toFixed(1)} ({ratings?.count || 0})</p>
+          {(ratings?.items || []).map((item, index) => (
+            <div key={index} className="rounded border border-line px-3 py-2 text-xs">
+              <span className="text-warning">{stars(item.rating)}</span>
+              <span className="ml-2 text-subtle">{item.author} · {new Date(item.createdAt).toLocaleString()}</span>
+              {item.text && <p className="mt-1 text-fg">{item.text}</p>}
+            </div>
+          ))}
+          {!ratings?.items?.length && !modalError && <p className="text-xs text-subtle">{t.pluginNoReviews}</p>}
+          <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+            <select className="field w-20" value={ratingValue} onChange={(e) => setRatingValue(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+            <input className="field flex-1" value={ratingText} onChange={(e) => setRatingText(e.target.value)} placeholder={t.pluginRateHint} />
+            <Button size="sm" variant="primary" loading={busy} onClick={() => void submitRating()}>{t.pluginRate}</Button>
+          </div>
+          {modalError && <p role="alert" className="text-xs text-danger">{modalError}</p>}
         </div>
       </Modal>
     </>

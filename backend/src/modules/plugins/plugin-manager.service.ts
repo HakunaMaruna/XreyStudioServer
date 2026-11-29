@@ -92,6 +92,12 @@ export class PluginManagerService implements OnModuleInit {
     return process.env.NODE_ENV !== 'production' && process.env.PLUGIN_ALLOW_UNSIGNED === 'true';
   }
 
+  /** Re-check master policy and revocation on every runtime-facing action. */
+  private async assertRuntimeAllowed(pluginId: string, version: string) {
+    await this.catalog.assertNotRevoked(pluginId, version).catch((error) => { throw new ForbiddenException(error.message); });
+    await this.catalog.assertPolicyAllowed(pluginId).catch((error) => { throw new ForbiddenException(error.message); });
+  }
+
   async install(pkg: PluginPackage, actor?: AuthUser) {
     const value = validatePackage(pkg);
     verifyPackageSignature(value, [process.env.PLUGIN_STORE_PUBLIC_KEY, process.env.PLUGIN_STORE_PUBLIC_KEY_OLD], this.allowUnsigned());
@@ -165,7 +171,7 @@ export class PluginManagerService implements OnModuleInit {
     const value = validatePackage(pkg);
     if (value.manifest.id !== pluginId) throw new BadRequestException('Plugin id does not match');
     verifyPackageSignature(value, [process.env.PLUGIN_STORE_PUBLIC_KEY, process.env.PLUGIN_STORE_PUBLIC_KEY_OLD], this.allowUnsigned());
-    await this.catalog.assertNotRevoked(pluginId, value.manifest.version).catch((error) => { throw new ForbiddenException(error.message); });
+    await this.assertRuntimeAllowed(pluginId, value.manifest.version);
     const row = await this.find(pluginId);
     if (row.version === value.manifest.version) throw new BadRequestException('Plugin version is unchanged');
     await this.snapshot(`update ${pluginId}`, actor?.userId);
@@ -212,9 +218,14 @@ export class PluginManagerService implements OnModuleInit {
     return { removed: true };
   }
 
-  async settings(pluginId: string) { return this.storage.settings(pluginId); }
+  async settings(pluginId: string) {
+    const row = await this.find(pluginId);
+    await this.assertRuntimeAllowed(pluginId, row.version);
+    return this.storage.settings(pluginId);
+  }
   async setSettings(pluginId: string, value: unknown, actor?: AuthUser) {
-    await this.find(pluginId);
+    const row = await this.find(pluginId);
+    await this.assertRuntimeAllowed(pluginId, row.version);
     await this.storage.setSettings(pluginId, value);
     await this.auditAction('plugin.settings', pluginId, actor);
     return this.settings(pluginId);
@@ -224,10 +235,15 @@ export class PluginManagerService implements OnModuleInit {
     const row = await this.find(pluginId);
     if (row.status !== PluginStatus.ENABLED) return { pluginId, healthy: false, status: row.status };
     try {
+      await this.assertRuntimeAllowed(pluginId, row.version);
       await this.runtime.invoke(pluginId, row.manifest && (row.manifest as any).healthcheck ? String((row.manifest as any).healthcheck) : 'health', {});
       await this.prisma.plugin.update({ where: { pluginId }, data: { lastHealthAt: new Date() } });
       return { pluginId, healthy: true, status: row.status };
     } catch (error: any) {
+      if (error instanceof ForbiddenException) {
+        await this.quarantine(pluginId, `policy/revocation: ${error.message}`);
+        return { pluginId, healthy: false, status: PluginStatus.QUARANTINED, error: error.message };
+      }
       await this.recordFailure(pluginId, `healthcheck failed: ${error.message}`);
       return { pluginId, healthy: false, status: (await this.find(pluginId)).status, error: error.message };
     }
@@ -235,7 +251,7 @@ export class PluginManagerService implements OnModuleInit {
 
   async call(pluginId: string, action: string, payload: unknown, actor?: AuthUser) {
     const row = await this.find(pluginId);
-    await this.catalog.assertNotRevoked(pluginId, row.version).catch((error) => { throw new ForbiddenException(error.message); });
+    await this.assertRuntimeAllowed(pluginId, row.version);
     if (row.status !== PluginStatus.ENABLED) throw new ForbiddenException('Plugin is not enabled');
     const permissions = (row.manifest as any)?.permissions || [];
     if (!permissions.includes('plugins:api')) throw new ForbiddenException('Plugin has no plugins:api permission');

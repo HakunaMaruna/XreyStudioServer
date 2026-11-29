@@ -91,10 +91,17 @@ else
 fi
 [ "$DRY_RUN" = true ] || [ -n "$ADMIN_TOKEN" ] || die 1 'admin token required: use --admin-token or ADMIN_TOKEN'
 
+# Keep the admin token out of the process list.
+API_CURL_CFG="$(mktemp /tmp/xss-rollout-curl.XXXXXX)"
+chmod 600 "$API_CURL_CFG"
+printf 'header = "Authorization: Bearer %s"\n' "$ADMIN_TOKEN" > "$API_CURL_CFG"
+cleanup_api_curl() { rm -f "$API_CURL_CFG"; }
+trap cleanup_api_curl EXIT
+
 # --- helpers -----------------------------------------------------------------
 api() {
   local method="$1" path="$2" body="${3:-}"
-  local -a args=(-sS -X "$method" -H "Authorization: Bearer ${ADMIN_TOKEN}"
+  local -a args=(-sS -X "$method" -K "$API_CURL_CFG"
     -H 'Content-Type: application/json' --max-time "$HTTP_TIMEOUT"
     -w '\n%{http_code}')
   if [ -n "$body" ]; then args+=(-d "$body"); fi

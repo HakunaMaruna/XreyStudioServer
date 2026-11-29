@@ -29,7 +29,7 @@ describe('McpPlanService', () => {
     process.env.MCP_APPROVAL_TOKEN = APPROVAL_TOKEN;
     jest.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ ...target });
-    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.findFirst.mockResolvedValue({ ...target });
     prisma.node.findFirst.mockResolvedValue(null);
     prisma.node.findUnique.mockResolvedValue(null);
     prisma.user.update.mockResolvedValue({ id: target.id, email: target.email, status: UserStatus.DISABLED });
@@ -59,7 +59,7 @@ describe('McpPlanService', () => {
     });
     expect(new Date(plan.expiresAt).getTime() - new Date(plan.plannedAt).getTime()).toBe(5 * 60 * 1000);
     expect((plan as any).approvalToken).toBeUndefined();
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: { email: target.email },
       select: { status: true },
     });
@@ -73,7 +73,7 @@ describe('McpPlanService', () => {
     await expect(
       service.approveUserStatusPlan(admin, { planId: plan.id, approvalToken: 'wrong-token-0123456789' }),
     ).rejects.toThrow(/Invalid approval token/);
-    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: { email: target.email },
       select: { status: true },
     });
@@ -133,13 +133,13 @@ describe('McpPlanService', () => {
 
   it('refuses to let the actor change their own account or an admin account', async () => {
     const selfPlan = await service.createUserStatusPlan(admin, { ...input, email: admin.email! });
-    prisma.user.findUnique.mockResolvedValue({ ...target, id: admin.userId, email: admin.email });
+    prisma.user.findFirst.mockResolvedValue({ ...target, id: admin.userId, email: admin.email });
     await expect(
       service.approveUserStatusPlan(admin, { planId: selfPlan.id, approvalToken: APPROVAL_TOKEN }),
     ).rejects.toThrow(/own account/);
 
     const adminPlan = await service.createUserStatusPlan(admin, input);
-    prisma.user.findUnique.mockResolvedValue({ ...target, role: Role.ADMIN });
+    prisma.user.findFirst.mockResolvedValue({ ...target, role: Role.ADMIN });
     await expect(
       service.approveUserStatusPlan(admin, { planId: adminPlan.id, approvalToken: APPROVAL_TOKEN }),
     ).rejects.toThrow(/ADMIN accounts/);

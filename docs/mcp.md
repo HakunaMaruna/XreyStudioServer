@@ -4,9 +4,10 @@ The panel exposes a small [Model Context Protocol](https://modelcontextprotocol.
 Streamable HTTP at `POST /api/mcp`. It lets an AI agent inspect the state of the panel without
 giving it write access — every tool only reads Prisma data. Nothing can be changed through MCP,
 except one opt-in, owner-approved action (see "Owner-approved write plans" below):
-`plan_user_status_change` + `approve_plan` changes a single user's status. Full panel control
-through MCP is **not** enabled; a paid "Remote Assist" feature is designed separately in
-[`remote-assist.md`](remote-assist.md) and not implemented.
+`plan_*` + `approve_plan` prepare and apply changes for users, inbounds, rules, squads,
+templates, plans, hosts, organizations, backups, payments, plugins and panel settings.
+Write plans are owner-approved, snapshot-backed, tenant-isolated and covered by the shared chat
+in [`remote-assist.md`](remote-assist.md). `root` scope and real billing remain deferred.
 
 Idea borrowed from mistgate (AGPL-3.0); implemented independently.
 
@@ -77,7 +78,7 @@ All results are JSON wrapped in an MCP text content block.
 
 ## Owner-approved write plans (opt-in)
 
-> Full panel control via MCP is not implemented. The paid **Remote Assist** feature (full MCP write tools, session, scope `{panel,nodes,root}`, revoke, audit) is a separate design: [`remote-assist.md`](remote-assist.md).
+> Owner-approved write plans are implemented for the main panel domains. The **Remote Assist** workflow (sessions, scope, revoke, owner-visible chat, audit) is documented in [`remote-assist.md`](remote-assist.md). `root` scope and real billing are deferred.
 
 Set `MCP_APPROVAL_TOKEN` (at least 16 characters, owner-only secret) to enable two extra tools.
 Without it every request fails with a clear "not configured" error — no data is changed.

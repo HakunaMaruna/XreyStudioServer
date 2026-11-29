@@ -143,7 +143,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             icon: 'network',
             items: [
               ...(controlMode ? [{ href: '/dns', label: t.dnsSection, icon: 'network' as IconName }] : []),
-              { href: '/dns-profiles', label: t.dnsProfiles, icon: 'globe' },
+              ...(controlMode ? [{ href: '/dns-profiles', label: t.dnsProfiles, icon: 'globe' as IconName }] : []),
             ],
           },
         ],

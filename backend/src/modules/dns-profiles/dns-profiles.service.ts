@@ -172,9 +172,14 @@ export class DnsProfilesService {
   }
 
   // Строит итоговый DnsObject для генератора конфига.
-  async buildForConfig() {
+  async buildForConfig(organizationId?: string | null) {
     const rows = await this.prisma.dnsProfile.findMany({
-      where: { enabled: true },
+      where: {
+        enabled: true,
+        OR: organizationId
+          ? [{ organizationId: null }, { organizationId }]
+          : [{ organizationId: null }],
+      },
       orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
     });
     const dns: Record<string, unknown> = { servers: [] as unknown[], queryStrategy: 'UseIP' };

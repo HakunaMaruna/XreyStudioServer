@@ -124,3 +124,5 @@ AES-256-GCM, throttle, подписи вебхуков, аудит действ�
 Вопросы по конфиденциальности: откройте issue в
 [репозитории проекта](https://github.com/HakunaMaruna/XreyStudioServer/issues) или напишите
 через раздел сообщений облачного кабинета (`/cloud/account`).
+
+**Связанные документы:** [Условия использования](USAGE-TERMS.md) · [Пользовательское соглашение](TERMS.md) · [Лицензия AGPL-3.0-or-later](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/LICENSE)

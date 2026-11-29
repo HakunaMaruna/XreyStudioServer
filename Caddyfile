@@ -2,6 +2,7 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
 
@@ -15,7 +16,8 @@
 	}
 
 	handle /docs* {
-		reverse_proxy backend:3000
+		# Public documentation is a Next.js page; Swagger stays at /api/docs (disabled by default).
+		reverse_proxy frontend:3000
 	}
 
 	handle {

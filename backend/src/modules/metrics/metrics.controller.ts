@@ -18,7 +18,7 @@ export class MetricsController {
     const expected = process.env.METRICS_TOKEN;
     if (!expected) {
       // В проде метрики не должны быть публичными. В dev/test токен можно не задавать.
-      if (process.env.NODE_ENV === 'production') {
+      if (process.env.METRICS_PUBLIC !== 'true') {
         return res.status(503).send('METRICS_TOKEN is not configured');
       }
     } else {

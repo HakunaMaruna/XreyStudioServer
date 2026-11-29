@@ -22,6 +22,20 @@ export class ControlController {
     return this.catalog.masterCatalog();
   }
 
+  @Get('plugins/ratings/:slug')
+  pluginRatings(@Param('slug') slug: string) {
+    return this.catalog.storeRatings(slug);
+  }
+
+  @Post('plugins/ratings/:slug')
+  pluginRate(@Param('slug') slug: string, @Body() body: { userId?: string; rating?: number; text?: string }) {
+    return this.catalog.storeRate(slug, {
+      userId: String(body.userId || ''),
+      rating: Number(body.rating),
+      text: body.text,
+    });
+  }
+
   @Get('plugins/revocations')
   pluginRevocations() {
     return this.catalog.revocations();

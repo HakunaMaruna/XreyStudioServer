@@ -158,13 +158,13 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       amount,
       orderId: payment.id,
       description: `${plan.name} · ${plan.durationDays} дн.`,
-      successUrl: `${base}/account?token=${user.subscriptionToken}&payment=success`,
-      failUrl: `${base}/account?token=${user.subscriptionToken}&payment=fail`,
+      successUrl: `${base}/account?payment=success&paymentId=${payment.id}`,
+      failUrl: `${base}/account?payment=fail&paymentId=${payment.id}`,
       metadata: { paymentId: payment.id, userId: user.id, planId: plan.id },
     });
     await this.prisma.payment.update({ where: { id: payment.id }, data: { externalId: result.payment_id } });
     await this.audit.log({ action: 'billing.checkout', entity: 'Payment', entityId: payment.id, ip: ip || null, metadata: { planId: plan.id, mode: 'oneoff' } });
-    return { url: result.pay_url, paymentId: payment.id, token: user.subscriptionToken, mode: 'oneoff' };
+    return { url: result.pay_url, paymentId: payment.id, mode: 'oneoff' };
   }
 
   private displayInterval(durationDays: number): 'month' | 'quarter' | 'half_year' | 'year' {
@@ -201,7 +201,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
         data: { externalId: remote.id, state: remote.state || 'new' },
       });
       await this.audit.log({ action: 'billing.subscribe', entity: 'BillingSubscription', entityId: sub.id, ip: ip || null, metadata: { planId: plan.id } });
-      return { url: remote.pay_url, subscriptionId: sub.id, token: user.subscriptionToken, mode: 'recurring' };
+      return { url: remote.pay_url, subscriptionId: sub.id, mode: 'recurring' };
     } catch (error) {
       await this.prisma.billingSubscription.update({ where: { id: sub.id }, data: { state: 'error' } }).catch(() => undefined);
       throw error;

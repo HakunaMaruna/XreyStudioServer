@@ -48,6 +48,56 @@ export class PluginCatalogService {
     return { body: await response.json(), etag: response.headers.get('etag') };
   }
 
+  /** Direct store calls (master only) for user ratings. */
+  async storeRatings(slug: string) {
+    const headers: Record<string, string> = {};
+    const token = this.auth.masterToken();
+    if (token) headers['X-Store-Token'] = token;
+    const response = await fetch(await this.storeUrl(`/api/store/plugins/${encodeURIComponent(slug)}/ratings`), {
+      headers, signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Store responded ${response.status}`);
+    return response.json();
+  }
+
+  async storeRate(slug: string, input: { userId: string; rating: number; text?: string }) {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = this.auth.masterToken();
+    if (token) headers['X-Store-Token'] = token;
+    const response = await fetch(await this.storeUrl(`/api/store/plugins/${encodeURIComponent(slug)}/ratings`), {
+      method: 'POST', headers, body: JSON.stringify(input), signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Store responded ${response.status}`);
+    return response.json();
+  }
+
+  /** Panel-facing ratings: master calls store directly, tenant goes through control. */
+  async ratings(slug: string) {
+    if (this.auth.mode() === 'control') return this.storeRatings(slug);
+    const headers: Record<string, string> = {};
+    const token = this.auth.tenantToken();
+    if (token) headers['X-API-Token'] = token;
+    const response = await fetch(await this.controlUrl(`/api/control/plugins/ratings/${encodeURIComponent(slug)}`), {
+      headers, signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Master responded ${response.status}`);
+    return response.json();
+  }
+
+  async rate(slug: string, actor: { userId: string }, rating: number, text?: string) {
+    if (this.auth.mode() === 'control') return this.storeRate(slug, { userId: actor.userId, rating, text });
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = this.auth.tenantToken();
+    if (token) headers['X-API-Token'] = token;
+    const response = await fetch(await this.controlUrl(`/api/control/plugins/ratings/${encodeURIComponent(slug)}`), {
+      method: 'POST', headers,
+      body: JSON.stringify({ userId: actor.userId, rating, text }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Master responded ${response.status}`);
+    return response.json();
+  }
+
   async get() {
     const cached = await this.prisma.pluginCatalogCache.findUnique({ where: { id: 'default' } });
     const fresh = cached && Date.now() - cached.fetchedAt.getTime() < TTL_MS && !cached.offline;

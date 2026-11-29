@@ -105,8 +105,11 @@ export class NodeProvisionService {
   }
 
   /** Connect to a target through an already-installed node via SSH forwardOut. */
-  private async connectWithJump(dto: SshTarget, jumpNodeId: string): Promise<{ conn: Client; jump: Client | null }> {
-    const jumpNode = await this.prisma.node.findUnique({ where: { id: jumpNodeId }, select: { id: true, address: true, organizationId: true } });
+  private async connectWithJump(dto: SshTarget, jumpNodeId: string, actor?: AuthUser): Promise<{ conn: Client; jump: Client | null }> {
+    const jumpNode = await this.prisma.node.findFirst({
+      where: { id: jumpNodeId, ...(actor && actor.role !== Role.ADMIN ? { organizationId: actor.organizationId || null } : {}) },
+      select: { id: true, address: true, organizationId: true },
+    });
     if (!jumpNode) throw new BadRequestException('Jump node not found');
     const credential = await this.prisma.wizardCredential.findUnique({ where: { nodeId: jumpNodeId } });
     if (!credential) throw new BadRequestException('Jump node has no saved SSH credentials');
@@ -137,8 +140,8 @@ export class NodeProvisionService {
     }
   }
 
-  private async openConnection(dto: SshTarget & { jumpNodeId?: string }) {
-    if (dto.jumpNodeId) return this.connectWithJump(dto, dto.jumpNodeId);
+  private async openConnection(dto: SshTarget & { jumpNodeId?: string }, actor?: AuthUser) {
+    if (dto.jumpNodeId) return this.connectWithJump(dto, dto.jumpNodeId, actor);
     return { conn: await this.connect(dto), jump: null };
   }
 
@@ -319,7 +322,7 @@ export class NodeProvisionService {
     });
 
     await this.emit(progress, 'ssh', `Connecting to ${dto.host}:${dto.port} as ${dto.username}…`);
-    const { conn, jump } = await this.openConnection(dto);
+    const { conn, jump } = await this.openConnection(dto, actor);
     await this.emit(progress, 'ssh', `SSH connection established${dto.jumpNodeId ? ' via jump node' : ''}`);
     try {
       const repo = shellQuote(process.env.NODE_PROVISION_REPO || DEFAULT_REPO);
@@ -438,7 +441,7 @@ export class NodeProvisionService {
       `${sudo}docker compose $COMPOSE build agent; ` +
       `${sudo}docker compose $COMPOSE up -d --no-deps agent`;
 
-    const { conn, jump } = await this.openConnection(dto);
+    const { conn, jump } = await this.openConnection(dto, actor);
     try {
       const result = await this.runRemoteCommand(conn, command, UPDATE_TIMEOUT_MS);
       if (result.code !== 0) {

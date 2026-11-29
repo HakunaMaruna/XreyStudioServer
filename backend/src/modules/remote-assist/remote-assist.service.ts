@@ -294,9 +294,10 @@ export class RemoteAssistService {
         `Сессия ${dto.sessionId}, до ${expiresAt.toISOString()}.`,
       );
       await this.audit.log({
-        userId: `remote-assist:${dto.sessionId}`,
+        userId: null,
         action: 'REMOTE_ASSIST_REQUEST_RECEIVED',
         entity: 'RemoteAssistRequest', entityId: dto.requestId, ip,
+        metadata: { actor: `remote-assist:${dto.sessionId}` },
       });
     }
     return { status: 'queued', requestId: dto.requestId };

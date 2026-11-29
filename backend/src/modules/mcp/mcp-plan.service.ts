@@ -49,7 +49,7 @@ export type UserStatusPlan = {
 
 type StoredPlan = UserStatusPlan & {
   actorRole: Role;
-  organizationId?: string | null;
+  actorOrganizationId: string | null;
   expiresAtMs: number;
   status: 'pending' | 'used';
 };
@@ -90,6 +90,10 @@ const WRITE_LIMITS = { maxPlansPerActor: 20 } as const;
 const isOwnerActor = (actor: McpActor) => actor.isOwner !== false;
 const isSyntheticActor = (actor: McpActor) =>
   String(actor.userId || '').startsWith('remote-assist:') || String(actor.userId || '').startsWith('mcp-token:');
+
+const tenantScope = (actor: McpActor) => isOwnerActor(actor)
+  ? {}
+  : { organizationId: actor.organizationId || '__none__' };
 
 @Injectable()
 export class McpPlanService {
@@ -135,12 +139,10 @@ export class McpPlanService {
       throw new ForbiddenException('Plan reason must be 1..500 characters');
     }
 
-    const target = isOwnerActor(actor)
-      ? await this.prisma.user.findUnique({ where: { email }, select: { status: true } })
-      : await this.prisma.user.findFirst({
-          where: { email, organizationId: actor.organizationId ?? null },
-          select: { status: true, organizationId: true },
-        });
+    const target = await this.prisma.user.findFirst({
+      where: { email, ...tenantScope(actor) },
+      select: { status: true },
+    });
     if (!target) throw new NotFoundException('Plan target user not found');
 
     const plannedAtMs = Date.now();
@@ -152,7 +154,7 @@ export class McpPlanService {
         role: actor.role,
       },
       actorRole: actor.role,
-      organizationId: actor.organizationId ?? null,
+      actorOrganizationId: actor.organizationId || null,
       email,
       oldStatus: target.status,
       newStatus: input.status,
@@ -201,13 +203,13 @@ export class McpPlanService {
     if (plan.actor.userId !== actor.userId || plan.actorRole !== actor.role) {
       throw new ForbiddenException('Plan belongs to a different MCP actor');
     }
-    if (actor.role !== Role.ADMIN && plan.actorRole === Role.ADMIN) {
-      throw new ForbiddenException('Plan requires admin MCP privileges');
-    }
 
+    // Mark used synchronously before awaits; concurrent approvals must not execute twice.
+    plan.status = 'used';
+    try {
     // Re-read current data before applying: the plan is a proposal, not a snapshot to trust.
-    const target = await this.prisma.user.findUnique({
-      where: { email: plan.email },
+    const target = await this.prisma.user.findFirst({
+      where: { email: plan.email, ...(isOwnerActor(actor) ? {} : { organizationId: plan.actorOrganizationId || '__none__' }) },
       select: { id: true, email: true, status: true, role: true, organizationId: true },
     });
     if (!target) throw new NotFoundException('Plan target user not found');
@@ -224,7 +226,7 @@ export class McpPlanService {
     // of the actor is structurally impossible. The checks above also protect actor and ADMINs.
     if (!isOwnerActor(actor)) {
       const actorOrganizationId = actor.organizationId ?? null;
-      if ((plan.organizationId ?? null) !== actorOrganizationId ||
+      if ((plan.actorOrganizationId ?? null) !== actorOrganizationId ||
           (target.organizationId ?? null) !== actorOrganizationId) {
         throw new ForbiddenException('Plan target is outside the actor organization');
       }
@@ -235,7 +237,6 @@ export class McpPlanService {
       select: { id: true, email: true, status: true },
     });
 
-    plan.status = 'used';
     await this.prisma.auditLog.create({
       data: {
         userId: isSyntheticActor(actor) ? null : actor.userId,
@@ -252,8 +253,11 @@ export class McpPlanService {
         } as Prisma.InputJsonValue,
       },
     });
-
     return { success: true, plan: this.toPublicPlan(plan), user: updated };
+    } catch (error) {
+      plan.status = 'pending';
+      throw error;
+    }
   }
 
   private readonly writePlans = new Map<string, StoredWritePlan>();
@@ -382,7 +386,7 @@ export class McpPlanService {
         return { action: 'create organization', name: payload.name, slug: payload.slug };
       case 'create_payment': {
         const user = await this.prisma.user.findFirst({
-          where: { id: String(payload.userId || ''), ...(isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || null }) },
+          where: { id: String(payload.userId || ''), ...tenantScope(actor) },
           select: { id: true, email: true },
         });
         if (!user) throw new NotFoundException('Payment target user not found');
@@ -411,7 +415,7 @@ export class McpPlanService {
         const node = await this.prisma.node.findFirst({
           where: {
             id: String(payload.nodeId || ''),
-            ...(isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || null }),
+            ...tenantScope(actor),
           },
           select: { id: true, name: true, status: true, organizationId: true },
         });
@@ -619,7 +623,7 @@ export class McpPlanService {
         return host;
       }
       case 'create_organization': {
-        if (plan.actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can create organizations');
+        if (!plan.isOwner) throw new ForbiddenException('Only the panel owner can create organizations');
         const organization = await this.prisma.organization.create({
           data: { name: String(payload.name), slug: String(payload.slug) },
           select: { id: true, name: true, slug: true },
@@ -716,8 +720,8 @@ export class McpPlanService {
 
   /** Approve a remotely created plan from the panel UI with the owner token. */
   async approvePlanAsOwner(actor: McpActor, planId: string, approvalToken: string) {
-    if (!actor?.userId || actor.role !== Role.ADMIN) {
-      throw new ForbiddenException('Admin role required to approve plans');
+    if (!actor?.userId || !isOwnerActor(actor)) {
+      throw new ForbiddenException('Panel owner role required to approve plans');
     }
     return this.approveWritePlan(actor, { planId, approvalToken }, true);
   }

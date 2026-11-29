@@ -34,8 +34,8 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PROCESS_ROLE: worker
       PANEL_MODE: control
-      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-true}
-      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-true}
+      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-false}
+      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-false}
       UPDATER_URL: ""
       DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
       REDIS_URL: redis://redis:6379

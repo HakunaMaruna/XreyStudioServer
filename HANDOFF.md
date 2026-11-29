@@ -15,6 +15,12 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 
 ## Актуальное состояние (2026-11-29, v2.62.6)
 
+- `137fda0`: плагины/store — store publish теперь проверяет подпись и статику и принудительно ставит `REVIEW`; модерация проверяет токен; отзыв/политика перепроверяются на call/health/update/settings с quarantine; IPC-методы требуют разрешений из manifest; добавлены user ratings (1–5) с отзывами, флаг `recommended`, зелёная метка «разработчик: XSS Store» и звёзды в каталоге. 71 suite / 330 tests, frontend build ok.
+
+
+- `5a07b94`: второй аудит безопасности. Закрыты: утечка `subscriptionToken` через публичный `/api/billing/checkout`, tenant-обходы в MCP write-планах, гонка approve у user-status, утечка чужих balancer/DNS-профилей в конфиг ноды, синтетические ID в AuditLog, IPv6-mapped bypass в panel-host/url-guard, blind SSRF через `probeUrl`, отсутствие tenant-фильтра у jump-ноды, публичный `/metrics` без токена, чужие логи мастера, публичная страница модерации store. Инфраструктура: `.gitignore` для `install-credentials.txt`, пустой `PANEL_MASTER_KEY`, Caddy без `.env`, безопасные дефолты compose, права 0750/0660 на SQLite PowerDNS, HSTS и `/docs` → frontend, актуальные доки. 71 suite / 330 tests.
+
+
 - `aa11ca3` (docs): **модернизирована документация панели** — расширено `docs/user-guide.md` (12 разделов со скриншотами и схемами), добавлены `docs/PRIVACY.md` (политика конфиденциальности) и `docs/TERMS.md` (пользовательское соглашение), 4 SVG-схемы в `frontend/public/doc-assets/diagrams/` (установка, жизненный цикл клиента, безопасность, биллинг), в `/docs` добавлены разделы «Политика конфиденциальности» и «Пользовательское соглашение». Убран устаревший хардкод IP; README обновлён. Проверено: tsc 0, build ok, `/docs` отдаёт картинки (200 image/svg+xml, 200 image/png).
 - `fdf12d4`: аудит безопасности — установщик больше не интерполирует данные в `sh -c` (`set_env`), CONTROL-frontend/agent не получают весь `.env`, секреты в `.env.example` обнулены, `REMOTE_ASSIST_OWNER_EMAILS` ограничивает master-роуты, MCP-планы изолированы по организации (`isOwner`), устранена гонка одобрения (plan помечается used до await), аудит с синтетическими ID пишется с `userId=null`, исправлены дубль `list_nodes`, нормализация HWID, вложенная валидация участников балансировщика, IPv6 в panel-host, транзакция замены участников, SSRF-фильтр TCP-пробы. 71 suite / 330 tests, PG remote-assist 4/4.
 

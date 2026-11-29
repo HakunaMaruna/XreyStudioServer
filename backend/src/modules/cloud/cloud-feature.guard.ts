@@ -21,6 +21,8 @@ export class CloudFeatureGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!feature) return true;
+    // DNS gating is disabled by default; enable with DNS_PRO_GATING_ENABLED=true.
+    if (feature === 'DNS' && process.env.DNS_PRO_GATING_ENABLED !== 'true') return true;
     await this.entitlement.assertFeature(feature);
     return true;
   }
