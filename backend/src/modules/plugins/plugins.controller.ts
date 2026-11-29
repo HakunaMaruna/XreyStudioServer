@@ -24,6 +24,16 @@ export class PluginsController {
   @Get() list() { return this.manager.list(); }
   @Get('catalog') catalogGet() { return this.catalog.get(); }
   @Post('catalog/refresh') @Roles(Role.ADMIN) catalogRefresh() { return this.catalog.refresh(); }
+  @Get(':slug/ratings')
+  ratings(@Param('slug') slug: string) {
+    return this.catalog.ratings(slug);
+  }
+
+  @Post(':slug/ratings')
+  rate(@Param('slug') slug: string, @Body() body: { rating?: number; text?: string }, @CurrentUser() user: any) {
+    return this.catalog.rate(slug, user, Number(body.rating), body.text);
+  }
+
   @Get('policy') policy() { return this.catalog.policy(); }
   @Patch('policy') @Roles(Role.ADMIN) policyUpdate(@Body() body: Record<string, unknown>) { return this.catalog.updatePolicy(body); }
 

@@ -13,6 +13,18 @@ import { PluginStorageService } from './plugin-storage.service';
 const TIMEOUT_MS = 10_000;
 const MAX_OUTPUT = 256 * 1024;
 
+/** IPC method → declared manifest permission. Deny by default. */
+const IPC_PERMISSION: Record<string, string> = {
+  'storage.get': 'settings:write',
+  'storage.set': 'settings:write',
+  'storage.delete': 'settings:write',
+  'settings.get': 'settings:write',
+  'http.request': 'network:outbound',
+  'events.emit': 'plugins:api',
+  'recipes.register': 'plugins:api',
+  'recipes.unregister': 'plugins:api',
+};
+
 @Injectable()
 export class PluginRuntimeService {
   private readonly logger = new Logger(PluginRuntimeService.name);
@@ -57,6 +69,7 @@ export class PluginRuntimeService {
   async invoke(pluginId: string, hook: string, context: { settings?: unknown; entry?: string; payload?: unknown } = {}) {
     const artifactPath = await this.storage.artifactDir(pluginId);
     const manifest = await this.storage.manifest(pluginId);
+    const permissions: string[] = Array.isArray((manifest as any)?.permissions) ? (manifest as any).permissions : [];
     const entry = context.entry || manifest?.entrypoints?.backend || null;
     if (!entry) return null;
     const workerPath = path.join(__dirname, 'plugin-worker.js');
@@ -104,6 +117,12 @@ export class PluginRuntimeService {
         }
         if (!['storage.get', 'storage.set', 'storage.delete', 'settings.get', 'http.request', 'events.emit',
           'recipes.register', 'recipes.unregister'].includes(msg.type)) return;
+        if (msg.type === 'log') return;
+        const needed = IPC_PERMISSION[msg.type];
+        if (!needed || !permissions.includes(needed)) {
+          answer(msg.id, null, `Permission denied: ${needed || msg.type} is not declared by the plugin`);
+          return;
+        }
         try {
           let value: any = null;
           if (msg.type === 'storage.get') value = await this.storage.get(pluginId, msg.payload.key);
