@@ -73,8 +73,18 @@ All admin endpoints require `Authorization: Bearer <accessToken>` and, where not
 - `POST /payments` — create a payment; optional `planId` provisions that plan when paid
 - `POST /payments/:id/paid` — mark paid; with `planId` activates the user, resets traffic and sets `expiresAt`
 - `GET /payments/plans`, `POST /payments/plans`, `PATCH /payments/plans/:id` — subscription plans
+  (tenant-scoped; ADMIN sees all, OPERATOR only their organization). See `docs/billing.md`.
 - `POST /payments/webhook` — Stripe webhook; requires a valid `Stripe-Signature` header and
   `STRIPE_WEBHOOK_SECRET` on the server
+- `GET /public/plans?org=&token=` — public storefront: enabled plans for an organization (no auth)
+- `POST /billing/checkout` — public checkout `{ planId, email? , token?, mode? }`; the server
+  derives the price from the plan (never from the request) and returns a RollyPay `pay_url`
+- `GET /billing/my?token=` — customer account (status, payments, auto-renewal) by subscription token
+- `POST /billing/cancel` — stop the customer's auto-renewal
+- `POST /billing/rollypay/webhook` — RollyPay callback; verifies `X-Signature` (HMAC-SHA256 of
+  `timestamp.body`) and `X-Timestamp`
+- `GET /billing/subscriptions` — auto-renewals (ADMIN/OPERATOR), see `docs/billing.md`
+- `POST /billing/recurring/run` — run due recurring charges on demand (ADMIN)
 - `GET /traffic?userId=&page=&limit=` — per-user traffic report history with byte totals (ADMIN)
 - `GET /traffic/chart?userId=&days=1..90` — traffic for the last `days` UTC days, grouped by day
   (ADMIN). Response: `{ days, series: [{ date, up, down, total }], total }`; byte values
