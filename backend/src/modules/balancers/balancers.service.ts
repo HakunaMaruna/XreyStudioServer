@@ -277,25 +277,27 @@ export class BalancersService {
       select: { id: true, name: true, address: true, agentUrl: true, agentSecret: true, jumpNodeId: true },
     });
     const url = row.probeUrl || 'https://www.google.com/generate_204';
+    await assertPublicHttpsUrl(url, 'probeUrl').catch(() => {
+      throw new BadRequestException('Balancer probeUrl must be a public HTTPS URL');
+    });
     const net = await import('net');
     const results = await Promise.all(row.members.map(async (member) => {
       const parsed = JSON.parse(decryptSecret(member.config)) as Record<string, any>;
       if (!member.enabled) return { id: member.id, ok: false, error: 'member disabled' };
+      const address = String(parsed.settings?.vnext?.[0]?.address || parsed.settings?.address || '');
+      const port = Number(parsed.settings?.vnext?.[0]?.port || parsed.settings?.port || 0);
+      const privateTarget = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|fc|fd|fe80)/i.test(address);
+      if (privateTarget) return { id: member.id, address, port, ok: false, error: 'private address is not probeable' };
+      if (!address || !port) return { id: member.id, ok: true, latencyMs: 0, note: 'freedom' };
       const outbound = memberOutbound(member.protocol, parsed);
       if (outbound && probeNode) {
         try {
           const result = await this.agentClient.probe(probeNode, { url, outbound, timeoutSec: 10 });
           return { id: member.id, ...result, via: probeNode.name };
         } catch (error: any) {
-          // Agent unavailable: fall back to a plain TCP reachability check.
           return { id: member.id, ok: false, error: `agent probe failed: ${error?.message || 'unknown'}` };
         }
       }
-      const address = String(parsed.settings?.vnext?.[0]?.address || parsed.settings?.address || '');
-      const port = Number(parsed.settings?.vnext?.[0]?.port || parsed.settings?.port || 0);
-      if (!address || !port) return { id: member.id, ok: true, latencyMs: 0, note: 'freedom' };
-      const privateTarget = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|fc|fd|fe80)/i.test(address);
-      if (privateTarget) return { id: member.id, address, port, ok: false, error: 'private address is not probeable from the panel' };
       return new Promise<any>((resolve) => {
         const started = Date.now();
         const socket = net.connect({ host: address, port, timeout: 3000 }, () => {
@@ -475,9 +477,14 @@ export class BalancersService {
     return { removed: true };
   }
 
-  async buildForConfig(actor?: AuthUser): Promise<BuiltBalancers> {
+  async buildForConfig(organizationId?: string | null): Promise<BuiltBalancers> {
     const rows = await this.prisma.balancer.findMany({
-      where: { enabled: true, ...(actor && actor.role !== Role.ADMIN ? { organizationId: actor.organizationId || '__none__' } : {}) },
+      where: {
+        enabled: true,
+        OR: organizationId
+          ? [{ organizationId: null }, { organizationId }]
+          : [{ organizationId: null }],
+      },
       include: { members: true },
     });
     const active = await this.prisma.nodeQuarantine.findMany({

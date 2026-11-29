@@ -1,6 +1,6 @@
 # Удалённый помощник (Remote Assist)
 
-**Статус: базовая версия реализована (v2.60.12).** Реализованы сессии, короткоживущий токен, scope/TTL/отзыв, master-эндпоинт с HMAC-подписью, страница `/assist` с чатом и обязательным одобрением владельца, wake-up через `scripts/remote-assist-poll.sh`. Полные write-инструменты MCP и `nodes=true` (только чтение нод через панель) — следующий этап; `root` не реализован. MCP по-прежнему read-only + `approve_plan` для статуса пользователя, см. [`docs/mcp.md`](mcp.md).
+**Статус: реализовано (текущая версия).** Реализованы сессии, короткоживущий токен, scope/TTL/отзыв, master-эндпоинт с HMAC-подписью, страница `/assist` с чатом и обязательным одобрением владельца, wake-up через `scripts/remote-assist-poll.sh`. Write-инструменты доступны через `plan_*` + `approve_plan` с подтверждением владельца, snapshot и аудитом; `nodes=true` добавляет `plan_node_apply`/`plan_node_restart`. `root` не реализован. См. [`docs/mcp.md`](mcp.md).
 
 **Важно:** помощник не подключается без явного одобрения владельца в разделе «Помощник». Пользователь tenant общается только в рамках проблемы с панелью/подключением; владелец видит всю переписку и может отозвать доступ в любой момент.
 
@@ -14,7 +14,7 @@
 
 | Сущность | Смысл |
 |---|---|
-| **Master** | наша панель/сервис поддержки, принимает запросы `POST /api/remote-assist/requests`. Сейчас сам master-сервис не реализован. |
+| **Master** | панель CONTROL с эндпоинтом `POST /api/remote-assist/requests`; отдельный сервис не нужен. |
 | **Tenant** | панель пользователя, откуда приходит запрос. |
 | **RemoteAssistSession** | сессия поддержки: `id`, `tenantOrganizationId`, `actorUserId`, `scope`, `createdAt`, `expiresAt`, `revokedAt`, `status`. |
 | **RemoteAssistToken** | короткоживущий отдельный токен сессии для `POST /api/mcp` на tenant. Хранится хэшем, в логах не пишется, в URL не передаётся. |
@@ -145,15 +145,12 @@ POST /api/remote-assist/requests
 4. Настройки + кнопка + отзыв + платный флаг.
 5. Приветствие/канал + документация в `docs-content.ts` и `docs/remote-assist.md`.
 
-## 13. Чего нет сейчас
+## 13. Ограничения текущей версии
 
-- В схеме нет `remoteAssistEnabled`, `remoteAssistToken`, `remoteAssistEndpoint`, `remoteAssistMasterUrl`, `remoteAssistPlan`, `remoteAssistScope`, `REMOTE_ASSIST_MASTER_TOKEN`, `RemoteAssistSession`, `RemoteAssistToken`.
-- Нет кнопки и вкладки «Помощник».
-- Нет master-эндпоинта `POST /api/remote-assist/requests`.
-- Нет полноценного full-admin MCP.
-- Нет `root=true`/`nodes=true` shell-режимов.
-- Нет биллинга/проверки подписки.
-- Нет master-сервиса, который сам подключается к tenant.
+- `root=true` не реализован и всегда выключен.
+- Реальный биллинг не реализован: есть только флаг тарифа и проверка активной подписки.
+- Каналы приветствия: telegram, chat, email, webhook. Отдельный master-сервис не нужен — эндпоинт работает в панели CONTROL.
+- Планы/idempotency живут в памяти процесса; при рестарте сбрасываются.
 
 ## 14. Критерии готовности
 

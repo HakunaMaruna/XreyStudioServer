@@ -30,6 +30,6 @@ sudo docker run --rm \
   -v "$VOLUME:/data" \
   -v "$SCHEMA_TMP:/schema.sql:ro" \
   python:3-alpine sh -c \
-  'python -c "import sqlite3; c=sqlite3.connect(\"/data/pdns.sqlite3\"); c.executescript(open(\"/schema.sql\").read()); c.commit()" && chmod 0777 /data && chmod 0666 /data/pdns.sqlite3'
+  'python -c "import sqlite3; c=sqlite3.connect(\"/data/pdns.sqlite3\"); c.executescript(open(\"/schema.sql\").read()); c.commit()" && chown -R 999:999 /data && chmod 0750 /data && chmod 0660 /data/pdns.sqlite3'
 rm -f "$SCHEMA_TMP"
 echo "PowerDNS SQLite database initialized"

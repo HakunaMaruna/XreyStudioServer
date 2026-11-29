@@ -246,3 +246,8 @@ Never remove the database volume to "fix" a failed migration: that destroys user
 - `./install.sh --mode node` — по `PANEL_URL` и локальным IP.
 
 Сравниваются loopback, все локальные адреса интерфейсов и адреса, в которые резолвится `PANEL_URL`. Для локальной разработки и тестов проверку можно отключить: `ALLOW_PANEL_SELF_AGENT=true`.
+
+Node agent API (port 9090) is authenticated by a shared secret, but the port must not be
+exposed to the internet. Use `AGENT_ALLOWED_IPS` (comma-separated master/jump node IPs) and a
+host firewall that allows 9090 only from those sources. The panel's own ports 3000/3001/3012
+bind to `PANEL_BIND_IP` (127.0.0.1 by default).

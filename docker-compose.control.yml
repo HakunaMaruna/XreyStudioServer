@@ -13,7 +13,7 @@ services:
       - /bin/sh
       - -c
       - |
-        chown -R pdns /var/lib/powerdns 2>/dev/null && chmod 0750 /var/lib/powerdns || chmod 0777 /var/lib/powerdns
+        chown -R pdns /var/lib/powerdns && chmod 0750 /var/lib/powerdns
         if [ -f /var/lib/powerdns/pdns.sqlite3 ]; then chmod 0660 /var/lib/powerdns/pdns.sqlite3 || true; fi
         exec pdns_server --launch=gsqlite3 --gsqlite3-database=/var/lib/powerdns/pdns.sqlite3 --gsqlite3-dnssec=yes --default-ksk-algorithm=ecdsap256sha256 --default-ksk-size=256 --default-zsk-algorithm=ecdsap256sha256 --default-zsk-size=256 --api=yes --api-key=${PDNS_API_KEY:?PDNS_API_KEY must be set in .env} --webserver=yes --webserver-address=0.0.0.0 --webserver-port=8081 --webserver-allow-from=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     ports:
@@ -88,8 +88,8 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       PANEL_MODE: control
-      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-true}
-      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-true}
+      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-false}
+      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-false}
       # CONTROL has no updater sidecar; avoid probing a nonexistent internal host.
       UPDATER_URL: ""
       DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
@@ -161,7 +161,9 @@ services:
 
   caddy:
     image: caddy:2-alpine
-    env_file: .env
+    # Caddy only needs DOMAIN; never mount the whole panel .env here.
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"

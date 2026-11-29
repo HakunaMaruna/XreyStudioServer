@@ -242,6 +242,7 @@ run_sh() {
 # Safe .env writer: values are never interpolated into shell source or sed scripts.
 set_env() {
   local key="$1" value="$2" escaped
+  case "$value" in *$'\n'*|*$'\r'*) echo "Refusing newline in $value" >&2; return 1 ;; esac
   if [ "$DRY_RUN" -eq 1 ]; then
     say "  ${C_YELLOW}[dry-run]${C_RESET} set ${key}"
     return 0

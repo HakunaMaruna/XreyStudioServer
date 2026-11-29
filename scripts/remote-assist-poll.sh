@@ -10,7 +10,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 BASE="${REMOTE_ASSIST_MASTER_URL:-https://msc.h2onetwork.pro}"
 TOKEN="${REMOTE_ASSIST_ASSISTANT_TOKEN:-}"
 BIN="${OPENCODE_BIN:-/home/ninelka/.opencode/bin/opencode}"
-LOCK="/tmp/xss-remote-assist-poll.lock"
+LOCKDIR="/tmp/xss-remote-assist-$(id -u)"
+LOCK="$LOCKDIR/poll.lock"
 LOGDIR="/tmp/xss-remote-assist-logs"
 
 [ -n "$TOKEN" ] || exit 0
@@ -18,6 +19,8 @@ command -v curl >/dev/null 2>&1 || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
 [ -x "$BIN" ] || exit 0
 
+mkdir -p "$LOCKDIR"; chmod 700 "$LOCKDIR"
+[ -L "$LOCK" ] && exit 0
 exec 9>"$LOCK"
 flock -n 9 || exit 0
 
