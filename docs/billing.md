@@ -36,6 +36,8 @@ POST   /api/billing/cancel               # отключить автопродл
 POST   /api/billing/rollypay/webhook     # колбэк RollyPay (X-Signature / X-Timestamp)
 GET    /api/billing/subscriptions        # панель: автопродления клиентов (ADMIN/OPERATOR)
 POST   /api/billing/recurring/run        # панель: запустить списания вручную (ADMIN)
+GET    /api/billing/settings             # панель: ключи RollyPay (ADMIN, секреты write-only)
+PATCH  /api/billing/settings             # панель: сохранить ключи RollyPay (ADMIN)
 ```
 
 Публичные маршруты (`/api/public/plans`, `/api/billing/*`) не требуют JWT и защищены
@@ -60,6 +62,12 @@ ROLLYPAY_TERMINAL_ID=<uuid>
 ROLLYPAY_BASE_URL=https://rollypay.io
 ROLLYPAY_TEST=false
 ```
+
+Ключи можно задать в `.env` **или** в панели: **Подписки → Настройки RollyPay**
+(`GET/PATCH /api/billing/settings`, только ADMIN). Значения из панели хранятся
+зашифрованными (`PANEL_MASTER_KEY`) и имеют приоритет над `.env`. Секреты
+(`ROLLYPAY_API_KEY`, `ROLLYPAY_SIGNING_SECRET`) — write-only: панель показывает только
+признак «настроено».
 
 Провайдер выключен, пока `ROLLYPAY_API_KEY` пуст. Для проверки без денег —
 `ROLLYPAY_TEST=true` (платежи создаются с `test: true`, тестовые колбэки принимаются).

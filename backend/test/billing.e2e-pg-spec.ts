@@ -10,6 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const TABLES = [
   'AuditLog',
   'RefreshToken',
+  'BillingSetting',
   'BillingSubscription',
   'Payment',
   'SubscriptionPlan',
@@ -37,9 +38,11 @@ describe('XSS API (e2e, PostgreSQL: billing)', () => {
   const sign = (timestamp: string, body: Buffer) =>
     createHmac('sha256', secret).update(`${timestamp}.`).update(body).digest('hex');
 
+  const setSettings = (values: Record<string, string>) =>
+    auth(request(app.getHttpServer()).patch('/api/billing/settings').send(values)).expect(200);
+
   beforeAll(async () => {
     if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for PostgreSQL e2e tests');
-    process.env.ROLLYPAY_SIGNING_SECRET = secret;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     prisma = moduleRef.get(PrismaService);
     await reset();
@@ -113,7 +116,7 @@ describe('XSS API (e2e, PostgreSQL: billing)', () => {
       .expect(404);
 
     const plan = await prisma.subscriptionPlan.findFirst({ where: { name: 'Стандарт' } });
-    process.env.ROLLYPAY_API_KEY = 'rpk_test';
+    await setSettings({ ROLLYPAY_API_KEY: 'rpk_test', ROLLYPAY_SIGNING_SECRET: secret, ROLLYPAY_BASE_URL: 'https://rollypay.io' });
     process.env.PANEL_URL = 'https://panel.example.com';
     (global as any).fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -129,7 +132,15 @@ describe('XSS API (e2e, PostgreSQL: billing)', () => {
     const payment = await prisma.payment.findFirst({ where: { externalId: 'pay_x' } });
     expect(payment?.amount.toString()).toBe('299.5');
     expect(payment?.status).toBe('pending');
-    delete process.env.ROLLYPAY_API_KEY;
+  });
+
+  it('does not leak secrets through the settings endpoint but reports them configured', async () => {
+    const res = await auth(request(app.getHttpServer()).get('/api/billing/settings')).expect(200);
+    expect(res.body.configured.ROLLYPAY_API_KEY).toBe(true);
+    expect(res.body.configured.ROLLYPAY_SIGNING_SECRET).toBe(true);
+    expect(res.body.values.ROLLYPAY_API_KEY).toBeUndefined();
+    expect(res.body.values.ROLLYPAY_SIGNING_SECRET).toBeUndefined();
+    expect(res.body.values.ROLLYPAY_BASE_URL).toBe('https://rollypay.io');
   });
 
   it('marks a paid webhook, activates the user and ignores duplicates', async () => {

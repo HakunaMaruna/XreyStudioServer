@@ -7,7 +7,7 @@ import { api, isLoggedIn } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
-import { Alert, Badge, Button, Card, PageHeader } from '../../components/ui';
+import { Alert, Badge, Button, Card, Field, PageHeader, SectionTitle } from '../../components/ui';
 
 type SubscriptionRow = {
   id: string;
@@ -27,6 +27,11 @@ export default function SubscriptionsPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [configured, setConfigured] = useState<Record<string, boolean>>({});
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [form, setForm] = useState({ ROLLYPAY_API_KEY: '', ROLLYPAY_SIGNING_SECRET: '', ROLLYPAY_TERMINAL_ID: '', ROLLYPAY_BASE_URL: '', ROLLYPAY_TEST: '' });
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,10 +45,48 @@ export default function SubscriptionsPage() {
     }
   }, []);
 
+  const loadSettings = useCallback(async () => {
+    try {
+      const data = await api.get('/api/billing/settings');
+      setConfigured(data.configured || {});
+      setValues(data.values || {});
+      setForm((prev) => ({ ...prev, ...(data.values || {}) }));
+    } catch (e: any) {
+      setSettingsError(e.message);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isLoggedIn()) { window.location.href = '/login'; return; }
     load();
-  }, [load]);
+    loadSettings();
+  }, [load, loadSettings]);
+
+  const saveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setSettingsError('');
+    try {
+      const payload: Record<string, string> = {
+        ROLLYPAY_TERMINAL_ID: form.ROLLYPAY_TERMINAL_ID,
+        ROLLYPAY_BASE_URL: form.ROLLYPAY_BASE_URL,
+        ROLLYPAY_TEST: form.ROLLYPAY_TEST ? 'true' : '',
+      };
+      // Secret fields are write-only: only send them when the admin typed a value.
+      if (form.ROLLYPAY_API_KEY) payload.ROLLYPAY_API_KEY = form.ROLLYPAY_API_KEY;
+      if (form.ROLLYPAY_SIGNING_SECRET) payload.ROLLYPAY_SIGNING_SECRET = form.ROLLYPAY_SIGNING_SECRET;
+      const data = await api.patch('/api/billing/settings', payload);
+      setConfigured(data.configured || {});
+      setValues(data.values || {});
+      setForm((prev) => ({ ...prev, ROLLYPAY_API_KEY: '', ROLLYPAY_SIGNING_SECRET: '' }));
+      setNotice(t.saved);
+      setTimeout(() => setNotice(''), 3000);
+    } catch (e: any) {
+      setSettingsError(e.message);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const run = async () => {
     setBusy(true);
@@ -103,6 +146,34 @@ export default function SubscriptionsPage() {
       />
       {error && <Alert className="mb-4">{error}</Alert>}
       {notice && <Alert tone="success" className="mb-4">{notice}</Alert>}
+
+      <Card className="mb-5">
+        <SectionTitle title={t.rollypaySettings} subtitle={t.rollypaySettingsSubtitle} />
+        <form onSubmit={saveSettings} className="space-y-4">
+          {settingsError && <Alert>{settingsError}</Alert>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="API Key" hint={configured.ROLLYPAY_API_KEY ? t.rollypayConfigured : t.rollypayNotConfigured}>
+              <input type="password" className="field font-mono" placeholder={configured.ROLLYPAY_API_KEY ? '••••••••' : 'rpk_live_…'}
+                value={form.ROLLYPAY_API_KEY} onChange={(e) => setForm({ ...form, ROLLYPAY_API_KEY: e.target.value })} />
+            </Field>
+            <Field label="Signing Secret" hint={configured.ROLLYPAY_SIGNING_SECRET ? t.rollypayConfigured : t.rollypayNotConfigured}>
+              <input type="password" className="field font-mono" placeholder={configured.ROLLYPAY_SIGNING_SECRET ? '••••••••' : 'rsk_…'}
+                value={form.ROLLYPAY_SIGNING_SECRET} onChange={(e) => setForm({ ...form, ROLLYPAY_SIGNING_SECRET: e.target.value })} />
+            </Field>
+            <Field label="Terminal ID" hint={t.rollypayTerminalHint}>
+              <input className="field font-mono" value={form.ROLLYPAY_TERMINAL_ID} onChange={(e) => setForm({ ...form, ROLLYPAY_TERMINAL_ID: e.target.value })} />
+            </Field>
+            <Field label="Base URL">
+              <input className="field font-mono" placeholder="https://rollypay.io" value={form.ROLLYPAY_BASE_URL} onChange={(e) => setForm({ ...form, ROLLYPAY_BASE_URL: e.target.value })} />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" checked={form.ROLLYPAY_TEST === 'true'} onChange={(e) => setForm({ ...form, ROLLYPAY_TEST: e.target.checked ? 'true' : '' })} />
+            {t.rollypayTestMode}
+          </label>
+          <Button type="submit" variant="primary" icon="check" loading={savingSettings}>{t.save}</Button>
+        </form>
+      </Card>
       {loading ? (
         <Card className="py-16 text-center text-xs text-muted">{t.loading}</Card>
       ) : rows.length === 0 ? (

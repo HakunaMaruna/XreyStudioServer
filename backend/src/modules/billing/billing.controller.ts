@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import {
-  Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, UseGuards,
+  Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -12,7 +12,9 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { BillingService } from './billing.service';
+import { BillingSettingsService } from './billing-settings.service';
 import { PublicCheckoutDto } from './dto/billing.dto';
+import { UpdateBillingSettingsDto } from './dto/billing-settings.dto';
 
 /** Public storefront + RollyPay webhook: no JWT, protected by throttle and HMAC. */
 @Controller()
@@ -61,7 +63,10 @@ export class BillingPublicController {
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 @Roles(Role.ADMIN, Role.OPERATOR)
 export class BillingAdminController {
-  constructor(private readonly service: BillingService) {}
+  constructor(
+    private readonly service: BillingService,
+    private readonly settings: BillingSettingsService,
+  ) {}
 
   @Get('subscriptions')
   subscriptions(@CurrentUser() user: AuthUser) {
@@ -72,5 +77,24 @@ export class BillingAdminController {
   @Roles(Role.ADMIN)
   run() {
     return this.service.runRecurring();
+  }
+
+  @Get('settings')
+  @Roles(Role.ADMIN)
+  async getSettings() {
+    return {
+      configured: await this.settings.configured(),
+      values: await this.settings.readableValues(),
+    };
+  }
+
+  @Patch('settings')
+  @Roles(Role.ADMIN)
+  async updateSettings(@Body() body: UpdateBillingSettingsDto) {
+    await this.settings.set(body as any);
+    return {
+      configured: await this.settings.configured(),
+      values: await this.settings.readableValues(),
+    };
   }
 }

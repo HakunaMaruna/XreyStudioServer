@@ -6,12 +6,13 @@ import { PasswordModule } from '../../common/password.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { BillingAdminController, BillingPublicController } from './billing.controller';
 import { BillingService } from './billing.service';
+import { BillingSettingsService } from './billing-settings.service';
 import { RollyPayClient } from './rollypay.client';
 
 @Module({
   imports: [AuditModule, PasswordModule, PaymentsModule],
   controllers: [BillingPublicController, BillingAdminController],
-  providers: [BillingService, RollyPayClient],
-  exports: [BillingService],
+  providers: [BillingService, BillingSettingsService, RollyPayClient],
+  exports: [BillingService, BillingSettingsService],
 })
 export class BillingModule {}

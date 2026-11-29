@@ -129,7 +129,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       return this.startRecurring(user, plan, ip);
     }
 
-    if (!this.rollypay.isConfigured()) throw new ServiceUnavailableException('RollyPay is not configured');
+    if (!(await this.rollypay.isConfigured())) throw new ServiceUnavailableException('RollyPay is not configured');
     const payment = await this.prisma.payment.create({
       data: {
         userId: user.id,
@@ -166,7 +166,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async startRecurring(user: any, plan: any, ip?: string) {
-    if (!this.rollypay.isConfigured()) throw new ServiceUnavailableException('RollyPay is not configured');
+    if (!(await this.rollypay.isConfigured())) throw new ServiceUnavailableException('RollyPay is not configured');
     const sub = await this.prisma.billingSubscription.create({
       data: {
         userId: user.id,
@@ -207,7 +207,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
    * recorded in the audit trail and never revoke access.
    */
   async handleWebhook(rawBody: Buffer | undefined, signature?: string, timestamp?: string) {
-    if (!this.rollypay.verifyWebhook(rawBody, signature, timestamp)) {
+    if (!(await this.rollypay.verifyWebhook(rawBody, signature, timestamp))) {
       throw new ForbiddenException('Invalid RollyPay signature');
     }
     let payload: any;
@@ -339,7 +339,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
       orderBy: { createdAt: 'desc' },
     });
     if (!subscription) throw new NotFoundException('No active auto-renewal');
-    if (subscription.externalId && this.rollypay.isConfigured()) {
+    if (subscription.externalId && (await this.rollypay.isConfigured())) {
       await this.rollypay.stopSubscription(subscription.externalId).catch((error) => this.logger.warn(`stop failed: ${error.message}`));
     }
     await this.prisma.billingSubscription.update({ where: { id: subscription.id }, data: { state: 'stop', stoppedAt: new Date(), nextChargeAt: null } });
@@ -350,7 +350,7 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
 
   /** Charge due auto-renewals and bind freshly consented subscriptions. */
   async runRecurring() {
-    if (this.running || !this.rollypay.isConfigured()) return { processed: 0, charged: 0 };
+    if (this.running || !(await this.rollypay.isConfigured())) return { processed: 0, charged: 0 };
     this.running = true;
     let charged = 0;
     try {

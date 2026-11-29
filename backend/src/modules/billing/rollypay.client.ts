@@ -2,6 +2,7 @@
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import { BillingSettingsService } from './billing-settings.service';
 
 export type RollyPayPayment = {
   payment_id: string;
@@ -34,29 +35,31 @@ const WEBHOOK_TOLERANCE_SECONDS = 300;
 
 /**
  * Thin client for the RollyPay API (СБП / cards / crypto) plus webhook signature
- * verification. Credentials are read from the environment; the class is inert
- * (isConfigured() === false) until an API key is present.
+ * verification. Credentials come from the panel settings (encrypted DB store,
+ * falling back to env); the class is inert until an API key is present.
  */
 @Injectable()
 export class RollyPayClient {
   private readonly logger = new Logger(RollyPayClient.name);
 
-  isConfigured(): boolean {
-    return Boolean(process.env.ROLLYPAY_API_KEY && process.env.ROLLYPAY_SIGNING_SECRET);
-  }
+  constructor(private readonly settings: BillingSettingsService) {}
 
-  isTestMode(): boolean {
-    return process.env.ROLLYPAY_TEST === 'true';
-  }
-
-  private base(): string {
-    return (process.env.ROLLYPAY_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
-  }
-
-  private apiKey(): string {
-    const key = process.env.ROLLYPAY_API_KEY;
+  private async apiKey(): Promise<string> {
+    const key = await this.settings.value('ROLLYPAY_API_KEY');
     if (!key) throw new InternalServerErrorException('ROLLYPAY_API_KEY is not configured');
     return key;
+  }
+
+  async isConfigured(): Promise<boolean> {
+    return Boolean((await this.settings.value('ROLLYPAY_API_KEY')) && (await this.settings.value('ROLLYPAY_SIGNING_SECRET')));
+  }
+
+  async isTestMode(): Promise<boolean> {
+    return (await this.settings.value('ROLLYPAY_TEST')) === 'true';
+  }
+
+  private async base(): Promise<string> {
+    return ((await this.settings.value('ROLLYPAY_BASE_URL')) || DEFAULT_BASE).replace(/\/+$/, '');
   }
 
   private async request<T>(path: string, init: RequestInit, idempotencyKey?: string): Promise<T> {
@@ -64,13 +67,13 @@ export class RollyPayClient {
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const headers: Record<string, string> = {
-        'X-API-Key': this.apiKey(),
+        'X-API-Key': await this.apiKey(),
         'X-Nonce': randomUUID(),
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...((init.headers as Record<string, string>) || {}),
       };
-      const res = await fetch(`${this.base()}${path}`, { ...init, headers, signal: controller.signal });
+      const res = await fetch(`${await this.base()}${path}`, { ...init, headers, signal: controller.signal });
       const text = await res.text();
       let data: any = null;
       try { data = text ? JSON.parse(text) : null; } catch { data = null; }
@@ -91,7 +94,7 @@ export class RollyPayClient {
   }
 
   /** Create a one-off payment and return the checkout URL for the customer. */
-  createPayment(input: {
+  async createPayment(input: {
     amount: string;
     orderId: string;
     description?: string;
@@ -99,7 +102,7 @@ export class RollyPayClient {
     failUrl?: string;
     metadata?: Record<string, unknown>;
   }): Promise<RollyPayPayment> {
-    const terminalId = process.env.ROLLYPAY_TERMINAL_ID;
+    const terminalId = await this.settings.value('ROLLYPAY_TERMINAL_ID');
     return this.request<RollyPayPayment>('/api/v1/payments', {
       method: 'POST',
       body: JSON.stringify({
@@ -111,13 +114,13 @@ export class RollyPayClient {
         ...(input.successUrl ? { success_redirect_url: input.successUrl } : {}),
         ...(input.failUrl ? { fail_redirect_url: input.failUrl } : {}),
         ...(input.metadata ? { metadata: input.metadata } : {}),
-        ...(this.isTestMode() ? { test: true } : {}),
+        ...((await this.isTestMode()) ? { test: true } : {}),
       }),
     });
   }
 
   /** Create a reusable subscription whose account the customer binds in their bank. */
-  createSubscription(input: {
+  async createSubscription(input: {
     payerId: string;
     displayAmountRub: string;
     displayInterval: 'month' | 'quarter' | 'half_year' | 'year';
@@ -125,7 +128,7 @@ export class RollyPayClient {
     description?: string;
     idempotencyKey: string;
   }): Promise<RollyPaySubscription> {
-    const terminalId = process.env.ROLLYPAY_TERMINAL_ID;
+    const terminalId = await this.settings.value('ROLLYPAY_TERMINAL_ID');
     return this.request<RollyPaySubscription>('/api/v1/subscriptions', {
       method: 'POST',
       body: JSON.stringify({
@@ -164,8 +167,8 @@ export class RollyPayClient {
    * Verify the X-Signature header: HMAC-SHA256 of `${timestamp}.${body}` with the
    * signing secret, compared in constant time. Rejects stale timestamps.
    */
-  verifyWebhook(rawBody: Buffer | undefined, signature?: string, timestamp?: string): boolean {
-    const secret = process.env.ROLLYPAY_SIGNING_SECRET;
+  async verifyWebhook(rawBody: Buffer | undefined, signature?: string, timestamp?: string): Promise<boolean> {
+    const secret = await this.settings.value('ROLLYPAY_SIGNING_SECRET');
     if (!secret) throw new InternalServerErrorException('ROLLYPAY_SIGNING_SECRET is not configured');
     if (!rawBody || !signature || !timestamp) return false;
     const ts = Number(timestamp);

@@ -773,6 +773,14 @@ model NotificationCredential {
   updatedAt DateTime @updatedAt
 }
 
+// Настройки платёжного шлюза (ключи RollyPay), зашифрованы PANEL_MASTER_KEY.
+// БД имеет приоритет над .env; форма редактируется из панели.
+model BillingSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model NotificationPolicy {
   id                         String   @id @default("default")
   enabled                    Boolean  @default(true)
