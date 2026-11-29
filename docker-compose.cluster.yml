@@ -1,53 +1,31 @@
-# Docker Compose overlay for the cluster (PRO).
+# Docker Compose overlay: cluster mode for the CONTROL (master) panel.
 #
-# Usage (on the master / high-traffic instance):
+# Usage:
 #   docker compose -f docker-compose.control.yml -f docker-compose.cluster.yml up -d
 #
-# It splits the single `backend` service into role-separated replicas:
-#   - backend-api    (PROCESS_ROLE=api)    — HTTP only, scale to N replicas
-#   - backend-worker (PROCESS_ROLE=worker) — background schedulers, exactly one
-# The original `backend` is reset to PROCESS_ROLE=all for single-node installs.
+# What it changes:
+#   - `backend` becomes the API role with 2 replicas. The service NAME stays
+#     `backend`, so Caddy (`reverse_proxy backend:3000`), the frontend middleware,
+#     Prometheus and Grafana keep resolving it. Docker DNS round-robins the
+#     replicas, so the edge load-balances across them.
+#   - `backend-worker` is added (1 replica, PROCESS_ROLE=worker): it owns all
+#     background schedulers, guarded by distributed locks (see docs/cluster.md).
+#   - The host port 3000 is moved from `backend` to `backend-worker` (a scaled
+#     service cannot publish a fixed host port). The worker still serves HTTP, so
+#     `curl 127.0.0.1:3000/api/health` keeps working for local checks.
 #
-# Data services (postgres, redis) should point to managed/standalone hosts via
-# the same .env (DATABASE_URL, REDIS_URL) when moved to dedicated servers.
+# Single-node installs are unaffected: without this overlay `backend` stays
+# PROCESS_ROLE=all (roles default to "all").
 
 services:
   backend:
+    # API role: serves HTTP, runs no background schedulers.
     environment:
-      PROCESS_ROLE: all
-
-  backend-api:
-    build: ./backend
-    env_file: .env
-    environment:
-      NODE_ENV: ${NODE_ENV:-production}
       PROCESS_ROLE: api
-      PANEL_MODE: control
-      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-true}
-      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-true}
-      UPDATER_URL: ""
-      DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
-      REDIS_URL: redis://redis:6379
-      BACKUP_DIR: /app/backups
-      APP_UPLOAD_DIR: /app/uploads/apps
-      AGENT_BASE_URL: http://agent:9090
-      PDNS_API_URL: http://powerdns:8081
-      PANEL_MASTER_KEY: ${PANEL_MASTER_KEY:-}
-      STORE_API_URL: ${STORE_API_URL:-http://store:3012}
-      STORE_API_TOKEN: ${STORE_ADMIN_TOKEN:-}
-    volumes:
-      - ./backups:/app/backups
-      - app_uploads:/app/uploads
-      - letsencrypt:/etc/letsencrypt
-      - node_certs:/app/certs
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    # A published host port blocks scaling; drop it and expose it on the worker.
+    ports: !reset []
     deploy:
       replicas: ${BACKEND_API_REPLICAS:-2}
-    restart: unless-stopped
 
   backend-worker:
     build: ./backend
@@ -64,18 +42,28 @@ services:
       BACKUP_DIR: /app/backups
       APP_UPLOAD_DIR: /app/uploads/apps
       AGENT_BASE_URL: http://agent:9090
+      MCP_TOKEN: ${MCP_TOKEN:-}
       PDNS_API_URL: http://powerdns:8081
+      PDNS_API_KEY: ${PDNS_API_KEY:-}
+      NODE_DNS_ZONE: ${NODE_DNS_ZONE:-node.h2onetwork.pro}
+      NODE_DNS_TTL: ${NODE_DNS_TTL:-60}
       PANEL_MASTER_KEY: ${PANEL_MASTER_KEY:-}
       STORE_API_URL: ${STORE_API_URL:-http://store:3012}
       STORE_API_TOKEN: ${STORE_ADMIN_TOKEN:-}
+      PLUGIN_STORE_PUBLIC_KEY: ${PLUGIN_STORE_PUBLIC_KEY:-}
+      PLUGIN_ALLOW_UNSIGNED: ${PLUGIN_ALLOW_UNSIGNED:-false}
+      PLUGIN_AUTO_SNAPSHOT: ${PLUGIN_AUTO_SNAPSHOT:-true}
     volumes:
       - ./backups:/app/backups
       - app_uploads:/app/uploads
       - letsencrypt:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
       - node_certs:/app/certs
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    ports:
+      - "${PANEL_BIND_IP:-127.0.0.1}:3000:3000"
     restart: unless-stopped
