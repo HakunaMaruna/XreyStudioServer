@@ -7,7 +7,7 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { BalancersService } from './balancers.service';
-import { CreateBalancerDto, UpdateBalancerDto } from './dto/balancer.dto';
+import { CreateBalancerDto, ParseBalancerSourceDto, UpdateBalancerDto } from './dto/balancer.dto';
 
 @Controller('balancers')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -18,6 +18,11 @@ export class BalancersController {
   @Get()
   list(@CurrentUser() user: AuthUser) {
     return this.service.list(user);
+  }
+
+  @Post('parse')
+  parse(@Body() body: ParseBalancerSourceDto) {
+    return this.service.parseSource(body.source);
   }
 
   @Get('recipes')

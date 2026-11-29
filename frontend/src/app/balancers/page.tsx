@@ -28,6 +28,11 @@ type MemberForm = {
   enabled: boolean;
 };
 
+type ParsedMember = {
+  name: string; protocol: string; address: string; port: number;
+  uuid?: string; password?: string; method?: string; security?: string; sni?: string;
+  publicKey?: string; shortId?: string; flow?: string; transport?: string; path?: string;
+};
 type BalancerRow = {
   id: string;
   name: string;
@@ -101,6 +106,11 @@ export default function BalancersPage() {
   const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
   const [recipes, setRecipes] = useState<Array<{ id: string; name: string; description: string; payload: any }>>([]);
+  const [importSource, setImportSource] = useState('');
+  const [parsed, setParsed] = useState<ParsedMember[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<number[]>([]);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [memberAdvanced, setMemberAdvanced] = useState<Record<number, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -138,8 +148,48 @@ export default function BalancersPage() {
     };
   };
 
+  const parseSource = async () => {
+    setModalError(''); setBusy(true);
+    try {
+      const data = await api.post('/api/balancers/parse', { source: importSource });
+      const members: ParsedMember[] = Array.isArray(data) ? data : (data as any).members || [];
+      setParsed(members);
+      setSelectedMembers(members.map((_, index) => index));
+      if (!members.length) setModalError(t.balancerNoLinks);
+    } catch (e: any) { setParsed([]); setModalError(e.message || t.balancerNoLinks); }
+    finally { setBusy(false); }
+  };
+
+  const addParsed = () => {
+    const chosen = parsed.filter((_, index) => selectedMembers.includes(index));
+    setForm((prev) => ({
+      ...prev,
+      members: [
+        ...prev.members.filter((member) => member.address || member.uuid || member.password),
+        ...chosen.map((member) => ({
+          ...emptyMember(),
+          protocol: member.protocol,
+          address: member.address,
+          port: String(member.port),
+          uuid: member.uuid || '',
+          password: member.password || '',
+          method: member.method || 'aes-256-gcm',
+          security: member.security || 'none',
+          sni: member.sni || '',
+          publicKey: member.publicKey || '',
+          shortId: member.shortId || '',
+          flow: member.flow || '',
+          transport: member.transport || 'tcp',
+          path: member.path || '',
+          enabled: true,
+        })),
+      ],
+    }));
+    setParsed([]); setImportSource('');
+  };
+
   const startCreate = () => {
-    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setOpen(true);
+    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
   };
 
   const startEdit = (row: BalancerRow) => {
@@ -162,7 +212,7 @@ export default function BalancersPage() {
       network: String(row.rule?.network || ''),
       members: row.members.map(memberToForm),
     });
-    setPreview(null); setModalError(''); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
   };
 
   const applyRecipe = (recipe: any) => {
@@ -199,7 +249,7 @@ export default function BalancersPage() {
         enabled: m.enabled !== false,
       })),
     });
-    setPreview(null); setModalError(''); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setOpen(true);
   };
 
   const buildPayload = () => ({
@@ -278,6 +328,14 @@ export default function BalancersPage() {
     setForm((current) => ({ ...current, members: current.members.map((item, i) => i === index ? { ...item, ...patch } : item) }));
 
   const hint = (ru: string, en: string) => (lang === 'ru' ? ru : en);
+
+  const strategyLabel = (strategy: string) => {
+    const key: Record<string, string> = {
+      random: 'balancerStrategyRandom', roundRobin: 'balancerStrategyEven',
+      leastPing: 'balancerStrategyFastest', leastLoad: 'balancerStrategyLeastLoad',
+    };
+    return (t as any)[key[strategy]] || strategy;
+  };
 
   const strategyHint = (strategy: string) => {
     const key: Record<string, string> = {
@@ -363,6 +421,36 @@ export default function BalancersPage() {
         }
       >
         <Alert className="mb-4">{modalError}</Alert>
+        <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerImport}</p>
+          <div className="flex items-start gap-2">
+            <textarea
+              className="field min-h-[64px] flex-1"
+              placeholder={t.balancerImportPlaceholder}
+              value={importSource}
+              onChange={(e) => setImportSource(e.target.value)}
+            />
+            <Button icon="check" loading={busy} disabled={!importSource.trim()} onClick={() => void parseSource()}>{t.balancerParse}</Button>
+          </div>
+          <p className="mt-1 text-[10px] text-muted">{t.balancerImportHint}</p>
+          {parsed.length > 0 && (
+            <div className="mt-3 space-y-1">
+              <p className="text-[11px] text-subtle">{t.balancerFound.replace('{count}', String(parsed.length))}</p>
+              {parsed.map((item, index) => (
+                <label key={index} className="flex items-center gap-2 rounded border border-line px-2 py-1.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={selectedMembers.includes(index)}
+                    onChange={(e) => setSelectedMembers((prev) => e.target.checked ? [...prev, index] : prev.filter((i) => i !== index))}
+                  />
+                  <span className="font-medium text-fg">{item.name}</span>
+                  <span className="mono text-[10px] text-muted">{item.protocol} · {item.address}:{item.port}</span>
+                </label>
+              ))}
+              <Button size="sm" variant="primary" icon="plus" onClick={addParsed}>{t.balancerAddSelected}</Button>
+            </div>
+          )}
+        </div>
         {recipes.length > 0 && (
           <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{lang === 'ru' ? 'Готовые рецепты' : 'Ready recipes'}</p>
@@ -393,14 +481,18 @@ export default function BalancersPage() {
               {STRATEGIES.map((strategy) => (
                 <button key={strategy} type="button" aria-pressed={form.strategy === strategy} onClick={() => setForm({ ...form, strategy })}
                   className={`rounded-lg border px-3 py-2 text-left transition ${form.strategy === strategy ? 'border-brand/50 bg-brand/10' : 'border-line bg-surface-2 hover:border-brand/30'}`}>
-                  <span className="block text-xs font-semibold text-fg">{strategy}</span>
+                  <span className="block text-xs font-semibold text-fg">{strategyLabel(strategy)}</span>
                   <span className="mt-0.5 block text-[10px] text-muted">{strategyHint(strategy)}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="flex w-full items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted transition hover:border-brand/30">
+            {t.balancerAdvanced}
+            <Icon name="chevronDown" size={14} className={showAdvanced ? 'rotate-180' : ''} />
+          </button>
+          {showAdvanced && <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.balancerProbe} hint={hint('URL для проверки доступности участников','URL used to probe member availability')}><input className="field" value={form.probeUrl} onChange={(e) => setForm({ ...form, probeUrl: e.target.value })} /></Field>
             <Field label={t.balancerProbeInterval} hint={hint('Как часто проверять участников, секунды','How often to probe members, seconds')}><input className="field" type="number" min={10} max={3600} value={form.probeIntervalSec} onChange={(e) => setForm({ ...form, probeIntervalSec: e.target.value })} /></Field>
             <Field label={t.balancerObservatoryMode} hint={hint('Обычные пробы или короткие пакетные замеры','Regular probing or short burst measurements')}>
@@ -421,7 +513,7 @@ export default function BalancersPage() {
             <Field label="IP / CIDR" hint={hint('IP и подсети для правила маршрутизации','IPs and CIDRs for the routing rule')}><input className="field" placeholder="0.0.0.0/0" value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} /></Field>
             <Field label={t.port} hint={hint('Порты через запятую или диапазон','Comma-separated ports or a range')}><input className="field" placeholder="443,1000-2000" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
             <Field label="Network" hint={hint('tcp, udp или tcp,udp','tcp, udp or tcp,udp')}><input className="field" placeholder="tcp,udp" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })} /></Field>
-          </div>
+          </div>}
 
           <div>
             <SectionTitle
@@ -433,7 +525,10 @@ export default function BalancersPage() {
               {form.members.map((member, index) => (
                 <div key={index} className="rounded-lg border border-line bg-surface-2/40 p-3">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <Badge tone="cyan">#{index + 1}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="cyan">#{index + 1}</Badge>
+                      <button type="button" onClick={() => setMemberAdvanced((prev) => ({ ...prev, [index]: !prev[index] }))} className="text-[10px] text-muted underline hover:text-fg">{t.balancerAdvanced}</button>
+                    </div>
                     <div className="flex items-center gap-2">
                       <label className="flex items-center gap-1.5 text-[10px] text-muted">
                         <input type="checkbox" checked={member.enabled} onChange={(e) => updateMember(index, { enabled: e.target.checked })} />
@@ -452,6 +547,8 @@ export default function BalancersPage() {
                     <Field label={t.balancerPort} hint={hint('Порт сервера участника, 1–65535','Member server port, 1–65535')}><input className="field" type="number" min={1} max={65535} value={member.port} onChange={(e) => updateMember(index, { port: e.target.value })} /></Field>
                     <Field label={t.balancerUuid} hint={hint('UUID клиента для VLESS/VMess','Client UUID for VLESS/VMess')}><input className="field" value={member.uuid} onChange={(e) => updateMember(index, { uuid: e.target.value })} /></Field>
                     <Field label={t.balancerPassword} hint={hint('Пароль для Trojan/Shadowsocks','Password for Trojan/Shadowsocks')}><input className="field" type="password" value={member.password} onChange={(e) => updateMember(index, { password: e.target.value })} /></Field>
+                    {memberAdvanced[index] && (
+                      <>
                     <Field label={t.balancerMethod} hint={hint('Шифр Shadowsocks, например aes-256-gcm','Shadowsocks cipher, e.g. aes-256-gcm')}><input className="field" value={member.method} onChange={(e) => updateMember(index, { method: e.target.value })} /></Field>
                     <Field label={t.balancerSecurity} hint={hint('Шифрование транспорта: none, tls или reality','Transport security: none, tls or reality')}>
                       <select className="field" value={member.security} onChange={(e) => updateMember(index, { security: e.target.value })}>
@@ -472,6 +569,8 @@ export default function BalancersPage() {
                           <option value="">none</option><option value="xtls-rprx-vision">xtls-rprx-vision</option>
                         </select>
                       </Field>
+                    )}
+                      </>
                     )}
                   </div>
                 </div>

@@ -65,3 +65,9 @@ export class ValidateBalancerDto {
   @IsObject()
   balancer: Record<string, unknown>;
 }
+
+export class ParseBalancerSourceDto {
+  @IsString()
+  @MaxLength(20000)
+  source: string;
+}

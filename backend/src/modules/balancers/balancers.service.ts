@@ -7,6 +7,8 @@ import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers } from './balancer-builder';
 import { BalancerMemberDto, CreateBalancerDto, UpdateBalancerDto } from './dto/balancer.dto';
+import { parseProxyLinks, ParsedMember } from './link-parser';
+import { assertPublicHttpsUrl } from '../remote-assist/url-guard';
 
 const MATCHERS = ['domain', 'ip', 'port', 'network', 'inboundTag', 'protocol', 'source', 'user'];
 
@@ -149,6 +151,27 @@ export class BalancersService {
         config: JSON.parse(decryptSecret(member.config)) as Record<string, unknown>,
       })),
     };
+  }
+
+  /** Import members from pasted proxy links or a subscription URL. */
+  async parseSource(source: string): Promise<{ members: ParsedMember[]; source: 'links' | 'subscription' }> {
+    const trimmed = String(source || '').trim();
+    if (!trimmed) throw new BadRequestException('Source is required');
+    if (/^(vless|vmess|trojan|ss):\/\//i.test(trimmed)) {
+      return { members: parseProxyLinks(trimmed), source: 'links' };
+    }
+    let url: URL;
+    try { url = new URL(trimmed); } catch { throw new BadRequestException('Provide proxy links or an https subscription URL'); }
+    await assertPublicHttpsUrl(url.toString(), 'Subscription URL');
+    let text: string;
+    try {
+      const response = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      text = await response.text();
+    } catch (error: any) {
+      throw new BadRequestException(`Could not load subscription: ${error?.message || 'network error'}`);
+    }
+    return { members: parseProxyLinks(text), source: 'subscription' };
   }
 
   /** Ready-to-use presets for the balancer form; values stay editable. */
