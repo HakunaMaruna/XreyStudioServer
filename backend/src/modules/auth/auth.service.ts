@@ -7,6 +7,7 @@ import { PasswordService } from '../../common/password.service';
 import { TokenRevocationService } from './token-revocation.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LoginDto } from './dto/login.dto';
+import { getJwtSecret } from '../../common/env';
 
 @Injectable()
 export class AuthService {
@@ -107,9 +108,18 @@ export class AuthService {
     const hash = this.hashToken(refreshToken);
     await this.prisma.refreshToken.deleteMany({ where: { tokenHash: hash } });
     if (accessToken) {
-      const decoded: any = this.jwt.decode(accessToken);
-      if (decoded && typeof decoded.jti === 'string' && Number.isFinite(decoded.exp)) {
-        await this.revocation.revoke(decoded.jti, Number(decoded.exp) * 1000);
+      try {
+        const decoded: any = await this.jwt.verifyAsync(accessToken, {
+          secret: getJwtSecret(),
+          issuer: 'xreystudio',
+          audience: 'xrey-panel',
+          algorithms: ['HS256'],
+        });
+        if (decoded && typeof decoded.jti === 'string' && Number.isFinite(decoded.exp)) {
+          await this.revocation.revoke(decoded.jti, Number(decoded.exp) * 1000);
+        }
+      } catch {
+        // An invalid access token cannot revoke another session's jti.
       }
     }
     return { success: true };

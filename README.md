@@ -2,7 +2,7 @@
 
 Self-hosted control panel for **Xray-core** with multi-node agents, client management, subscription delivery, payments, Telegram integration and monitoring.
 
-> Short name: **XSS** · Repository: `XreyStudioServer` · Current version: **v2.23.3**
+> Short name: **XSS** · Repository: `XreyStudioServer` · Current version: **v2.62.6**
 
 Self-hosted Xray VPN panel, node manager and subscription server with traffic analytics, HWID
 device limits, encrypted backups and a documented operator workflow.

@@ -39,7 +39,7 @@ real `AppModule`, real guards, role metadata, tenant filters and PostgreSQL sche
 
 Both are test-only changes; no product behaviour was relaxed.
 
-## Live smoke, https://msc.h2onetwork.pro
+## Live smoke, https://<panel.example.com>
 
 | Check | Result |
 | --- | --- |

@@ -62,7 +62,7 @@ Local (Node 20.15.1, PostgreSQL 16 on 127.0.0.1:55442 — the same engine CI use
 - `npm run test:e2e:pg` — **10 suites, 42 tests pass** (was 26 passed / 2 skipped;
   the 2 old backup tests also pass on real PostgreSQL).
 
-Live smoke against https://msc.h2onetwork.pro (local run without secrets): **14/14 checks pass** —
+Live smoke against https://<panel.example.com> (local run without secrets): **14/14 checks pass** —
 `/api/health` plus anonymous 401 on all protected paths, including the 4 new ones. Authenticated
 reads and node ONLINE are skipped: `LIVE_ADMIN_EMAIL`/`LIVE_ADMIN_PASSWORD` are empty both locally
 and in the CI smoke job (confirmed in run `45306759278` on PR #120 — 14/14 anonymous checks pass,

@@ -61,14 +61,14 @@ routing.rules = [...rules из /api/rules, ...profileRules, catch-all direct]
 
 ```bash
 # 1. Создать и включить профиль из рецепта (UI или API)
-curl -sS https://msc.h2onetwork.pro/api/routing/recipes/list -H "Authorization: Bearer $TOKEN" | jq -r '.[].id'
+curl -sS https://<panel.example.com>/api/routing/recipes/list -H "Authorization: Bearer $TOKEN" | jq -r '.[].id'
 
 # 2. Применить конфиг
-curl -sS -X POST https://msc.h2onetwork.pro/api/nodes/<node-id>/apply \
+curl -sS -X POST https://<panel.example.com>/api/nodes/<node-id>/apply \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
 
 # 3. Убедиться, что данные профиля в конфиге
-curl -sS https://msc.h2onetwork.pro/api/nodes/<node-id>/config \
+curl -sS https://<panel.example.com>/api/nodes/<node-id>/config \
   -H "Authorization: Bearer $AGENT_TOKEN" | jq '.config.routing.rules, .config.dns.servers, .config.outbounds'
 
 # 4. Агент должен сообщить xray: running

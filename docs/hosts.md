@@ -53,20 +53,20 @@
 ## Пример через API
 
 ```bash
-TOKEN=$(curl -sS -X POST https://msc.h2onetwork.pro/api/auth/login \
+TOKEN=$(curl -sS -X POST https://<panel.example.com>/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"..."}' | jq -r .accessToken)
 
 # список рецептов
-curl -sS https://msc.h2onetwork.pro/api/hosts/recipes/list -H "Authorization: Bearer $TOKEN"
+curl -sS https://<panel.example.com>/api/hosts/recipes/list -H "Authorization: Bearer $TOKEN"
 
 # хост по рецепту
-curl -sS -X POST https://msc.h2onetwork.pro/api/hosts \
+curl -sS -X POST https://<panel.example.com>/api/hosts \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"address":"cdn.example.com","port":443,"recipe":"ws-cdn","sni":"cdn.example.com","path":"/ws"}'
 
 # привязка к подключению
-curl -sS -X POST https://msc.h2onetwork.pro/api/hosts/<host-id>/apply-to-inbound \
+curl -sS -X POST https://<panel.example.com>/api/hosts/<host-id>/apply-to-inbound \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"inboundId":"<inbound-id>"}'
 ```

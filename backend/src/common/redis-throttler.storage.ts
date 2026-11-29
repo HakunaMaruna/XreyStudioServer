@@ -40,6 +40,10 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnModuleDestroy 
       }
     }
 
+    if (process.env.REDIS_URL) {
+      // Fail closed: a configured but unavailable Redis must not silently weaken limits.
+      throw new Error('Rate limit storage unavailable');
+    }
     const now = Date.now();
     const current = this.memory.get(key);
     const record = current && current.expiresAt > now

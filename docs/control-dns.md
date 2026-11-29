@@ -9,7 +9,7 @@
 ```bash
 git clone https://github.com/HakunaMaruna/XreyStudioServer.git
 cd XreyStudioServer
-./install.sh --mode control --domain msc.h2onetwork.pro --lang ru
+./install.sh --mode control --domain <panel.example.com> --lang ru
 ```
 
 Режим `control` поднимает `docker-compose.control.yml`: обычные сервисы панели **плюс**
@@ -97,7 +97,7 @@ _acme-challenge.vpn.example.com.  CNAME  _acme-challenge.xwesyf54fdd.node.h2onet
 На клиентской панели DNS-контейнера нет. В `.env` задаются:
 
 ```text
-CONTROL_API_URL=https://msc.h2onetwork.pro
+CONTROL_API_URL=https://<panel.example.com>
 CONTROL_TENANT_TOKEN=xss_...
 PANEL_MASTER_KEY=<base64-32-bytes>
 SSH_PROVISION_ENABLED=true

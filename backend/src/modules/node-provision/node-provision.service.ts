@@ -78,6 +78,9 @@ export class NodeProvisionService {
       readyTimeout: 15_000,
     };
     if (!dto.hostKeyFingerprint) {
+      if (process.env.NODE_ENV === 'production' && process.env.SSH_REQUIRE_FINGERPRINT === 'true') {
+        throw new BadRequestException('SSH host key fingerprint is required for provisioning');
+      }
       this.logger.warn(`SSH host key fingerprint not pinned for ${dto.host}@${dto.username}`);
     }
     if (dto.privateKey) {

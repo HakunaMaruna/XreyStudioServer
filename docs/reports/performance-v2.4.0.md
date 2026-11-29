@@ -5,7 +5,7 @@ Product code (`backend/src`, `frontend/src`), versions and releases untouched.
 
 ## Version context
 
-Issue #77 was written for v2.4.0 as the version on `main` and on `msc.h2onetwork.pro`.
+Issue #77 was written for v2.4.0 as the version on `main` and on `<panel.example.com>`.
 During this verification `main` advanced to `22edbd6` (v2.6.0, PR #84); the QA branch used for
 the checks is based on `8c2432e` (v2.4.1). The live host still behaves like v2.4.x:
 `GET /api/settings` and `GET /api/routing/profiles` return 404 there, while those routes exist
@@ -27,7 +27,7 @@ in v2.5/v2.6. CI results below are reported for both refs.
 finishes with 0 errors (94 pre-existing `no-explicit-any` warnings) and the CI `backend` job is
 green on both refs.
 
-## Live API smoke (`https://msc.h2onetwork.pro`)
+## Live API smoke (`https://<panel.example.com>`)
 
 Executed at 2026-11-23T23:13Z with `bench/scenarios/smoke.js` (`npm run smoke`):
 
@@ -72,7 +72,7 @@ sign-off; `bench/README.md` documents the setup.
 
 - Configure `LIVE_ADMIN_EMAIL` / `LIVE_ADMIN_PASSWORD` secrets so the CI smoke can complete the
   authenticated and node-`ONLINE` checks from #77.
-- Decide whether `main` (v2.6.0) should be deployed to `msc.h2onetwork.pro`, which currently
+- Decide whether `main` (v2.6.0) should be deployed to `<panel.example.com>`, which currently
   exposes v2.4.x routes.
 - Consider a configurable login throttle for load tests (product code — outside this agent's zone).
 - No new regression bugs were found in v2.4.x CI; the earlier `clients[]` subscription-link gap

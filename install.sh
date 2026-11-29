@@ -540,6 +540,20 @@ if [ "$SKIP_DNS" -eq 0 ]; then
   say "  ${C_DIM}$(printf "$(t dns_note)" "$DOMAIN" "$DOMAIN")${C_RESET}"
 fi
 
+# A fresh Compose install has an empty database. SeedService queries the User table
+# on bootstrap, so the schema must exist before the API starts.
+init_schema() {
+  if [ "$MODE" = "node" ] || [ "$MODE" = "subscription" ]; then return 0; fi
+  local -a compose=(docker compose)
+  if [ "$MODE" = "control" ]; then compose+=(-f docker-compose.control.yml); fi
+  say "${C_BLUE}▸ $(checkmsg 'Инициализация схемы БД' 'Initializing database schema')${C_RESET}"
+  run $SUDO "${compose[@]}" build backend
+  run $SUDO "${compose[@]}" up -d postgres redis
+  run $SUDO "${compose[@]}" run --rm backend npx prisma db push --skip-generate
+}
+
+init_schema
+
 say "${C_BLUE}▸ $(t starting)${C_RESET}"
 case "$MODE" in
   panel) run $SUDO docker compose up -d postgres redis backend caddy ;;

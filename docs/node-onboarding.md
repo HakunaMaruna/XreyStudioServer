@@ -200,7 +200,7 @@ bash scripts/rollout.sh --nodes NODE_ID_1,NODE_ID_2 \
 
 Токен передаётся только в заголовке `Authorization: Bearer` и не попадает в логи
 (в логах выводится `***`). Для non-dry-run он обязателен: `ADMIN_TOKEN` или флаг
-`--admin-token`. `API_URL` по умолчанию `https://msc.h2onetwork.pro/api`.
+`--admin-token`. `API_URL` по умолчанию `https://<panel.example.com>/api`.
 
 Коды выхода: `0` — успех, `1` — неверные аргументы, `2` — ошибка API/apply,
 `3` — health gate провален (rollback выполнен или попытка сделана).

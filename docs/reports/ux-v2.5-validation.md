@@ -22,7 +22,7 @@ Product code (`backend/src`, `frontend/src`), versions and releases untouched.
   endpoints with a bearer token. `SMOKE_PANEL_SETTINGS_PATH` enables an optional settings read.
   Tokens and credentials are never printed.
 - `.github/workflows/smoke.yml` — runs the smoke harness on pull requests, pushes to `main`,
-  a nightly schedule and manually against `https://msc.h2onetwork.pro`. Secrets
+  a nightly schedule and manually against `https://<panel.example.com>`. Secrets
   `LIVE_ADMIN_EMAIL` / `LIVE_ADMIN_PASSWORD` and optional `LIVE_PANEL_SETTINGS_PATH` are used
   when available; without them authenticated checks are explicitly skipped, so forks still pass.
 - The existing `e2e-postgres` CI job already matches `*.e2e-pg-spec.ts`, so the new spec runs

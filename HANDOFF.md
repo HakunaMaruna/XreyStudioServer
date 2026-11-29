@@ -44,8 +44,8 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 - `c9f3d56` (v2.60.19): агент получил `POST /probe` (одноразовый Xray + curl через HTTP-proxy, основной конфиг не трогается); `POST /api/balancers/:id/check` проверяет авторизацию участника через агент, фолбэк — TCP. `POST /api/balancers/nodes/import` автоматически применяет конфиг нод (`applied`/`applyErrors`). Модули Balancers/Config связаны через `forwardRef`. 66 suites / 301 tests, frontend build ok.
 - `8ee04cb` (v2.60.18): участники из наших нод (`GET /api/balancers/nodes`, `POST /api/balancers/nodes/import` — служебный пользователь + InboundClient, нужно применить конфиг ноды) и проверка каналов (`POST /api/balancers/:id/check`, TCP-проба 3 с). Версия поднята до 2.60.18 из-за коллизии тега 2.60.17 с чужим коммитом `1467205` (общий JSON-редактор). PG/unit 66 suites / 301 tests, frontend build ok.
 - `46a3f7e` (v2.60.16): упрощение создания балансировщика — `POST /api/balancers/parse` парсит ссылку подписки (https + SSRF-guard) или `vless://`/`vmess://`/`trojan://`/`ss://` (в т.ч. base64) в черновики участников; в UI поле «Добавить каналы по ссылке» с галочками, человеческие названия стратегий, технические поля под «Дополнительно», новый балансировщик создаётся выключенным. `link-parser.spec.ts` — 3/3.
-- **Репозиторий снова публичный** (2026-11-28): приватный режим был отменён, потому что ноды без git-кредов не могли обновить агента (`git pull` → 401/404). Анонимный API/клонирование снова работают (200). На проде остался `/home/user1/.git-credentials` (0600) и `credential.helper=store` — это безвредно и страхует повторный переключатель. Все три ноды после возврата в публичный режим обновлены до агента `2.60.13`, ONLINE, `agentUpdateAvailable=false`.
-- `main` = `8547cc2`, теги `v2.60.6`, `v2.60.7`, `v2.60.10`–`v2.60.14` опубликованы. Прод `msc.h2onetwork.pro` работает на v2.60.23, `/api/health` ok.
+- **Репозиторий снова публичный** (2026-11-28): приватный режим был отменён, потому что ноды без git-кредов не могли обновить агента (`git pull` → 401/404). Анонимный API/клонирование снова работают (200). На проде остался `<prod-git-credentials>` (0600) и `credential.helper=store` — это безвредно и страхует повторный переключатель. Все три ноды после возврата в публичный режим обновлены до агента `2.60.13`, ONLINE, `agentUpdateAvailable=false`.
+- `main` = `8547cc2`, теги `v2.60.6`, `v2.60.7`, `v2.60.10`–`v2.60.14` опубликованы. Прод `<panel.example.com>` работает на v2.60.23, `/api/health` ok.
 - `ce294c0` (v2.60.14): в карточке клиента вместо ручной привязки устройства — кликабельный блок «Устройства» `N / лимит` (`∞` при 0), по нажатию список с названием, HWID, IP и временем активности. Добавлено поле `Device.ipAddress`, IP пишется при обращении к подписке с `hwid` (и при bind). PG e2e `devices` — 5/5.
 - `2fd71bb` (v2.60.13): загрузка иконок приложений на странице подписок. `iconDataUrl` (PNG/JPEG/WebP/GIF ≤8 МБ) ресайзится через `sharp` до 128×128 WebP, хранится в volume `app_uploads:/app/uploads`, отдаётся публично с `/api/subscription-page/icons/<uuid>.webp`, старый файл удаляется при замене/удалении приложения. На проде smoke-тест: загрузка → публичный URL → 128×128 WebP → удаление, health ok.
 - `0535e03` (v2.60.12): **удалённый помощник** — сессии с обязательным одобрением владельца, чат tenant/ассистент/владелец (`/assist`), подписанный master-эндпоинт, короткоживущий токен, TTL/отзыв, зашифрованная копия токена для агента, wake-up скрипт `scripts/remote-assist-poll.sh`, MCP-инструменты нод при `nodes=true`. PG e2e `test/remote-assist.e2e-pg-spec.ts` — 4/4. На проде добавлены `REMOTE_ASSIST_MASTER_TOKEN`/`REMOTE_ASSIST_ASSISTANT_TOKEN`, функция включена в настройках; smoke create→approve→revoke прошёл, тестовые строки удалены. Wake-up установлен у локального агента: демон `~/.local/bin/remote-assist-daemon.sh` (pid-file `/tmp/xss-remote-assist-daemon.pid`) опрашивает раз в минуту, токены в `~/.config/opencode/remote-assist-runtime.env` (0600). Проверено с подменным `opencode`: одобренная сессия вызывает `opencode run --session remote-assist-<requestId>` с жёстким промптом; тестовые строки удалены. После перезапуска окружения демон поднимать заново.
@@ -54,9 +54,9 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 - `5982c67` (v2.60.7): `subscriptionToken` убран из `/api/auth/me`; Swagger (`/api/docs`, `/docs-json`) выключен в проде по умолчанию, включается через `SWAGGER_ENABLED=true`.
 - `fd7c44e` (v2.60.11): DTO-валидация устройств, сквадов, шаблонов подписки, публикации плагинов (панель и store), нод и отчётов трафика; добавлен `backend/src/dto-validation.spec.ts`. На проде проверено: некорректные тела дают HTTP 400.
 - Все три ноды обновлены до агента `2.60.10` и ONLINE, `agentUpdateAvailable=false`. `xorek-node-2` обновлялся через jump-ноду.
-- **Старые записи ниже устарели.** Telegram на проде работает: бот `@h2onetworkalert_bot`, `TELEGRAM_CHAT_ID=-1003209071975`, уведомления идут через relay-ноду Амстердам (`NOTIFICATION_VIA_NODE_ID`), в журнале доставок `status=sent`, почасовые `DIGEST_SENT`. api.telegram.org недоступен с головного сервера, но это обходится через ноду. Отзывать старый токен `@h2oharness_bot` не нужно — он уже заменён.
+- **Старые записи ниже устарели.** Telegram на проде работает: бот `<support-bot>`, `TELEGRAM_CHAT_ID=<telegram-chat-id>`, уведомления идут через relay-ноду Амстердам (`NOTIFICATION_VIA_NODE_ID`), в журнале доставок `status=sent`, почасовые `DIGEST_SENT`. api.telegram.org недоступен с головного сервера, но это обходится через ноду. Отзывать старый токен `<old-bot>` не нужно — он уже заменён.
 - Ключи OpenCode уже вынесены в env: `opencode.json` содержит `{env:OPENCODE_OMNI_KEY}`, `{env:OPENCODE_SPIDERSENSE_KEY}`, `{env:OPENCODE_SPIDERSENSE_FREE_KEY}`; секреты лежат в `~/.config/opencode/secrets.env` с режимом `0600`. Соответствующая старая рекомендация неактуальна.
-- Локальное окружение после перезапуска сервера восстановлено: git и Node 20.20.2 установлены в `~/.local/tools` (команды требуют `PATH`/`GIT_EXEC_PATH`), SSH-ключ `~/.ssh/id_ed25519_xss` авторизован на проде, GitHub PAT хранится в `~/.git-credentials` (`0600`) с `credential.helper=store`. Старый битый `.git` сохранён в `.git-broken-*` и исключён через `.git/info/exclude`.
+- Локальное окружение после перезапуска сервера восстановлено: git и Node 20.20.2 установлены в `~/.local/tools` (команды требуют `PATH`/`GIT_EXEC_PATH`), SSH-ключ `<ssh-key-path>` авторизован на проде, GitHub PAT хранится в `<local-git-credentials>` (`0600`) с `credential.helper=store`. Старый битый `.git` сохранён в `.git-broken-*` и исключён через `.git/info/exclude`.
 - Проверки v2.60.11: backend `tsc` 0, 63 suites / 290 tests, `nest build`, mock e2e 11 тестов; frontend `tsc` 0 и `npm run build` зелёные. Прод: health ok, версия в контейнере `2.60.11`, Swagger 404.
 - Открытое: файрвол 9090 на нодах (за пользователем; частично компенсируется `AGENT_ALLOWED_IPS`); AmneziaWG — issue #211; NestJS 12 / zod 4 и магазин плагинов отложены.
 - Правило: перед рекомендациями проверять фактическое состояние прода, а не этот файл целиком — разделы ниже исторические.
@@ -150,13 +150,13 @@ backend `tsc --noEmit` 0, `eslint` 0 errors, `nest build` rc=0, unit jest 42 sui
 Токен перевыпущен через `POST /api/nodes/:id/rotate-token`, `.env` обновлён
 (бэкап `.env.bak-token-*`), контейнер agent пересоздан. Узел снова ONLINE,
 конфиг версии 33 применён, `403` в логах нет. Удалённый узел «Хельсинки»
-(`144.31.226.113`) не затрагивался.
+(`<node-helsinki-ip>`) не затрагивался.
 
 ## Цепочка AM-FI: финальная проверка (v2.48.13, 2026-11-27)
 
 Реально проверено Xray-клиентом по ссылке из подписки: трафик идёт
-`клиент → Амстердам:10000 (relay) → Хельсинки:5050 → интернет`, выходной IP `144.31.226.113`.
-Прямой инбаун `wizard-fe52f9cb9eb0` тоже работает (IP `2.27.75.218`).
+`клиент → Амстердам:10000 (relay) → Хельсинки:5050 → интернет`, выходной IP `<node-helsinki-ip>`.
+Прямой инбаун `wizard-fe52f9cb9eb0` тоже работает (IP `<node-amsterdam-ip>`).
 Последняя причина: exit-порт 5050 не был проброшен в node compose — добавлен диапазон 5050-5060.
 
 ## Диагностика цепочки AM-FI (v2.48.10, 2026-11-27)
@@ -399,9 +399,9 @@ live polling/ping states, async IIFE в agent-client, фикс hydration Date.no
 ## Root cause of ACME failure (2026-11-26)
 
 Делегирование `node.h2onetwork.pro` у регистратора уже было корректным (ns1/ns2 →
-213.171.30.186). Проблема была в `PDNS_BIND_IP=127.0.0.1`: PowerDNS слушал только
+<master-ip>). Проблема была в `PDNS_BIND_IP=127.0.0.1`: PowerDNS слушал только
 localhost, поэтому Lets Encrypt не мог прочитать TXT `_acme-challenge.*`. Выставлено
-`PDNS_BIND_IP=213.171.30.186`, 53/tcp+udp открыт на публичном IP; повторный retry
+`PDNS_BIND_IP=<master-ip>`, 53/tcp+udp открыт на публичном IP; повторный retry
 выпустил сертификат для `61ffb425b3fb.node.h2onetwork.pro` успешно.
 
 ## Certificate and agent URL fixes (v2.40.6, 2026-11-26)
@@ -623,7 +623,7 @@ CPU/RAM и скорость сети ↑/↓ + connections из метрик а�
 
 Живая проверка: версия 2.32.0; токен сохранён через API, в БД только `v1:`-шифртекст;
 `/api/cheburcheck/status` → configured true, credits 0, сервис 1.6.3; реальная проверка ноды
-`213.171.30.186` → verdict `uncertain`, 18 сканеров, гео Cloud.ru/RU, без ошибок потока;
+`<master-ip>` → verdict `uncertain`, 18 сканеров, гео Cloud.ru/RU, без ошибок потока;
 результат сохранён, отчёт `/api/reports/cheburcheck.csv` содержит строку. Блокировки нет,
 поэтому уведомление не отправлялось (журнал доставок пуст) — это корректно. Публичные
 сканеры работают и при 0 кредитов; кредиты нужны только платным функциям Cheburcheck.
@@ -641,7 +641,7 @@ CPU/RAM и скорость сети ↑/↓ + connections из метрик а�
 ## Telegram-уведомления — остановились здесь (2026-11-25, issue #190)
 
 Код поддержки Telegram готов (v2.31.0). На боевой панели сохранён токен бота
-@h2oharness_bot (зашифрован), но `TELEGRAM_CHAT_ID` не задан, а api.telegram.org
+<old-bot> (зашифрован), но `TELEGRAM_CHAT_ID` не задан, а api.telegram.org
 недоступен с сервера в РФ (`getUpdates` вернул 0, отправка невозможна).
 Перед реальным использованием токен стоит отозвать через BotFather (`/revoke`) и заменить,
 так как он был показан в чате.
@@ -722,12 +722,12 @@ PATCH cooldown 5 → сохранён и возвращён 0 после вос�
 Документация: `docs/routing.md`, обновлён `docs/api.md`.
 Тесты: 24 suites / 134 tests.
 
-Живая проверка на `msc.h2onetwork.pro` (v2.28.0): рецепты доступны через API,
+Живая проверка на `<panel.example.com>` (v2.28.0): рецепты доступны через API,
 невалидный payload отклонён (`valid:false`), создан и включён профиль `test-routing`,
 конфиг применён (revision 18), агент `xray: running`, в конфиге подтверждены
 `dns.servers: [9.9.9.9, ...]`, outbound `xss-test-direct` и правила `10.0.0.0/8 → xss-test-direct`,
 `port 53 → direct`. Локальный `xray run -test` на выгруженном конфиге — OK,
-туннель через подписку вернул `origin: 213.171.30.186`. Профиль оставлен включённым.
+туннель через подписку вернул `origin: <master-ip>`. Профиль оставлен включённым.
 
 ## Current work (2026-11-25)
 
@@ -749,7 +749,7 @@ v2.27.0 — автоматическая выдача доменов нодам 
 
 Тесты: `npm test` — 23 suites / 127 tests, все зелёные (в т.ч. 17 новых).
 
-Деплой на `msc.h2onetwork.pro` завершён (v2.27.0 + infra-фиксы в main):
+Деплой на `<panel.example.com>` завершён (v2.27.0 + infra-фиксы в main):
 - `docker-compose.control.yml` поднят с PowerDNS (sqlite-бэкенд, API внутри Docker-сети,
   `PDNS_BIND_IP=127.0.0.1` до публичного делегирования зоны).
 - Зона `node.h2onetwork.pro` создана в PowerDNS, NS `ns1/ns2.h2onetwork.pro`.
@@ -766,17 +766,17 @@ v2.27.0 — автоматическая выдача доменов нодам 
 
 ## Latest (v2.9.0 – v2.17.1, 2026-11-24)
 
-- Live panel: `https://msc.h2onetwork.pro` (current tag v2.17.1, `/api/health` 200, login 201).
-  Node geo report works: `RU / Moscow / 213.171.30.186 / AS208677`, visible in the nodes table.
+- Live panel: `https://<panel.example.com>` (current tag v2.17.1, `/api/health` 200, login 201).
+  Node geo report works: `RU / Moscow / <master-ip> / AS208677`, visible in the nodes table.
   VPN tunnel re-verified after all deploys: `httpbin.org/get` and `api.ipify.org` through the
-  subscription returned `213.171.30.186` (not the local direct IP).
+  subscription returned `<master-ip>` (not the local direct IP).
   MCP bridge at `/api/mcp` works with `MCP_TOKEN` from `.env` (documented in `docs/mcp.md`).
 - **Real VPN test connection** is set up: `docs/test-connection.md` contains the subscription URL
   and import instructions. The agent image now includes Xray 26.11.9 and runs it as a managed
   child process (no systemd), with ports 2053 (VMess) and 2054 (VLESS Reality) published.
   End-to-end test from another machine: `httpbin.org/get` through the tunnel returned
-  `origin: 213.171.30.186` (local direct IP was different) — traffic really exits via the server.
-  Server: `ssh user1@213.171.30.186` with `~/.ssh/id_xss_server`; deploy from `/home/user1/xss`
+  `origin: <master-ip>` (local direct IP was different) — traffic really exits via the server.
+  Server: `ssh user1@<master-ip>` with `~/.ssh/id_xss_server`; deploy from `/home/user1/xss`
   via `git reset --hard origin/main` + `docker compose up -d --build backend frontend agent`,
   followed by `npx prisma db push --skip-generate` and a backend restart when the schema changes.
 - Releases: v2.9.0 HWID device limits; v2.9.1 DI fix; v2.10.0 client-eye health checks;
@@ -797,8 +797,8 @@ v2.27.0 — автоматическая выдача доменов нодам 
   Security re-audit findings #137–#140 closed.
 - v2.17.x: node exit-IP geocheck with retry on startup; agent 4's `add-node.sh` JSON parsing
   hardened (PR #146). Open agent tasks: #145 (agent 2 QA), #148 (agent 4 canary rollouts).
-- Blocked: per-node Let's Encrypt needs a wildcard DNS record `*.msc.h2onetwork.pro`
-  pointing at `213.171.30.186` (user action).
+- Blocked: per-node Let's Encrypt needs a wildcard DNS record `*.<panel.example.com>`
+  pointing at `<master-ip>` (user action).
 - Still in the plan: decoy sites, canary rollouts, MCP bridge, tunnel sidecars (AmneziaWG /
   NaiveProxy / mieru).
 
