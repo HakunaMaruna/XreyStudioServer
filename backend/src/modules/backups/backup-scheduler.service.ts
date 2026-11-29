@@ -2,6 +2,8 @@
 // Copyright (C) 2026 HakunaMaruna
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { NotificationEvent } from '@prisma/client';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BackupsService } from './backups.service';
@@ -18,9 +20,12 @@ export class BackupSchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly backups: BackupsService,
     private readonly notifications: NotificationsService,
+    private readonly cluster: ClusterService,
+    private readonly lock: ClusterLockService,
   ) {}
 
   async onModuleInit() {
+    if (!this.cluster.runsSchedulers()) return;
     await this.ensureSettings();
     await this.schedule();
   }
@@ -56,6 +61,7 @@ export class BackupSchedulerService implements OnModuleInit, OnModuleDestroy {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    if (!this.cluster.runsSchedulers()) return;
     const settings = await this.ensureSettings();
     if (!settings.enabled) return;
 
@@ -79,27 +85,35 @@ export class BackupSchedulerService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const settings = await this.ensureSettings();
-      if (settings.enabled) {
-        await this.backups.create('scheduled');
-        await this.backups.prune(settings.retention);
-        this.logger.log(`Scheduled backup completed (retention=${settings.retention})`);
-      }
-    } catch (error: any) {
-      this.logger.warn(`Scheduled backup failed: ${error.message}`);
-      try {
-        await this.notifications.emit(
-          NotificationEvent.BACKUP_FAILED,
-          {
-            text: `🔴 Scheduled backup failed: ${error.message}`,
-            plainText: `Scheduled backup failed: ${error.message}`,
-            subject: 'XSS: backup failed',
-            webhook: { event: NotificationEvent.BACKUP_FAILED, error: String(error.message) },
-          },
-          null,
-        );
-      } catch (emitError) {
-        this.logger.error('Failed to emit BACKUP_FAILED', emitError as Error);
-      }
+      if (!settings.enabled) return;
+      // Only one replica in the cluster may create/prune on this tick.
+      await this.lock.withLock(
+        'backups:scheduled',
+        Math.max(60_000, settings.intervalHours * 3_600_000),
+        async () => {
+          try {
+            await this.backups.create('scheduled');
+            await this.backups.prune(settings.retention);
+            this.logger.log(`Scheduled backup completed (retention=${settings.retention})`);
+          } catch (error: any) {
+            this.logger.warn(`Scheduled backup failed: ${error.message}`);
+            try {
+              await this.notifications.emit(
+                NotificationEvent.BACKUP_FAILED,
+                {
+                  text: `🔴 Scheduled backup failed: ${error.message}`,
+                  plainText: `Scheduled backup failed: ${error.message}`,
+                  subject: 'XSS: backup failed',
+                  webhook: { event: NotificationEvent.BACKUP_FAILED, error: String(error.message) },
+                },
+                null,
+              );
+            } catch (emitError) {
+              this.logger.error('Failed to emit BACKUP_FAILED', emitError as Error);
+            }
+          }
+        },
+      );
     } finally {
       const settings = await this.ensureSettings();
       await this.prisma.backupSettings.update({

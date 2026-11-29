@@ -52,4 +52,18 @@ describe('BackupsService', () => {
     expect(existsSync(join(dir, name))).toBe(false);
     expect(existsSync(join(dir, `${name}.meta`))).toBe(false);
   });
+
+  it('restores SQL in a single transaction so a failure rolls back', async () => {
+    const run = jest.spyOn(service as any, 'run').mockResolvedValue(undefined);
+    try {
+      await service.restore('db-20260101-000000.sql.gz');
+      expect(run).toHaveBeenCalledWith(
+        'psql',
+        [expect.any(String), '-v', 'ON_ERROR_STOP=1', '--single-transaction'],
+        expect.any(Buffer),
+      );
+    } finally {
+      run.mockRestore();
+    }
+  });
 });

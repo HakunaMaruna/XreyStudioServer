@@ -217,7 +217,12 @@ export class BackupsService {
   async restore(name: string) {
     const gzip = await this.read(name);
     const sql = gunzipSync(gzip);
-    await this.run('psql', [this.databaseUrl(), '-v', 'ON_ERROR_STOP=1'], sql);
+    // A failed restore must leave the previous database intact, not a partially
+    // applied dump. ON_ERROR_STOP aborts on errors; --single-transaction rolls
+    // back everything that was applied before the failing statement.
+    await this.run('psql', [
+      this.databaseUrl(), '-v', 'ON_ERROR_STOP=1', '--single-transaction',
+    ], sql);
     return { restored: name };
   }
 }

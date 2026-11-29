@@ -378,6 +378,9 @@ function startDirectRelay(state) {
         if (settled) { socket.destroy(); return; }
         settled = true;
         clearTimeout(timer);
+        // The socket timeout only bounds connection establishment. Keeping it
+        // armed would tear down healthy sessions after 3s of idle traffic.
+        socket.setTimeout(0);
         upstream = socket;
         sockets.add(upstream);
         client.once('close', () => {
