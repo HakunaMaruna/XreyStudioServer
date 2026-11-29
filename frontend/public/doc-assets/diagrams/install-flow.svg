@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 340" role="img" aria-label="Installation flow">
+<defs><style>
+.bg{fill:#0f1526}.card{fill:#18213a;stroke:#2b3a5e;stroke-width:1.5}.accent{fill:#8474ff}.cyan{fill:#22d3ee}.ok{fill:#34d399}.warn{fill:#fbbf24}
+.t{font-family:system-ui,sans-serif;fill:#e8edf7;font-size:14px}.ts{font-family:system-ui,sans-serif;fill:#aebbd4;font-size:12px}.th{font-family:system-ui,sans-serif;fill:#fff;font-size:15px;font-weight:600}.lbl{font-family:system-ui,sans-serif;fill:#fff;font-size:13px;font-weight:600}
+.arrow{stroke:#8474ff;stroke-width:2;fill:none;marker-end:url(#a)}
+</style><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8474ff"/></marker></defs>
+<rect class="bg" width="860" height="340" rx="12"/>
+<text class="th" x="30" y="42">Установка панели: один командный путь</text>
+<rect class="card" x="30" y="70" width="200" height="80" rx="10"/><rect class="accent" x="30" y="70" width="4" height="80" rx="2"/>
+<text class="lbl" x="48" y="100">1. Выбор режима</text><text class="ts" x="48" y="122">all-in-one / panel / node</text>
+<rect class="card" x="270" y="70" width="200" height="80" rx="10"/><rect class="cyan" x="270" y="70" width="4" height="80" rx="2"/>
+<text class="lbl" x="288" y="100">2. Секреты</text><text class="ts" x="288" y="122">БД, JWT, ключ кассы</text>
+<rect class="card" x="510" y="70" width="200" height="80" rx="10"/><rect class="ok" x="510" y="70" width="4" height="80" rx="2"/>
+<text class="lbl" x="528" y="100">3. docker compose</text><text class="ts" x="528" y="122">подъём сервисов</text>
+<path class="arrow" d="M230,110 L265,110"/><path class="arrow" d="M470,110 L505,110"/>
+<rect class="card" x="30" y="190" width="260" height="80" rx="10"/><rect class="accent" x="30" y="190" width="4" height="80" rx="2"/>
+<text class="lbl" x="48" y="220">4. Открыть /login</text><text class="ts" x="48" y="242">сохранить учётные данные</text>
+<rect class="card" x="330" y="190" width="260" height="80" rx="10"/><rect class="cyan" x="330" y="190" width="4" height="80" rx="2"/>
+<text class="lbl" x="348" y="220">5. Добавить ноду</text><text class="ts" x="348" y="242">токен агента, SSH или вручную</text>
+<rect class="card" x="630" y="190" width="200" height="80" rx="10"/><rect class="ok" x="630" y="190" width="4" height="80" rx="2"/>
+<text class="lbl" x="648" y="220">6. Подписка</text><text class="ts" x="648" y="242">ссылка /sub/…</text>
+<path class="arrow" d="M290,230 L325,230"/><path class="arrow" d="M590,230 L625,230"/>
+<text class="ts" x="30" y="310">Перед обновлением всегда создавайте резервную копию в разделе «Резервные копии».</text>
+</svg>

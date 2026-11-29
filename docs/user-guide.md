@@ -1,105 +1,174 @@
-# Operator UI guide
+# Руководство по панели управления
 
-This guide walks through the screens an operator sees and what each step accomplishes. Screenshots
-were captured from the AdminLTE default UI; Aurora remains available with `NEXT_PUBLIC_UI=aurora`.
+Пошаговые инструкции по всем основным экранам панели. Интерфейс по умолчанию — AdminLTE;
+Aurora доступна через `NEXT_PUBLIC_UI=aurora`. Скриншоты взяты из working-инстанса.
 
-## Sign in
+![Экран входа](screenshots/login.png)
 
-![Login screen](screenshots/login.png)
+## 1. Вход в панель
 
-1. Open `https://<your-domain>/login`.
-2. Enter the administrator email and password created during installation.
-3. On success the dashboard opens. On failure the page shows a generic message; check the backend
-   logs rather than trying repeatedly, because repeated failures are rate-limited.
-4. If `PANEL_DECOY=true`, the public address shows the neutral placeholder below. Reach the panel
-   through the secret entry (`/<PANEL_ENTRY_PATH>/login`) or, after a successful login, via the
-   routing cookie set by the middleware.
+1. Откройте `https://<ваш-домен>/login`.
+2. Введите email и пароль администратора, созданные при установке.
+3. При ложном вводе контроллер возвращает общий ответ; повторять попытки бессмысленно —
+   действует throttling (5 попыток в минуту). Смотрите логи backend, а не «подбирайте» пароль.
+4. Если включён `PANEL_DECOY=true`, публичный адрес показывает нейтральную страницу-заглушку.
+   Панель доступна по секретному пути `/<PANEL_ENTRY_PATH>/login` или, после успешного входа,
+   через routing-cookie middleware.
 
-![Decoy screen](screenshots/decoy.png)
+![Страница-заглушка](screenshots/decoy.png)
 
-## Public documentation
+**Первый вход.** После установки administrator видит окно лицензионного соглашения: нужно
+принять AGPL-3.0-or-later; отдельная галочка включает добровольную телеметрию. Галочки
+независимы — отказ от статистики не ограничивает панель.
 
-Documentation is published at `/docs` without authentication. It is server-rendered, linked from
-`sitemap.xml` and described in `robots.txt`. Private pages are marked `noindex`, so search engines
-see only public product information and never a session-specific subscription link.
+## 2. Публичная документация
 
-![Public docs screen](screenshots/public-docs.png)
+Документация публикуется по адресу `/docs` без авторизации, отдаётся server-rendered,
+присутствует в `sitemap.xml` и описана в `robots.txt`. Приватные страницы помечены `noindex`,
+поэтому поисковик видит только публичную информацию о продукте и никогда — ссылку подписки.
 
-## Daily workflow
+![Публичная документация](screenshots/public-docs.png)
 
-| Screen | What you do | Result |
+## 3. Архитектура и суточный workflow
+
+![Архитектура панели](../../frontend/public/docs/diagrams/architecture.svg)
+
+| Экран | Что делаете | Результат |
 | --- | --- | --- |
-| **Dashboard** | Check active users, traffic and recent events | Fast health overview |
-| **Nodes** | Add a node, copy its token once, watch status | Agent connects and receives configs |
-| **Inbounds** | Define ports and protocols | Users can connect |
-| **Config profiles** | Bind a profile to a node | Traffic for that profile goes to that node |
-| **Users / Plans** | Create a user, assign a plan and `deviceLimit` | Subscription link becomes active |
-| **Traffic** | Filter by period and node | Usage reports and billing data |
-| **Health checks** | Review failed probes | Notifications routed by event rules |
-| **Doctor** | Run diagnostics, fix only whitelisted `stale_revision` | Config stays consistent |
-| **Backups** | Create, list and restore encrypted snapshots | Recovery point is available |
+| **Дашборд** | смотрите активных клиентов, трафик, последние события | быстрая оценка здоровья |
+| **Узлы** | добавляете узел, копируете токен один раз, следите за статусом | агент подключается и получает конфиги |
+| **Подключения** | задаёте порты и протоколы | пользователи могут подключаться |
+| **Профили конфига** | привязываете профиль к узлу | трафик профиля идёт на нужный узел |
+| **Пользователи** | создаёте клиента, выдаёте ссылку `/sub/…` | подписка становится активной |
+| **Тарифы / Биллинг** | управляете платными планами (PRO) | продажа подписок через RollyPay |
+| **Трафик** | фильтруете по периоду и узлу | отчёты и данные для биллинга |
+| **Проверки доступности** | смотрите неудачные пробы | уведомления по правилам событий |
+| **Doctor** | запускаете диагностику, чините только `stale_revision` | конфиг остаётся консистентным |
+| **Резервные копии** | создаёте, перечисляете, восстанавливаете снимки | точка восстановления доступна |
 
-## Adding a user with a device limit
+## 4. Добавление клиента с лимитом устройств
 
-1. Open **Plans** and create a plan with the allowed traffic and `deviceLimit`.
-2. Open **Users**, create the user, select the plan and copy the `/sub/<token>` link.
-3. Ask the user to open the link in the VPN client. The client registers its HWID through
-   `/api/devices/bind`. Once `deviceLimit` is reached, the UI shows a clear 403 message and further
-   bind attempts receive 429.
-4. To free a slot, open the user's **Devices** list and delete the stale device.
+![Жизненный цикл клиента](../../frontend/public/docs/diagrams/user-flow.svg)
 
-## Bulk user membership and Telegram id
+1. Откройте **Пользователи** → **Создать**. Укажите email и при необходимости пароль для входа
+   в панель (для обычного VPN-клиента пароль не нужен — доступ идёт по ссылке подписки).
+2. На вкладке подключений отметьте inbound-ы или привяжите сквад. Пока пользователь ни к чему
+   не привязан, подписка пустая.
+3. Скопируйте ссылку `/sub/<token>` и отправьте клиенту.
+4. В карточке клиента (кнопка с ключом) доступен блок **«Устройства»** в формате
+   `зарегистрировано / лимит`. Нажатие открывает список: название, HWID, IP-адрес и время
+   активности. Устройства регистрируются сами при обращении к подписке с `hwid` — ручная
+   привязка не нужна.
+5. Достигнув лимита, клиент видит понятное сообщение 403; повторные привязки получают 429.
+   Чтобы освободить слот, удалите устройство из списка.
+6. `deviceLimit = 0` означает безлимит. Лимит и квоту трафика можно задать сразу при создании.
 
-1. Open **Users** and tick the users you want to manage. The toolbar shows how many are selected.
-2. Choose **Add selected** or **Remove selected** and pick a connection. To apply to everyone,
-   choose **Add all** — the server computes the target list, so no huge id array is sent.
-   **By group** applies the operation to every member of a user group.
-3. The result reports how many clients were affected and how many were already in the requested
-   state. Repeating an add is safe: existing memberships are skipped.
+## 5. Массовое управление и Telegram ID
 
-The **Telegram ID** field on create/edit accepts a numeric id (5–12 digits). On the user card
-and in the group member list an external-link button opens `https://t.me/<id>` in a new tab.
-Use this only for ids you trust; the link is built from validated digits and never from arbitrary
-input. The bot's `/login bind` flow links the same field after validating the id with Telegram.
+1. Откройте **Пользователи** и отметьте нужных клиентов — на панели появится счётчик выбранных.
+2. Выберите **Добавить выбранным** или **Убрать выбранных** и укажите подключение. Для всех
+   пользователей используйте **Добавить всем** — сервер сам вычислит список, так что в запросе
+   не уходит огромный массив id. **По группе** применяет операцию ко всем участникам группы.
+3. Результат сообщает, сколько клиентов изменено и сколько уже были в нужном состоянии.
+   Повторное добавление безопасно: существующие привязки пропускаются.
+4. Поле **Telegram ID** при создании/редактировании принимает цифровой id (5–12 цифр). В карточке
+   клиента и в списке участников группы кнопка внешней ссылки открывает `https://t.me/<id>`.
+   Используйте только доверенные id: ссылка строится из проверенных цифр. Бот называет этот же
+   идентификатор через `/login bind` после проверки токена.
 
-## Creating an encrypted backup
+## 6. Создание зашифрованной резервной копии
 
-1. Set `BACKUP_ENCRYPTION_KEY` in `.env` before enabling a bucket. Without it, S3 uploads are
-   refused so plaintext data cannot leave the host.
-2. Open **Backups** and click **Create**. The file appears as `<timestamp>.sql.gz.enc`.
-3. If S3 is configured, confirm the object appears in the bucket with the same size.
-4. Restore only from **Backups** with the confirmation step, or use `scripts/restore.sh` from the
-   host console. The GCM tag is verified before any SQL is applied.
-5. Follow [runbooks/backup-restore-drill.md](runbooks/backup-restore-drill.md) for a quarterly drill.
+![Поток резервного копирования](../../frontend/public/docs/diagrams/backup.svg)
 
-## Settings hub
+1. Задайте `BACKUP_ENCRYPTION_KEY` в `.env` до включения S3-ведра. Без него загрузка в S3
+   запрещена — открытые данные не покинут сервер.
+2. Откройте **Резервные копии** → **Создать**. Файл появится как `<timestamp>.sql.gz.enc`.
+3. Если настроен S3, убедитесь, что объект появился в ведре с тем же размером.
+4. Восстанавливайте только из раздела **Резервные копии** с подтверждением или через
+   `scripts/restore.sh` с хоста. GCM-тег проверяется до применения любого SQL.
+5. Ежеквартальный тренировочный откат описан в
+   [runbooks/backup-restore-drill.md](runbooks/backup-restore-drill.md).
 
-Open **Settings** for a single view of panel configuration. Administrators see notification
-policy and active channels, the backup schedule and retention, integration status and quick
-links to advanced editors (Alerts, Routing, Subscription templates, API tokens, Backups,
-Doctor, and DNS in CONTROL mode). Changing a policy or schedule there calls the same API as the dedicated page, so the
-values stay in sync. Secret values are never shown — only whether a channel is configured.
+## 7. Центр настроек
 
-Local appearance options (language, theme, compact mode) and panel behaviour toggles are saved
-in the browser and apply to the current device. See [settings-hub.md](settings-hub.md) for the
-full mapping of settings to endpoints and the rationale.
+Откройте **Настройки** — единый экран конфигурации панели. Администратор видит политику
+уведомлений и активные каналы, расписание и retention бэкапов, статус интеграций и быстрые
+ссылки на расширенные редакторы (Оповещения, Маршрутизация, Шаблоны подписок, API-токены,
+Резервные копии, Doctor, а в режиме CONTROL — DNS). Изменение политики или расписания вызывает
+тот же API, что и отдельная страница, поэтому значения синхронизированы. Секреты никогда не
+показываются — только признак «настроено».
 
-## Troubleshooting quick reference
+Локальные параметры внешнего вида (язык, тема, компактный режим) и переключатели поведения
+сохраняются в браузере и действуют на текущее устройство. Полное соответствие настроек и
+эндпоинтов — в [settings-hub.md](settings-hub.md).
 
-- **Node offline** → verify the token, panel URL and firewall; see
+## 8. Безопасность
+
+![Слои безопасности](../../frontend/public/docs/diagrams/security.svg)
+
+- **TLS** terminating на Caddy, автоматические сертификаты.
+- **JWT + RBAC**: access-token живёт 5 минут, refresh-token одноразовый, роли разделены.
+- **Секреты в БД** шифруются `PANEL_MASTER_KEY` (AES-256-GCM) и в UI не отдаются.
+- **Аудит**: журнал действий; throttle на логин и публичные эндпоинты; вебхуки RollyPay и
+  Stripe проверяют подпись HMAC.
+- Публичные страницы `/docs`, `/sub/…`, `/pricing` не требуют авторизации и не содержат
+  данных сессии.
+
+Подробнее — [security раздел в `/docs`](../../frontend/src/lib/docs-content.ts) и
+[IP-POLICY.md](IP-POLICY.md).
+
+## 9. Биллинг и PRO
+
+![Биллинг и PRO](../../frontend/public/docs/diagrams/billing.svg)
+
+Панель работает в двух редакциях: Free и PRO. PRO открывает раздел **Биллинг**, свой
+PowerDNS, авто-домены нод и удалённого помощника. Разделы **Подписки**, **Шаблоны подписок**
+и **Страница подписки** в PRO не входят и доступны всегда.
+
+Облачный аккаунт создаётся на странице `/cloud/login`; личный кабинет `/cloud/account`
+показывает баланс, операции, PRO-функции и переписку с поддержкой. Пополнение идёт через
+RollyPay (СБП, карты, крипта), покупка PRO списывает с баланса.
+
+Два биллинга строго разделены:
+- **tenant-billing** — клиент VPN платит владельцу панели;
+- **cloud-billing** — владелец панели платит за PRO.
+
+Подробности — [billing.md](billing.md) и [cloud.md](cloud.md).
+
+## 10. Кластер (только CONTROL)
+
+Кластер — инфраструктура управляющего контура, а не self-service тенет-панели. Раздел
+`/cluster` доступен только при `PANEL_MODE=control`. Страница показывает роль процесса,
+состояние Postgres/Redis и распределённые аренды периодических задач.
+
+Для master можно включить HA без новых серверов: 2 API-реплики + 1 worker. Пошагово —
+[cluster-runbook.md](cluster-runbook.md), архитектура и ограничения — [cluster.md](cluster.md).
+
+## 11. Быстрая справка по неисправностям
+
+- **Узел офлайн** → проверьте токен, URL панели и файрвол;
   [runbooks/incident-node-offline.md](runbooks/incident-node-offline.md).
-- **Subscription shows empty config** → check that a plan and inbound exist, then open the link
-  with `?format=json` to bypass User-Agent detection.
-- **Doctor warns about a stale revision** → confirm the node is online, then use the fix action.
-- **No admin can sign in** → use the Rescue CLI; see [processes.md](processes.md#6-recovery-tools).
+- **Подписка показывает пустой конфиг** → проверьте, что есть подключение и пользователь
+  привязан; откройте ссылку с `?format=json`, чтобы миновать определение по User-Agent.
+- **Doctor предупреждает об устаревшей ревизии** → убедитесь, что узел онлайн, затем примените
+  исправление.
+- **Ни один администратор не может войти** → Rescue CLI;
+  [processes.md](processes.md#6-recovery-tools).
+- **Платёж не активировал подписку** → проверьте `callback_url` в RollyPay и подпись вебхука;
+  [billing.md](billing.md).
 
-## Settings → State snapshots
+## 12. Снимки состояния
 
-The **State snapshots** tab in Settings lists point-in-time captures of the installation. An
-ADMIN can create a snapshot with an optional label and reason, inspect its status and checksum,
-preview a restore (`dryRun`), restore it after confirmation, or delete it. Automatic snapshots
-may be created before updates or settings changes according to the policy. A restore keeps a
-pre-restore snapshot so the previous state can be recovered.
+Вкладка **Состояние снимков** в Настройках показывает моментальные срезы установки. Администратор
+может создать снимок с меткой и причиной, посмотреть статус и контрольную сумму, сделать
+preview восстановления (`dryRun`), восстановить после подтверждения или удалить. При
+восстановлении сохраняется снимок «до», чтобы предыдущее состояние можно было вернуть.
 
-For terminal and offline restore workflows, environment variables and the API contract, see
-[System snapshots](snapshots.md).
+Для терминала и offline-восстановления — переменные окружения и контракт API в
+[snapshots.md](snapshots.md).
+
+## Юридические документы
+
+- [Политика конфиденциальности](PRIVACY.md)
+- [Пользовательское соглашение](TERMS.md)
+- [Лицензия AGPL-3.0-or-later](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/LICENSE)

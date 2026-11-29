@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 350" role="img" aria-label="Billing and PRO">
+<defs><style>
+.bg{fill:#0f1526}.card{fill:#18213a;stroke:#2b3a5e;stroke-width:1.5}.accent{fill:#8474ff}.cyan{fill:#22d3ee}.ok{fill:#34d399}.warn{fill:#fbbf24}
+.ts{font-family:system-ui,sans-serif;fill:#aebbd4;font-size:12px}.th{font-family:system-ui,sans-serif;fill:#fff;font-size:15px;font-weight:600}.lbl{font-family:system-ui,sans-serif;fill:#fff;font-size:13px;font-weight:600}
+.arrow{stroke:#8474ff;stroke-width:2;fill:none;marker-end:url(#a)}
+</style><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8474ff"/></marker></defs>
+<rect class="bg" width="860" height="350" rx="12"/>
+<text class="th" x="30" y="42">Биллинг и редакция PRO</text>
+<rect class="card" x="30" y="70" width="240" height="90" rx="10"/><rect class="accent" x="30" y="70" width="4" height="90" rx="2"/><text class="lbl" x="50" y="104">Лицевой счёт</text><text class="ts" x="50" y="128">баланс, леджер операций</text>
+<rect class="card" x="310" y="70" width="240" height="90" rx="10"/><rect class="cyan" x="310" y="70" width="4" height="90" rx="2"/><text class="lbl" x="330" y="104">Пополнение</text><text class="ts" x="330" y="128">RollyPay: СБП, карты, крипта</text>
+<rect class="card" x="590" y="70" width="240" height="90" rx="10"/><rect class="ok" x="590" y="70" width="4" height="90" rx="2"/><text class="lbl" x="610" y="104">Покупка PRO</text><text class="ts" x="610" y="128">списание приводит к entitlement</text>
+<path class="arrow" d="M270,115 L305,115"/><path class="arrow" d="M550,115 L585,115"/>
+<rect class="card" x="30" y="200" width="380" height="80" rx="10"/><rect class="accent" x="30" y="200" width="4" height="80" rx="2"/><text class="lbl" x="50" y="232">PRO-функции панели</text><text class="ts" x="50" y="254">Биллинг · DNS · Домены · Помощник · Кластер</text>
+<rect class="card" x="450" y="200" width="380" height="80" rx="10"/><rect class="warn" x="450" y="200" width="4" height="80" rx="2"/><text class="lbl" x="470" y="232">Бесплатно всегда</text><text class="ts" x="470" y="254">Подписки, шаблоны, страница подписки</text>
+<text class="ts" x="30" y="320">Два биллинга разделены: продажа VPN-подписок клиентам и облачные аккаунты для PRO.</text>
+</svg>

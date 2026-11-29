@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 890 390" role="img" aria-label="User lifecycle">
+<defs><style>
+.bg{fill:#0f1526}.card{fill:#18213a;stroke:#2b3a5e;stroke-width:1.5}.accent{fill:#8474ff}.cyan{fill:#22d3ee}.ok{fill:#34d399}.warn{fill:#fbbf24}
+.ts{font-family:system-ui,sans-serif;fill:#aebbd4;font-size:12px}.th{font-family:system-ui,sans-serif;fill:#fff;font-size:15px;font-weight:600}.lbl{font-family:system-ui,sans-serif;fill:#fff;font-size:13px;font-weight:600}.num{font-family:system-ui,sans-serif;fill:#0b1020;font-size:12px;font-weight:700}
+.arrow{stroke:#8474ff;stroke-width:2;fill:none;marker-end:url(#a)}
+</style><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8474ff"/></marker></defs>
+<rect class="bg" width="890" height="390" rx="12"/>
+<text class="th" x="30" y="42">Жизненный цикл клиента</text>
+<rect class="card" x="30" y="70" width="180" height="90" rx="10"/><circle class="accent" cx="52" cy="94" r="12"/><text class="num" x="46" y="98">1</text><text class="lbl" x="46" y="126">Создать клиента</text><text class="ts" x="46" y="146">email, лимит устройств</text>
+<rect class="card" x="250" y="70" width="180" height="90" rx="10"/><circle class="cyan" cx="272" cy="94" r="12"/><text class="num" x="266" y="98">2</text><text class="lbl" x="266" y="126">Привязать подключения</text><text class="ts" x="266" y="146">inbound-ы или сквад</text>
+<rect class="card" x="470" y="70" width="180" height="90" rx="10"/><circle class="accent" cx="492" cy="94" r="12"/><text class="num" x="486" y="98">3</text><text class="lbl" x="486" y="126">Выдать ссылку</text><text class="ts" x="486" y="146">/sub/&lt;token&gt;</text>
+<rect class="card" x="690" y="70" width="180" height="90" rx="10"/><circle class="ok" cx="712" cy="94" r="12"/><text class="num" x="706" y="98">4</text><text class="lbl" x="706" y="126">Клиент подключается</text><text class="ts" x="706" y="146">HWID, трафик, срок</text>
+<path class="arrow" d="M210,115 L245,115"/><path class="arrow" d="M430,115 L465,115"/><path class="arrow" d="M650,115 L685,115"/>
+<text class="th" x="30" y="220">Что видит панель</text>
+<rect class="card" x="30" y="240" width="250" height="80" rx="10"/><rect class="ok" x="30" y="240" width="4" height="80" rx="2"/><text class="lbl" x="50" y="270">Устройства</text><text class="ts" x="50" y="292">HWID, IP, последняя активность</text>
+<rect class="card" x="320" y="240" width="250" height="80" rx="10"/><rect class="warn" x="320" y="240" width="4" height="80" rx="2"/><text class="lbl" x="340" y="270">Трафик</text><text class="ts" x="340" y="292">лимит и расход по периодам</text>
+<rect class="card" x="610" y="240" width="250" height="80" rx="10"/><rect class="cyan" x="610" y="240" width="4" height="80" rx="2"/><text class="lbl" x="630" y="270">Срок подписки</text><text class="ts" x="630" y="292">expiry, авто-продление</text>
+<text class="ts" x="30" y="360">Устройство регистрируется само при обращении к подписке с hwid, ручная привязка не нужна.</text>
+</svg>

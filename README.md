@@ -413,13 +413,20 @@ The full set of guides lives in [`docs/`](docs/):
 - [Backup and restore](docs/backup.md) — AES-256-GCM encryption and S3/R2.
 - [Terminal CLI](docs/cli.md) — `xss start`, snapshots with events, restore and reinstall.
 - [Updates](docs/updates.md) — release checks, the updater sidecar and agent updates.
-- [Operations processes](docs/processes.md) — end-to-end flows with diagrams.
-- [Operator UI guide](docs/user-guide.md) — screenshots of login, decoy mode and public docs.
+- [Operator UI guide](docs/user-guide.md) — extended, illustrated walkthrough of every screen
+  (login, users, subscriptions, backups, settings, security, billing, cluster).
 - [API reference](docs/api.md) and [MCP](docs/mcp.md).
+- [Billing and PRO](docs/billing.md) and [Cloud accounts](docs/cloud.md).
+- [Cluster architecture](docs/cluster.md) and [HA runbook](docs/cluster-runbook.md).
 - [Runbooks](docs/runbooks/) — incidents, restore drills and load tests.
 - [Roadmap](docs/ROADMAP.md) — completed and planned work.
+- [Privacy policy](docs/PRIVACY.md) and [Terms of service](docs/TERMS.md).
 
 ![Login screen](docs/screenshots/login.png)
+
+All illustrations live in [`docs/screenshots/`](docs/screenshots/) and
+[`frontend/public/docs/`](frontend/public/docs/) (the latter are served by the in-app
+`/docs` page and referenced as `/docs/diagrams/*.svg`).
 
 Public documentation is also server-rendered at `/docs` with `robots.txt`, `sitemap.xml`,
 canonical links and Open Graph metadata. Set `NEXT_PUBLIC_SITE_URL` to your external origin.

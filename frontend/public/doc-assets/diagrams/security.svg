@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 430" role="img" aria-label="Security layers">
+<defs><style>
+.bg{fill:#0f1526}.card{fill:#18213a;stroke:#2b3a5e;stroke-width:1.5}.accent{fill:#8474ff}.cyan{fill:#22d3ee}.ok{fill:#34d399}.warn{fill:#fbbf24}
+.ts{font-family:system-ui,sans-serif;fill:#aebbd4;font-size:12px}.th{font-family:system-ui,sans-serif;fill:#fff;font-size:15px;font-weight:600}.lbl{font-family:system-ui,sans-serif;fill:#fff;font-size:13px;font-weight:600}
+</style></defs>
+<rect class="bg" width="820" height="430" rx="12"/>
+<text class="th" x="30" y="42">Слои безопасности</text>
+<rect class="card" x="30" y="60" width="760" height="64" rx="10"/><rect class="accent" x="30" y="60" width="4" height="64" rx="2"/><text class="lbl" x="55" y="88">TLS / Caddy</text><text class="ts" x="55" y="108">шифрование трафика и автоматические сертификаты</text>
+<rect class="card" x="30" y="140" width="760" height="64" rx="10"/><rect class="cyan" x="30" y="140" width="4" height="64" rx="2"/><text class="lbl" x="55" y="168">JWT + RBAC</text><text class="ts" x="55" y="188">роли ADMIN / OPERATOR / USER, короткий access-token</text>
+<rect class="card" x="30" y="220" width="760" height="64" rx="10"/><rect class="ok" x="30" y="220" width="4" height="64" rx="2"/><text class="lbl" x="55" y="248">Секреты в БД</text><text class="ts" x="55" y="268">PANEL_MASTER_KEY, AES-256-GCM, секреты write-only в UI</text>
+<rect class="card" x="30" y="300" width="760" height="64" rx="10"/><rect class="warn" x="30" y="300" width="4" height="64" rx="2"/><text class="lbl" x="55" y="328">Аудит и лимиты</text><text class="ts" x="55" y="348">журнал действий, throttle, проверка подписей вебхуков</text>
+<text class="ts" x="30" y="400">Публичные страницы (/docs, /sub, /pricing) не требуют авторизации и не содержат данных сессии.</text>
+</svg>
