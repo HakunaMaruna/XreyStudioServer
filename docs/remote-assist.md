@@ -171,3 +171,9 @@ Greeting channels now include `telegram`, `chat` (first message in the shared ch
 (destination from `ALERT_EMAIL_TO`) and `webhook` (configured webhook). If the selected channel
 is not configured, the greeting is still returned in the create response but `greetingSent`
 will be `false`.
+
+## Отложено по решению владельца (2026-11-29)
+
+**Реальный биллинг.** Реализован только флаг `remoteAssistPlan` и проверка активной подписки. Перед возвратом: выбрать тариф и платёжного провайдера (`BillingModule`, RollyPay/Stripe), решить, кто агент поддержки и кто выставляет счёт, заменить проверку «ACTIVE» на проверку оплаченной entitlement с учётом срока/объёма.
+
+**`root`-скоуп.** `scope.root` всегда false, функционал не реализован. Перед возвратом: отдельный SSH-ключ `support` (не переиспользовать `WizardCredential`), отдельное явное согласие владельца, отдельный `approve_plan`, отдельная аудитная запись и полная изоляция от `panel`/`nodes`. Рекомендация — не включать без крайней нужды: для диагностики достаточно `panel=true` и `nodes=true`.
