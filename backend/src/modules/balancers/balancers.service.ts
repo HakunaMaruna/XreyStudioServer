@@ -167,7 +167,7 @@ export class BalancersService {
         id: true, name: true, address: true, status: true,
         inbounds: {
           where: { enabled: true, protocol: { in: ['vless', 'vmess', 'trojan', 'shadowsocks'] } },
-          select: { id: true, tag: true, protocol: true, port: true, security: true },
+          select: { id: true, tag: true, protocol: true, port: true, security: true, userId: true },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -205,25 +205,34 @@ export class BalancersService {
       }
       const inbound = node.inbounds[0];
       const settings = (inbound.settings || {}) as Record<string, any>;
-      const email = `balancer-${node.id}-${inbound.id}@xss.local`;
-      let user = await this.prisma.user.findUnique({ where: { email } });
-      if (!user) {
-        user = await this.prisma.user.create({
-          data: {
-            email,
-            passwordHash: require('crypto').randomBytes(32).toString('base64url'),
-            role: 'USER',
-            status: 'ACTIVE',
-            organizationId: node.organizationId || null,
-            deviceLimit: 0,
-          },
+      // A personal inbound already has its own client: reuse it, no new user.
+      let credentialUser: { id: string; subscriptionToken: string };
+      if (inbound.userId) {
+        const owner = await this.prisma.user.findUnique({
+          where: { id: inbound.userId }, select: { id: true, subscriptionToken: true },
         });
+        if (!owner) throw new BadRequestException(`Inbound ${inbound.tag} has no owner`);
+        credentialUser = owner;
+      } else {
+        const email = `balancer-${node.id}-${inbound.id}@xss.local`;
+        let user = await this.prisma.user.findUnique({ where: { email } });
+        if (!user) {
+          user = await this.prisma.user.create({
+            data: {
+              email,
+              passwordHash: require('crypto').randomBytes(32).toString('base64url'),
+              role: 'USER', status: 'ACTIVE',
+              organizationId: node.organizationId || null, deviceLimit: 0,
+            },
+          });
+        }
+        await this.prisma.inboundClient.upsert({
+          where: { inboundId_userId: { inboundId: inbound.id, userId: user.id } },
+          create: { inboundId: inbound.id, userId: user.id, enabled: true, comment: 'balancer' },
+          update: { enabled: true },
+        });
+        credentialUser = user;
       }
-      await this.prisma.inboundClient.upsert({
-        where: { inboundId_userId: { inboundId: inbound.id, userId: user.id } },
-        create: { inboundId: inbound.id, userId: user.id, enabled: true, comment: 'balancer' },
-        update: { enabled: true },
-      });
       const security = ['tls', 'reality'].includes(inbound.security) ? inbound.security : 'none';
       members.push({
         name: `${node.name} / ${inbound.tag}`,
@@ -231,8 +240,8 @@ export class BalancersService {
         address: node.address,
         port: inbound.port,
         ...(['vless', 'vmess'].includes(inbound.protocol)
-          ? { uuid: user.subscriptionToken }
-          : { password: user.subscriptionToken }),
+          ? { uuid: credentialUser.id }
+          : { password: credentialUser.subscriptionToken }),
         security,
         ...(security !== 'none' ? { sni: inbound.sni || settings.publicHost || '' } : {}),
         ...(security === 'reality'

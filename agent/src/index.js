@@ -676,15 +676,15 @@ app.post('/probe', auth, async (req, res) => {
   try {
     fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
     child = spawn(XRAY_BIN, ['run', '-c', file], { stdio: 'ignore' });
-    await new Promise((resolve) => setTimeout(resolve, 700));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     if (child.exitCode !== null) throw new Error(`xray exited with ${child.exitCode}`);
     const stdout = await new Promise((resolve) => {
       execFile('curl', [
         '-s', '-o', '/dev/null', '-w', '%{http_code} %{time_total}',
         '--max-time', String(timeoutSec), '--proxy', `http://127.0.0.1:${port}`, url,
-      ], { timeout: (timeoutSec + 2) * 1000 }, (error, out) => resolve({ error, out: String(out || '') }));
+      ], { timeout: (timeoutSec + 2) * 1000 }, (error, out, err) => resolve({ error, out: String(out || ''), stderr: String(err || '') }));
     });
-    if (stdout.error) throw new Error(String(stdout.error.message || stdout.error).slice(0, 300));
+    if (stdout.error) throw new Error(`${stdout.error.message || stdout.error} ${stdout.stderr}`.slice(0, 300));
     const [codeRaw, timeRaw] = stdout.out.trim().split(/\s+/);
     const status = Number(codeRaw) || 0;
     res.json({ ok: status >= 200 && status < 400, status, latencyMs: Math.round(Number(timeRaw || 0) * 1000) });
