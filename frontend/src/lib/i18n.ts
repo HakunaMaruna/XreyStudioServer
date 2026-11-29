@@ -1035,6 +1035,8 @@ clientIpv6: 'Разрешить IPv6-выход',
     balancerCheck: 'Проверить каналы',
     balancerCheckResults: 'Результат проверки каналов',
     balancerApplyNotice: 'Участники добавлены. Примените конфиг на выбранных нодах в разделе «Ноды», чтобы новые ключи заработали.',
+    balancerApplied: 'Конфиг применён на нодах:',
+    balancerApplyErrors: 'Ошибки применения:',
   },
   en: {
     help: 'Help',
@@ -2056,6 +2058,8 @@ clientIpv6: 'Allow IPv6 exit',
     balancerCheck: 'Check channels',
     balancerCheckResults: 'Channel check results',
     balancerApplyNotice: 'Members added. Apply the config on the selected nodes in the Nodes page so the new credentials take effect.',
+    balancerApplied: 'Config applied on nodes:',
+    balancerApplyErrors: 'Apply errors:',
   },
 };
 

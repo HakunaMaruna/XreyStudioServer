@@ -8,7 +8,7 @@ const https = require('https');
 const http = require('http');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { timingSafeEqual, createHash } = require('crypto');
+const { timingSafeEqual, createHash, randomUUID } = require('crypto');
 const si = require('systeminformation');
 const {
   applyRelays,
@@ -648,6 +648,53 @@ function globalIPv6Addresses() {
   }
   return out;
 }
+
+/**
+ * One-off connectivity/auth probe through an arbitrary Xray outbound.
+ * Used by the panel to check balancer members without touching the live config.
+ */
+app.post('/probe', auth, async (req, res) => {
+  const url = String(req.body?.url || '');
+  const outbound = req.body?.outbound;
+  const timeoutSec = Math.min(30, Math.max(2, Number(req.body?.timeoutSec) || 10));
+  if (!/^https?:\/\//i.test(url) || !outbound || typeof outbound !== 'object') {
+    return res.status(400).json({ ok: false, error: 'url and outbound are required' });
+  }
+  const id = randomUUID();
+  const port = 22000 + Math.floor(Math.random() * 20000);
+  const file = path.join(os.tmpdir(), `xss-probe-${id}.json`);
+  const config = {
+    log: { loglevel: 'none' },
+    inbounds: [{ tag: 'probe-in', listen: '127.0.0.1', port, protocol: 'http', settings: {} }],
+    outbounds: [
+      { ...outbound, tag: 'probe-out' },
+      { protocol: 'freedom', tag: 'direct' },
+    ],
+    routing: { rules: [{ type: 'field', inboundTag: ['probe-in'], outboundTag: 'probe-out' }] },
+  };
+  let child = null;
+  try {
+    fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
+    child = spawn(XRAY_BIN, ['run', '-c', file], { stdio: 'ignore' });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (child.exitCode !== null) throw new Error(`xray exited with ${child.exitCode}`);
+    const stdout = await new Promise((resolve) => {
+      execFile('curl', [
+        '-s', '-o', '/dev/null', '-w', '%{http_code} %{time_total}',
+        '--max-time', String(timeoutSec), '--proxy', `http://127.0.0.1:${port}`, url,
+      ], { timeout: (timeoutSec + 2) * 1000 }, (error, out) => resolve({ error, out: String(out || '') }));
+    });
+    if (stdout.error) throw new Error(String(stdout.error.message || stdout.error).slice(0, 300));
+    const [codeRaw, timeRaw] = stdout.out.trim().split(/\s+/);
+    const status = Number(codeRaw) || 0;
+    res.json({ ok: status >= 200 && status < 400, status, latencyMs: Math.round(Number(timeRaw || 0) * 1000) });
+  } catch (e) {
+    res.status(400).json({ ok: false, error: String(e.message || e).slice(0, 300) });
+  } finally {
+    if (child && child.exitCode === null) child.kill('SIGTERM');
+    try { fs.unlinkSync(file); } catch {}
+  }
+});
 
 app.get('/health', (req, res) => {
   const base = { status: 'ok', nodeId: NODE_ID, xray: xrayStatus, singbox: singboxStatus, version: lastConfigVersion, agentVersion: AGENT_VERSION };

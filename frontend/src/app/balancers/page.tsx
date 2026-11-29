@@ -188,7 +188,9 @@ export default function BalancersPage() {
         ],
       }));
       setSelectedNodes([]);
-      setNotice(t.balancerApplyNotice);
+      const applied = Array.isArray((data as any).applied) ? (data as any).applied.length : 0;
+      const errors = Array.isArray((data as any).applyErrors) ? (data as any).applyErrors.length : 0;
+      setNotice(errors ? `${t.balancerApplyNotice} ${t.balancerApplyErrors}: ${errors}` : `${t.balancerApplied}: ${applied}`);
     } catch (e: any) { setModalError(e.message || String(e)); }
     finally { setBusy(false); }
   };
@@ -668,7 +670,7 @@ export default function BalancersPage() {
             <div key={index} className="flex items-center justify-between gap-2 rounded border border-line px-3 py-2 text-xs">
               <span className="mono truncate text-muted">{result.address}:{result.port}</span>
               <span className={result.ok ? 'text-success' : 'text-danger'}>
-                {result.ok ? `${t.enabled} · ${result.latencyMs ?? 0} ms` : (result.error || t.disabled)}
+                {result.ok ? `${t.enabled}${result.status ? ` · HTTP ${result.status}` : ''} · ${result.latencyMs ?? 0} ms${result.via ? ` · ${result.via}` : ''}` : (result.error || t.disabled)}
               </span>
             </div>
           ))}

@@ -275,6 +275,15 @@ export class AgentClientService {
     return this.request(`${base.replace(/\/$/, '')}/health`, undefined, 5000, 'GET', true, this.secretFor(node), node);
   }
 
+  /** One-off Xray probe of an arbitrary outbound (balancer member check). */
+  async probe(
+    node: { address: string; agentUrl?: string | null; agentSecret?: string | null; jumpNodeId?: string | null },
+    payload: { url: string; outbound: Record<string, unknown>; timeoutSec?: number },
+  ) {
+    const base = this.base(node, true);
+    return this.request(`${base.replace(/\/$/, '')}/probe`, payload, 30000, 'POST', true, this.secretFor(node), node);
+  }
+
   // Быстрый HTTP-RTT до агента: используется как «пинг» в карточке метрик ноды.
   async ping(node: { address: string; agentUrl?: string | null; agentSecret?: string | null; jumpNodeId?: string | null }) {
     const started = Date.now();

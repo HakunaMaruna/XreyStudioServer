@@ -22,7 +22,7 @@ describe('BalancersService', () => {
     };
   });
 
-  const service = () => new BalancersService(prisma);
+  const service = () => new BalancersService(prisma, { applyRevision: jest.fn(async () => ({})) } as any, { probe: jest.fn() } as any);
 
   const member = {
     protocol: 'vless', address: 'node1.example.com', port: 443, uuid: 'uuid-1', enabled: true,

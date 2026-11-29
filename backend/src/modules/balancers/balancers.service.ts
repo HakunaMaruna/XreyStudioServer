@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
-import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers } from './balancer-builder';
+import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers, memberOutbound } from './balancer-builder';
+import { AgentClientService } from '../config/agent-client.service';
+import { ConfigGeneratorService } from '../config/config-generator.service';
 import { BalancerMemberDto, CreateBalancerDto, ImportBalancerNodesDto, UpdateBalancerDto } from './dto/balancer.dto';
 import { parseProxyLinks, ParsedMember } from './link-parser';
 import { assertPublicHttpsUrl } from '../remote-assist/url-guard';
@@ -14,7 +16,11 @@ const MATCHERS = ['domain', 'ip', 'port', 'network', 'inboundTag', 'protocol', '
 
 @Injectable()
 export class BalancersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => ConfigGeneratorService)) private readonly configGenerator: ConfigGeneratorService,
+    @Inject(forwardRef(() => AgentClientService)) private readonly agentClient: AgentClientService,
+  ) {}
 
   private tenantWhere(actor: AuthUser): Prisma.BalancerWhereInput {
     if (actor.role === Role.ADMIN) return {};
@@ -240,25 +246,50 @@ export class BalancersService {
         ...(inbound.transport && !['tcp', 'raw'].includes(inbound.transport) ? { transport: inbound.transport } : {}),
       });
     }
-    return { members, needsApply: true };
+    const applied: string[] = [];
+    const applyErrors: string[] = [];
+    for (const nodeId of new Set(dto.selections.map((item) => item.nodeId))) {
+      try {
+        await this.configGenerator.applyRevision(nodeId);
+        applied.push(nodeId);
+      } catch (error: any) {
+        applyErrors.push(`${nodeId}: ${error?.message || 'apply failed'}`);
+      }
+    }
+    return { members, applied, applyErrors, needsApply: applyErrors.length > 0 };
   }
 
-  /** Reachability probe for every member (TCP connect, no credentials are sent). */
+  /** Full probe: run the member outbound through Xray on one of our nodes. */
   async checkMembers(id: string, actor: AuthUser) {
     const row = await this.findOwned(id, actor);
+    const probeNode = await this.prisma.node.findFirst({
+      where: actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null },
+      orderBy: { lastSeenAt: 'desc' },
+      select: { id: true, name: true, address: true, agentUrl: true, agentSecret: true, jumpNodeId: true },
+    });
+    const url = row.probeUrl || 'https://www.google.com/generate_204';
     const net = await import('net');
     const results = await Promise.all(row.members.map(async (member) => {
-      const config = JSON.parse(decryptSecret(member.config)) as Record<string, any>;
-      const settings = config.settings || {};
-      const address = String(settings.vnext?.[0]?.address || settings.address || '');
-      const port = Number(settings.vnext?.[0]?.port || settings.port || 0);
-      if (!member.enabled) return { id: member.id, address, port, ok: false, error: 'member disabled' };
-      if (!address || !port) return { id: member.id, address, port, ok: true, latencyMs: 0, note: 'freedom' };
+      const parsed = JSON.parse(decryptSecret(member.config)) as Record<string, any>;
+      if (!member.enabled) return { id: member.id, ok: false, error: 'member disabled' };
+      const outbound = memberOutbound(member.protocol, parsed);
+      if (outbound && probeNode) {
+        try {
+          const result = await this.agentClient.probe(probeNode, { url, outbound, timeoutSec: 10 });
+          return { id: member.id, ...result, via: probeNode.name };
+        } catch (error: any) {
+          // Agent unavailable: fall back to a plain TCP reachability check.
+          return { id: member.id, ok: false, error: `agent probe failed: ${error?.message || 'unknown'}` };
+        }
+      }
+      const address = String(parsed.settings?.vnext?.[0]?.address || parsed.settings?.address || '');
+      const port = Number(parsed.settings?.vnext?.[0]?.port || parsed.settings?.port || 0);
+      if (!address || !port) return { id: member.id, ok: true, latencyMs: 0, note: 'freedom' };
       return new Promise<any>((resolve) => {
         const started = Date.now();
         const socket = net.connect({ host: address, port, timeout: 3000 }, () => {
           socket.end();
-          resolve({ id: member.id, address, port, ok: true, latencyMs: Date.now() - started });
+          resolve({ id: member.id, address, port, ok: true, latencyMs: Date.now() - started, note: 'tcp-only' });
         });
         socket.once('timeout', () => { socket.destroy(); resolve({ id: member.id, address, port, ok: false, error: 'timeout' }); });
         socket.once('error', (error: Error) => { socket.destroy(); resolve({ id: member.id, address, port, ok: false, error: error.message }); });
