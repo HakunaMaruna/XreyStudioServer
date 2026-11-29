@@ -15,6 +15,9 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 
 ## Актуальное состояние (2026-11-29, v2.62.5)
 
+- `fdf12d4`: аудит безопасности — установщик больше не интерполирует данные в `sh -c` (`set_env`), CONTROL-frontend/agent не получают весь `.env`, секреты в `.env.example` обнулены, `REMOTE_ASSIST_OWNER_EMAILS` ограничивает master-роуты, MCP-планы изолированы по организации (`isOwner`), устранена гонка одобрения (plan помечается used до await), аудит с合成 IDs пишется с `userId=null`, исправлены дубль `list_nodes`, нормализация HWID, вложенная валидация участников балансировщика, IPv6 в panel-host, транзакция замены участников, SSRF-фильтр TCP-пробы. 71 suite / 330 tests, PG remote-assist 4/4.
+
+
 - **ОТЛОЖЕНО по решению владельца (2026-11-29):** в удалённом помощнике не делать **реальный биллинг** и **`root`-скоуп**. Сейчас есть только флаг тарифа `remoteAssistPlan` + проверка активной подписки; `root` всегда OFF и не реализован. Что нужно перед возвратом к биллингу: выбрать тариф и провайдера, решить кто агент поддержки и кто выставляет счёт, привязать доступ к entitlement через `BillingModule` (RollyPay/Stripe). Что нужно перед `root`: отдельный SSH-ключ `support` (не `WizardCredential`), отдельное согласие владельца, отдельный `approve_plan`, отдельная аудитная запись, полная изоляция от panel/nodes-скоупов. Рекомендация: не реализовывать root без крайней нужды — достаточно `panel` + `nodes`.
 
 - **HA на master задеплоен**: `docker-compose.cluster.yml` — `backend` ×2 (`PROCESS_ROLE=api`, имя сохранено для Caddy/frontend/Prometheus), `backend-worker` ×1 (`PROCESS_ROLE=worker`), host-порт 3000 перенесён на worker. Прод: health 200 (внутри и публично), роли `api/api/worker`, у каждой аренды один owner. **Тест HA**: при остановке `xss-backend-2` health остался 200; реплика восстановлена. Loadaverage после рестарта 0.31. Раннбук `docs/cluster-runbook.md`. VPN-ноды (Амстердам/Хельсинки/xorek) не трогались.
