@@ -1,6 +1,6 @@
 {
   "name": "xss-backend",
-  "version": "2.62.3",
+  "version": "2.62.4",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "scripts": {

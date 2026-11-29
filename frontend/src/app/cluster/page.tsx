@@ -25,10 +25,16 @@ function ClusterInner() {
   const [status, setStatus] = useState<ClusterStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [controlMode, setControlMode] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      // Cluster is a CONTROL-only feature; a tenant panel must not show it.
+      const dns = await api.get<{ mode: string }>('/api/dns/status').catch(() => ({ mode: 'tenant' }));
+      const isControl = dns.mode === 'control';
+      setControlMode(isControl);
+      if (!isControl) return;
       setStatus(await api.get<ClusterStatus>('/api/cluster/status'));
       setError('');
     } catch (e: any) {
@@ -82,8 +88,11 @@ function ClusterInner() {
         icon="network"
         actions={<Button icon="refresh" onClick={load}>{t.refresh}</Button>}
       />
-      {error && <Card className="py-4 text-center text-xs text-danger">{error}</Card>}
-      {loading && !status ? (
+      {controlMode === false && (
+        <Card className="py-16 text-center text-sm text-subtle">{t.clusterControlOnly}</Card>
+      )}
+      {controlMode !== false && error && <Card className="py-4 text-center text-xs text-danger">{error}</Card>}
+      {controlMode !== false && loading && !status ? (
         <Card className="py-16 text-center text-xs text-muted">{t.loading}</Card>
       ) : status && (
         <>

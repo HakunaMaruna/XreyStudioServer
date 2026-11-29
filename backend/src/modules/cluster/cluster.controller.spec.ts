@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
+import { ForbiddenException } from '@nestjs/common';
 import { ClusterController } from './cluster.controller';
 
 describe('ClusterController', () => {
@@ -21,10 +22,23 @@ describe('ClusterController', () => {
   const redis: any = { isEnabled: () => true };
 
   let controller: ClusterController;
+  const originalMode = process.env.PANEL_MODE;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.PANEL_MODE = 'control';
     controller = new ClusterController(prisma, cluster, redis);
+  });
+
+  afterAll(() => {
+    if (originalMode === undefined) delete process.env.PANEL_MODE;
+    else process.env.PANEL_MODE = originalMode;
+  });
+
+  it('is available only in CONTROL mode', async () => {
+    process.env.PANEL_MODE = 'tenant';
+    await expect(controller.status()).rejects.toBeInstanceOf(ForbiddenException);
+    process.env.PANEL_MODE = 'control';
   });
 
   it('reports role, instance and data-node health', async () => {

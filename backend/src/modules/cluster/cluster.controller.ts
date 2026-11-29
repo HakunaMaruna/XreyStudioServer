@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -9,7 +9,10 @@ import { ClusterService } from '../../common/cluster.service';
 import { SharedRedisService } from '../../common/shared-redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
-/** Снимок состояния кластера для панели (ADMIN). */
+/**
+ * Снимок состояния кластера для панели (ADMIN). Доступен только в CONTROL-режиме:
+ * кластер — инфраструктура управляющего контура, а не тенет-панели.
+ */
 @Controller('cluster')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 @Roles(Role.ADMIN)
@@ -20,8 +23,15 @@ export class ClusterController {
     private readonly redis: SharedRedisService,
   ) {}
 
+  private assertControl() {
+    if (process.env.PANEL_MODE !== 'control') {
+      throw new ForbiddenException('Cluster is available only in CONTROL mode');
+    }
+  }
+
   @Get('status')
   async status() {
+    this.assertControl();
     const now = Date.now();
     let db = 'ok';
     let locks: Array<{ key: string; ownerId: string | null; expiresAt: string | null; active: boolean }> = [];
