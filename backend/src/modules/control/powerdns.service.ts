@@ -42,23 +42,23 @@ export class PowerDnsService {
     return response;
   }
 
-  private async patch(rrsets: Rrset[]) {
-    const { zone } = await this.config();
+  private async patch(rrsets: Rrset[], zoneOverride?: string) {
+    const zone = zoneOverride || (await this.config()).zone;
     await this.request(`/api/v1/servers/localhost/zones/${encodeURIComponent(zone)}`, {
       method: 'PATCH',
       body: JSON.stringify({ rrsets }),
     });
   }
 
-  async setAddress(label: string, ipv4: string, ipv6?: string | null) {
-    const { zone, ttl } = await this.config();
+  async setAddress(label: string, ipv4: string, ipv6?: string | null, zoneOverride?: string) {
+    const { zone, ttl } = zoneOverride ? { zone: zoneOverride, ttl: (await this.config()).ttl } : await this.config();
     const sets: Rrset[] = [
       { name: this.fqdn(label, zone), type: 'A', ttl, changetype: 'REPLACE', records: [{ content: ipv4, disabled: false }] },
     ];
     if (ipv6) {
       sets.push({ name: this.fqdn(label, zone), type: 'AAAA', ttl, changetype: 'REPLACE', records: [{ content: ipv6, disabled: false }] });
     }
-    await this.patch(sets);
+    await this.patch(sets, zoneOverride);
   }
 
   async setTxt(label: string, value: string) {
@@ -79,17 +79,21 @@ export class PowerDnsService {
     await this.patch([{ name: this.fqdn(label, zone), type: 'TXT', ttl: 60, changetype: 'DELETE', records: [] }]);
   }
 
-  async remove(label: string) {
-    const { zone, ttl } = await this.config();
+  async remove(label: string, zoneOverride?: string) {
+    const { zone, ttl } = zoneOverride ? { zone: zoneOverride, ttl: (await this.config()).ttl } : await this.config();
     await this.patch([
       { name: this.fqdn(label, zone), type: 'A', ttl, changetype: 'DELETE', records: [] },
       { name: this.fqdn(label, zone), type: 'AAAA', ttl, changetype: 'DELETE', records: [] },
       { name: this.fqdn(label, zone), type: 'TXT', ttl: 60, changetype: 'DELETE', records: [] },
-    ]);
+    ], zoneOverride);
   }
 
   async zoneName() {
     return (await this.config()).zone;
+  }
+
+  async panelZoneName() {
+    return (await this.config()).panelZone;
   }
 
   async isConfigured() {

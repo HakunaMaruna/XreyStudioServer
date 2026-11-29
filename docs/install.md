@@ -296,3 +296,38 @@ automatically.
 certificate the HTTPS handshake fails — the panel is unreachable until ACME succeeds. If DNS or
 ports are not ready, set them up before installing. For `localhost`, Caddy issues a local
 self-signed certificate, which browsers will flag as untrusted.
+
+## Domain: own or automatic ("before you confirm" check)
+
+Before showing the installation summary the installer checks the entered domain:
+
+1. The domain must resolve (`getent hosts`) to the **server's public IP**. A mismatch is treated as not ready.
+2. Ports 80 and 443 must be free on the server (Caddy needs them for ACME HTTP-01).
+
+If either check fails, you get a choice:
+
+- **1) Keep my domain** — installation continues with a warning; Caddy will keep retrying ACME in the background. Not recommended.
+- **2) Automatic domain** — the installer reserves `<12-hex>.panel.h2onetwork.pro` pointing at this server via the master CONTROL API. The reservation happens **only after you confirm the installation**; the summary shows the zone from which the domain will be allocated. Caddy then obtains a Let's Encrypt certificate for that FQDN automatically.
+
+For non-interactive installs (`--yes` or `--auto-domain`) an unusable own domain automatically switches to the fallback domain. The check is skipped in `--dry-run` (nothing is allocated). In `--mode node` the domain is only checked as the master panel URL; no domain is allocated.
+
+To use the fallback, pass a master API token with the `PANEL_DOMAIN` scope and the master URL:
+
+```bash
+export XSS_INSTALL_TOKEN='xss_...'
+./install.sh --mode panel --domain panel.example.com --yes
+# optional: --control-url https://<master> --panel-zone panel.h2onetwork.pro --panel-zone ZONE
+# optional: XSS_PUBLIC_IP=203.0.113.10 when the server is behind NAT
+```
+
+Create the token in the master panel: **API tokens → New token → scope `PANEL_DOMAIN`**. It cannot allocate or release node domains — only panel domains owned by its organization. The fallback A record stays with the panel permanently and acts as a backup address; if the server IP changes, re-point it with `PATCH /api/control/panel-domains/:id/address` using the same token.
+
+### Changing the panel domain later
+
+On the panel host, run:
+
+```bash
+xss domain my.domain.example
+```
+
+This rewrites `DOMAIN`, `PANEL_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SITE_URL` and `LE_EMAIL` in `.env`, recreates Caddy/frontend/backend, and Caddy obtains a certificate for the new host. The previously allocated fallback domain continues to point at the panel.

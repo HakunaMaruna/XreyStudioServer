@@ -575,6 +575,38 @@ cmd_up() {
   ok "Сервисы запущены"
 }
 
+set_env_key() {
+  local key="$1" value="$2" tmp
+  [ -f "$ROOT/.env" ] || { warn ".env не найден"; return 1; }
+  tmp="$(mktemp)"
+  VALUE="$value" KEY="$key" awk '
+    index($0, ENVIRON["KEY"] "=") == 1 { print ENVIRON["KEY"] "=" ENVIRON["VALUE"]; seen=1; next }
+    { print }
+    END { if (!seen) print ENVIRON["KEY"] "=" ENVIRON["VALUE"] }
+  ' "$ROOT/.env" > "$tmp" || { rm -f "$tmp"; return 1; }
+  cat "$tmp" > "$ROOT/.env" && rm -f "$tmp"
+}
+
+cmd_domain() {
+  local raw="${1:-}" clean
+  if [ -z "$raw" ]; then warn "Использование: xss domain <домен>"; return 1; fi
+  clean="${raw#http://}"; clean="${clean#https://}"; clean="${clean%%/*}"; clean="${clean%%:*}"
+  case "$clean" in
+    *[!a-zA-Z0-9.-]*|'') warn "Некорректный домен: $raw"; return 1 ;;
+  esac
+  if command -v getent >/dev/null 2>&1 && ! getent hosts "$clean" >/dev/null 2>&1; then
+    warn "Домен $clean пока не резолвится — Caddy не сможет получить сертификат."
+  fi
+  set_env_key DOMAIN "$clean"
+  set_env_key PANEL_URL "https://$clean"
+  set_env_key CORS_ORIGIN "https://$clean"
+  set_env_key NEXT_PUBLIC_SITE_URL "https://$clean"
+  set_env_key LE_EMAIL "admin@$clean"
+  require_docker
+  compose up -d --force-recreate caddy frontend backend
+  ok "Домен панели: https://$clean — Caddy получит сертификат автоматически."
+}
+
 cmd_stop() {
   require_docker
   compose stop
@@ -715,6 +747,7 @@ XSS Panel — терминальное управление
   xss up                    запустить сервисы
   xss stop                  остановить сервисы
   xss logs [СЕРВИС]         смотреть логи
+  xss domain <домен>        сменить домен панели и перевыпустить сертификат
   xss version               версия панели
   xss help                  эта справка
 
@@ -738,6 +771,7 @@ case "${1:-start}" in
   up) cmd_up ;;
   stop) cmd_stop ;;
   logs) shift; cmd_logs "$@" ;;
+  domain) shift; cmd_domain "$@" ;;
   version|-v|--version) say "$(app_version)" ;;
   help|-h|--help) usage ;;
   *)

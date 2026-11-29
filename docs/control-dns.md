@@ -106,3 +106,13 @@ SSH_PROVISION_ENABLED=true
 `PANEL_MASTER_KEY` шифрует сохранённые SSH-пароли/ключи (AES-256-GCM); секреты
 никогда не возвращаются API и не пишутся в логи. При отсутствии токена CONTROL
 мастер работает в локальном режиме (домен не выдаётся).
+
+## Panel fallback zone
+
+To let tenant installers allocate `<random>.panel.h2onetwork.pro`, add the delegated zone on the master:
+
+```bash
+./scripts/bootstrap-dns-zone.sh --zone panel.h2onetwork.pro
+```
+
+Delegate `panel.h2onetwork.pro` to the master's NS servers at the registrar. Set `PANEL_DNS_ZONE` (default `panel.h2onetwork.pro`) on the master; store it in `DnsSetting` via `/api/dns/settings` to override the env value. Installers need an API token with the `PANEL_DOMAIN` scope (ADMIN-only to create).

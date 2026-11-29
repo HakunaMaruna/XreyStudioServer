@@ -101,6 +101,7 @@ services:
       PDNS_API_URL: http://powerdns:8081
       PDNS_API_KEY: ${PDNS_API_KEY:-}
       NODE_DNS_ZONE: ${NODE_DNS_ZONE:-node.h2onetwork.pro}
+      PANEL_DNS_ZONE: ${PANEL_DNS_ZONE:-panel.h2onetwork.pro}
       NODE_DNS_TTL: ${NODE_DNS_TTL:-60}
       PANEL_MASTER_KEY: ${PANEL_MASTER_KEY:-}
       STORE_API_URL: ${STORE_API_URL:-http://store:3012}

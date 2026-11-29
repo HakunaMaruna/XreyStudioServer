@@ -28,6 +28,7 @@ describe('ControlService', () => {
     dns = {
       isConfigured: jest.fn(async () => true),
       zoneName: jest.fn(async () => 'node.h2onetwork.pro'),
+      panelZoneName: jest.fn(async () => 'panel.h2onetwork.pro'),
       setAddress: jest.fn(async () => undefined),
       remove: jest.fn(async () => undefined),
     };
@@ -40,7 +41,14 @@ describe('ControlService', () => {
     expect(result.label).toMatch(/^[0-9a-f]{12}$/);
     expect(result.fqdn).toBe(`${result.label}.node.h2onetwork.pro`);
     expect(result.tenantOrgId).toBe('org-1');
-    expect(dns.setAddress).toHaveBeenCalledWith(result.label, '203.0.113.7', undefined);
+    expect(dns.setAddress).toHaveBeenCalledWith(result.label, '203.0.113.7', undefined, 'node.h2onetwork.pro');
+  });
+
+  it('allocates a tenant panel domain in the panel zone', async () => {
+    const result = await service().allocatePanel({ ipv4: '203.0.113.9' }, ctx);
+    expect(result.fqdn).toBe(`${result.label}.panel.h2onetwork.pro`);
+    expect(result.zone).toBe('panel.h2onetwork.pro');
+    expect(dns.setAddress).toHaveBeenCalledWith(result.label, '203.0.113.9', undefined, 'panel.h2onetwork.pro');
   });
 
   it('retries when the generated label already exists', async () => {
@@ -63,7 +71,7 @@ describe('ControlService', () => {
     await expect(service().release('domain-1', { ...ctx, organizationId: 'org-2' })).rejects.toThrow('not found');
     expect(dns.remove).not.toHaveBeenCalled();
     await service().release('domain-1', ctx);
-    expect(dns.remove).toHaveBeenCalledWith('label1');
+    expect(dns.remove).toHaveBeenCalledWith('label1', undefined);
     expect(prisma.nodeDomain.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ releasedAt: expect.any(Date) }) }),
     );

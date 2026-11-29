@@ -56,8 +56,9 @@ export class ApiTokensService {
       throw new BadRequestException('expiresAt must be in the future');
     }
     if (input.actor.role !== Role.ADMIN &&
-        (input.scopes.includes(ApiTokenScope.USERS_READ) || input.scopes.includes(ApiTokenScope.NODE_DOMAIN))) {
-      throw new BadRequestException('USERS_READ and NODE_DOMAIN require ADMIN');
+        (input.scopes.includes(ApiTokenScope.USERS_READ) || input.scopes.includes(ApiTokenScope.NODE_DOMAIN) ||
+         input.scopes.includes(ApiTokenScope.PANEL_DOMAIN))) {
+      throw new BadRequestException('USERS_READ, NODE_DOMAIN and PANEL_DOMAIN require ADMIN');
     }
 
     const raw = `${TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;

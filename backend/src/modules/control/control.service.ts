@@ -29,21 +29,23 @@ export class ControlService {
     return ctx.organizationId || null;
   }
 
-  async allocate(dto: AllocateDto, ctx: ApiTokenContext) {
+  async allocate(dto: AllocateDto, ctx: ApiTokenContext, zoneOverride?: string) {
     if (!IPV4.test(dto.ipv4 || '')) throw new BadRequestException('Invalid IPv4 address');
     if (dto.ipv6 && !IPV6.test(dto.ipv6)) throw new BadRequestException('Invalid IPv6 address');
     if (!(await this.dns.isConfigured())) throw new BadRequestException('CONTROL DNS is not configured (PDNS_API_KEY missing)');
+    const zone = zoneOverride || await this.dns.zoneName();
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const label = randomBytes(6).toString('hex');
-      const fqdn = `${label}.${await this.dns.zoneName()}`;
+      const fqdn = `${label}.${zone}`;
       const exists = await this.prisma.nodeDomain.findUnique({ where: { label } });
       if (exists) continue;
-      await this.dns.setAddress(label, dto.ipv4, dto.ipv6);
+      await this.dns.setAddress(label, dto.ipv4, dto.ipv6, zone);
       return this.prisma.nodeDomain.create({
         data: {
           label,
           fqdn,
+          zone,
           tenantOrgId: this.tenantId(ctx),
           address: dto.ipv4,
           ipv6: dto.ipv6,
@@ -51,7 +53,12 @@ export class ControlService {
         },
       });
     }
-    throw new BadRequestException('Could not allocate a unique node label');
+    throw new BadRequestException('Could not allocate a unique label');
+  }
+
+  /** Installer endpoint: reserve <random>.<panel-zone> pointing at the tenant server. */
+  async allocatePanel(dto: AllocateDto, ctx: ApiTokenContext) {
+    return this.allocate(dto, ctx, await this.dns.panelZoneName());
   }
 
   async list(ctx: ApiTokenContext) {
@@ -64,8 +71,21 @@ export class ControlService {
   async release(id: string, ctx: ApiTokenContext) {
     const domain = await this.prisma.nodeDomain.findFirst({ where: { id, tenantOrgId: this.tenantId(ctx) } });
     if (!domain) throw new NotFoundException('Node domain not found');
-    await this.dns.remove(domain.label);
+    await this.dns.remove(domain.label, domain.zone || undefined);
     return this.prisma.nodeDomain.update({ where: { id }, data: { releasedAt: new Date() } });
+  }
+
+  /** Re-point an allocated panel domain after the tenant server IP changes. */
+  async updatePanelAddress(id: string, dto: AllocateDto, ctx: ApiTokenContext) {
+    if (!IPV4.test(dto.ipv4 || '')) throw new BadRequestException('Invalid IPv4 address');
+    if (dto.ipv6 && !IPV6.test(dto.ipv6)) throw new BadRequestException('Invalid IPv6 address');
+    const domain = await this.prisma.nodeDomain.findFirst({ where: { id, tenantOrgId: this.tenantId(ctx) } });
+    if (!domain) throw new NotFoundException('Node domain not found');
+    await this.dns.setAddress(domain.label, dto.ipv4, dto.ipv6, domain.zone || undefined);
+    return this.prisma.nodeDomain.update({
+      where: { id },
+      data: { address: dto.ipv4, ipv6: dto.ipv6 },
+    });
   }
 
   async bindNode(id: string, nodeId: string, ctx: ApiTokenContext) {
