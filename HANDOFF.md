@@ -15,6 +15,9 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 
 ## Актуальное состояние (2026-11-29, v2.62.6)
 
+- `137fda0`: плагины/store — store publish теперь проверяет подпись и статику и принудительно ставит `REVIEW`; модерация проверяет токен; отзыв/политика перепроверяются на call/health/update/settings с quarantine; IPC-методы требуют разрешений из manifest; добавлены user ratings (1–5) с отзывами, флаг `recommended`, зелёная метка «разработчик: XSS Store» и звёзды в каталоге. 71 suite / 330 tests, frontend build ok.
+
+
 - `5a07b94`: второй аудит безопасности. Закрыты: утечка `subscriptionToken` через публичный `/api/billing/checkout`, tenant-обходы в MCP write-планах, гонка approve у user-status, утечка чужих balancer/DNS-профилей в конфиг ноды, синтетические ID в AuditLog, IPv6-mapped bypass в panel-host/url-guard, blind SSRF через `probeUrl`, отсутствие tenant-фильтра у jump-ноды, публичный `/metrics` без токена, чужие логи мастера, публичная страница модерации store. Инфраструктура: `.gitignore` для `install-credentials.txt`, пустой `PANEL_MASTER_KEY`, Caddy без `.env`, безопасные дефолты compose, права 0750/0660 на SQLite PowerDNS, HSTS и `/docs` → frontend, актуальные доки. 71 suite / 330 tests.
 
 
