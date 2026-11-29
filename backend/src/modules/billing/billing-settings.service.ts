@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -60,6 +60,9 @@ export class BillingSettingsService {
   async set(values: Partial<Record<BillingKey, string>>) {
     for (const [key, value] of Object.entries(values)) {
       if (!BILLING_KEYS.includes(key as BillingKey)) continue;
+      if (key === 'ROLLYPAY_BASE_URL' && value && !this.safePublicUrl(value)) {
+        throw new BadRequestException('Base URL must be a public https URL');
+      }
       if (!value) {
         await this.prisma.billingSetting.deleteMany({ where: { key } });
       } else {
@@ -71,5 +74,15 @@ export class BillingSettingsService {
       }
     }
     return this.configured();
+  }
+
+  // The base URL is called server-side, so reject anything that is not a public
+  // https endpoint (no localhost, private ranges or embedded credentials).
+  private safePublicUrl(value: string): boolean {
+    let url: URL;
+    try { url = new URL(value); } catch { return false; }
+    if (url.protocol !== 'https:' || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return !(/^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.6[4-9]\.|0\.0\.0\.0|::1|\[::1\]|fc|fd|fe80)/.test(host) || host.endsWith('.local'));
   }
 }
