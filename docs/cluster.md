@@ -20,9 +20,12 @@
   инкременты в транзакции (было N+1).
 - **Overlay** `docker-compose.cluster.yml`: `backend-api` (N реплик) + `backend-worker` (1).
 - **E2E** `test/cluster.e2e-pg-spec.ts`: аренда, «ровно один раз», настройки в БД.
+- **In-memory состояние → Redis**: `SharedRedisService` (глобальный). Одноразовые nonce
+  telegram-login, link-коды облака и anti-replay nonce удалённого помощника хранятся в
+  Redis (общий state для всех реплик); без `REDIS_URL` — локальный fallback, одиночная
+  установка работает как раньше (`shared-redis.service.spec.ts`).
 
-Осталось из Этапа A: перенос in-memory `telegram-login`/`cloud link-кодов` в Redis
-(см. §3.3) — синхронный API telegram-login аккуратно вынесем отдельным шагом.
+Этап A завершён.
 
 ## 1. Что уже готово к кластеру
 
