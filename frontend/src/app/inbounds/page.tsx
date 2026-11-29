@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Badge, Button, Field, IconButton, Modal, PageHeader, Toggle, formatBytes } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 import { QRCodeSVG } from 'qrcode.react';
 
 type InboundRow = {
@@ -708,9 +709,8 @@ export default function InboundsPage() {
 
           <div className="border-t border-line pt-5">
             <div className="max-w-3xl">
-            <Field label={t.advancedSettings}>
-              <textarea rows={6} value={form.settingsText} onChange={(e) => setForm({ ...form, settingsText: e.target.value })} className="field mono text-[11px]" />
-            </Field>
+            <JsonConfigField label={t.advancedSettings} rows={6} expect="object" value={form.settingsText}
+              onChange={(value) => setForm({ ...form, settingsText: value })} />
             </div>
           </div>
           </>)}

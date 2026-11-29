@@ -6,6 +6,7 @@ import { api, isLoggedIn } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Card, Field, IconButton, Modal, PageHeader } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Organization = {
   id: string;
@@ -188,9 +189,8 @@ export default function OrganizationsPage() {
             <Field label={t.name}><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field" required /></Field>
             <Field label={t.slug}><input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="field" required /></Field>
           </div>
-          <Field label={t.branding} hint="JSON">
-            <textarea rows={6} value={form.brandingText} onChange={(e) => setForm({ ...form, brandingText: e.target.value })} className="field mono text-[11px]" />
-          </Field>
+          <JsonConfigField label={t.branding} hint="JSON" rows={6} expect="object" value={form.brandingText}
+            onChange={(value) => setForm({ ...form, brandingText: value })} />
         </form>
       </Modal>
     </>

@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Card, Field, IconButton, Modal, PageHeader, SectionTitle, Toggle } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Profile = {
   id: string;
@@ -64,7 +65,6 @@ export default function ConfigProfilesPage() {
   const [busy, setBusy] = useState(false);
   const [compareId, setCompareId] = useState<string | null>(null);
   const [compareWith, setCompareWith] = useState<string>('');
-  const [validated, setValidated] = useState(false);
   const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -87,12 +87,12 @@ export default function ConfigProfilesPage() {
     api.get('/api/metrics/traffic/nodes').then((data) => setTraffic(Array.isArray(data) ? data : [])).catch(() => setTraffic([]));
   }, []);
 
-  const startCreate = () => { setEditing(null); setForm(emptyForm); setModalError(''); setValidated(false); setOpen(true); };
+  const startCreate = () => { setEditing(null); setForm(emptyForm); setModalError('');  setOpen(true); };
   const startEdit = (row: Profile) => {
     setEditing(row.id);
     setForm({ name: row.name, description: row.description || '', payloadText: JSON.stringify(row.payload, null, 2), enabled: row.enabled, nodeId: row.node?.id || '' });
     setModalError('');
-    setValidated(false);
+    
     setOpen(true);
   };
 
@@ -221,12 +221,10 @@ export default function ConfigProfilesPage() {
                 v.dnsServers = value ? ['https://cloudflare-dns.com/dns-query'] : ['1.1.1.1', '8.8.8.8'];
               }) })} label={lang === 'ru' ? 'DoH для мобильных' : 'Mobile DoH'} />
           </div>
-          <Field label={t.payload} hint="routingRules / dnsServers / outbounds">
-            <textarea rows={12} value={form.payloadText} onChange={(e) => { setForm({ ...form, payloadText: e.target.value }); setValidated(false); }} className="field mono text-[11px]" />
-          </Field>
-          {validated && <p role="status" className="text-xs text-success">{lang === 'ru' ? 'JSON корректен' : 'Valid JSON'}</p>}
+          <JsonConfigField label={t.payload} hint="routingRules / dnsServers / outbounds" rows={12} expect="object" value={form.payloadText}
+            onChange={(value) => setForm({ ...form, payloadText: value })} />
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="subtle" icon="check" onClick={() => { try { JSON.parse(form.payloadText); setValidated(true); setModalError(''); } catch { setValidated(false); setModalError(t.invalidJson); } }}>{lang === 'ru' ? 'Проверить JSON' : 'Validate JSON'}</Button>
+            <Button size="sm" variant="subtle" icon="check" onClick={() => { try { JSON.parse(form.payloadText);  setModalError(''); } catch {  setModalError(t.invalidJson); } }}>{lang === 'ru' ? 'Проверить JSON' : 'Validate JSON'}</Button>
             <Button size="sm" variant="subtle" icon="download" onClick={() => {
               const blob = new Blob([form.payloadText], { type: 'application/json' });
               const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'config-profile.json'; a.click(); URL.revokeObjectURL(url);
@@ -241,7 +239,7 @@ export default function ConfigProfilesPage() {
                   const text = await file.text();
                   setForm((prev) => ({ ...prev, payloadText: JSON.stringify(JSON.parse(text), null, 2) }));
                   setModalError('');
-                  setValidated(false);
+                  
                 } catch { setModalError(t.invalidJson); }
                 finally { input.value = ''; }
               }} />

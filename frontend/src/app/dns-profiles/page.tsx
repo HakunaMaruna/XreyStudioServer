@@ -8,6 +8,7 @@ import { Icon } from '../../components/icons';
 import {
   Alert, Badge, Button, Card, Field, HelpButton, IconButton, Modal, PageHeader, Toggle,
 } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Recipe = { id: string; title: string; description: string; hosts: Record<string, unknown>; servers: unknown[]; options: Record<string, unknown> };
 type Profile = {
@@ -216,15 +217,12 @@ export default function DnsProfilesPage() {
           </div>
           <Field label={t.comment}><input className="field" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           <div className="grid gap-4 lg:grid-cols-3">
-            <Field label={t.dnsProfileHosts} hint="JSON">
-              <textarea className="field mono min-h-40 text-[11px]" value={form.hostsText} onChange={(e) => setForm({ ...form, hostsText: e.target.value })} />
-            </Field>
-            <Field label={t.dnsProfileServers} hint="JSON">
-              <textarea className="field mono min-h-40 text-[11px]" value={form.serversText} onChange={(e) => setForm({ ...form, serversText: e.target.value })} />
-            </Field>
-            <Field label={t.dnsProfileOptions} hint="JSON">
-              <textarea className="field mono min-h-40 text-[11px]" value={form.optionsText} onChange={(e) => setForm({ ...form, optionsText: e.target.value })} />
-            </Field>
+            <JsonConfigField label={t.dnsProfileHosts} hint="JSON" rows={8} expect="object" value={form.hostsText}
+              onChange={(value) => setForm({ ...form, hostsText: value })} />
+            <JsonConfigField label={t.dnsProfileServers} hint="JSON" rows={8} expect="array" value={form.serversText}
+              onChange={(value) => setForm({ ...form, serversText: value })} />
+            <JsonConfigField label={t.dnsProfileOptions} hint="JSON" rows={8} expect="object" value={form.optionsText}
+              onChange={(value) => setForm({ ...form, optionsText: value })} />
           </div>
         </form>
       </Modal>

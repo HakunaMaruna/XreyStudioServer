@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Field, IconButton, Modal, PageHeader, Toggle } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Template = {
   id: string;
@@ -185,9 +186,8 @@ export default function SubscriptionTemplatesPage() {
             <Field label={t.templateAccent}><input type="color" value={form.accent} onChange={(e) => setForm({ ...form, accent: e.target.value })} className="field h-10" /></Field>
             <Field label={t.footer}><input value={form.footer} onChange={(e) => setForm({ ...form, footer: e.target.value })} className="field" /></Field>
           </div>
-          <Field label={t.instructions} hint="JSON: platform → text">
-            <textarea rows={8} value={form.instructionsText} onChange={(e) => setForm({ ...form, instructionsText: e.target.value })} className="field mono text-[11px]" />
-          </Field>
+          <JsonConfigField label={t.instructions} hint="JSON: platform → text" rows={8} expect="object" value={form.instructionsText}
+            onChange={(value) => setForm({ ...form, instructionsText: value })} />
           <div className="flex flex-wrap gap-6">
             <Toggle checked={form.enabled} onChange={(v) => setForm({ ...form, enabled: v })} label={t.enabled} />
             <Toggle checked={form.isDefault} onChange={(v) => setForm({ ...form, isDefault: v })} label={t.templateDefault} />

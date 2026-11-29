@@ -170,6 +170,13 @@ textarea.field {
   font-family: var(--font-code);
 }
 
+/* JSON config editor overlay: must match the textarea's font metrics exactly. */
+.jf-string { color: var(--success); }
+.jf-number { color: var(--warning); }
+.jf-literal { color: var(--info); }
+.jf-punct { color: var(--muted); }
+.jf-error-line { margin-inline: -0.5rem; padding-inline: 0.5rem; background: color-mix(in srgb, var(--danger) 16%, transparent); }
+
 /* Простые таблицы внутри панелей: горизонтальный скролл только у контейнера. */
 .table-wrap {
   width: 100%;

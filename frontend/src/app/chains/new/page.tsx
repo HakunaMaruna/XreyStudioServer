@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../../../components/icons';
 import {
   Badge, Button, Card, EmptyState, Field, IconButton, Modal, PageHeader,
 } from '../../../components/ui';
+import { JsonConfigField } from '../../../components/json-config-field';
 
 type ChainExit = {
   id?: string;
@@ -583,13 +584,8 @@ export default function ChainsPage() {
             </Field>
             {draft.routingMode === 'rules' && (
               <div className="sm:col-span-2">
-                <Field label={t.chainRoutingRulesJson} hint={t.chainRoutingRulesHint}>
-                  <textarea
-                    className="field mono min-h-32 text-[11px]"
-                    value={draft.routingRulesText}
-                    onChange={(event) => setDraft({ ...draft, routingRulesText: event.target.value })}
-                  />
-                </Field>
+                <JsonConfigField label={t.chainRoutingRulesJson} hint={t.chainRoutingRulesHint} rows={8} expect="array" value={draft.routingRulesText}
+                  onChange={(value) => setDraft({ ...draft, routingRulesText: value })} />
                 {errors.routingRules && <p className="mt-1 text-[11px] text-danger">{errors.routingRules}</p>}
               </div>
             )}

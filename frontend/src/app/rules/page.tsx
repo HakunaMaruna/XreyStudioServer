@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, CodeBlock, Field, HelpButton, IconButton, Modal, PageHeader, Toggle } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Recipe = { id: string; title: string; description: string; type: string; payload: Record<string, unknown> };
 type RuleRow = { id: string; name: string; type: string; payload: Record<string, unknown>; recipe?: string | null; note?: string | null; enabled: boolean; inboundId?: string | null; inbound?: { id: string; tag: string; port: number } | null };
@@ -194,9 +195,8 @@ export default function RulesPage() {
             <Field label={t.name}><input placeholder="block-ads" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field" required /></Field>
             <Field label={t.type}><input placeholder="field" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="field" required /></Field>
           </div>
-          <Field label={t.payload}>
-            <textarea rows={8} value={form.payloadText} onChange={(e) => setForm({ ...form, payloadText: e.target.value })} className="field mono text-[11px] leading-relaxed" required />
-          </Field>
+          <JsonConfigField label={t.payload} rows={8} expect="object" value={form.payloadText}
+            onChange={(value) => setForm({ ...form, payloadText: value })} />
           <Field label={t.note}><textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="field" /></Field>
           <Field label={t.applyToInbound} hint={lang === 'ru' ? 'Правило будет добавлено только в конфиг ноды с этим подключением' : 'The rule will be injected only into the config of the node owning this connection'}>
             <select className="field" value={form.inboundId} onChange={(e) => setForm({ ...form, inboundId: e.target.value })}>

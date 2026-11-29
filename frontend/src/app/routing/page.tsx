@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Badge, Button, Card, Field, HelpButton, IconButton, Modal, PageHeader, Toggle } from '../../components/ui';
+import { JsonConfigField } from '../../components/json-config-field';
 
 type Recipe = {
   id: string;
@@ -210,7 +211,8 @@ export default function RoutingPage() {
             <Field label={t.name}><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field" required /></Field>
             <Field label={t.comment}><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="field" /></Field>
           </div>
-          <Field label={t.payload} hint="JSON"><textarea rows={10} value={form.payloadText} onChange={(e) => setForm({ ...form, payloadText: e.target.value })} className="field mono text-[11px]" /></Field>
+          <JsonConfigField label={t.payload} hint="JSON" rows={10} value={form.payloadText}
+            onChange={(value) => setForm({ ...form, payloadText: value })} />
           <Field label={t.applyToInbound} hint={lang === 'ru' ? 'Профиль будет добавлен только в конфиг ноды с этим подключением' : 'The profile will be injected only into the config of the node owning this connection'}>
             <select className="field" value={form.inboundId} onChange={(e) => setForm({ ...form, inboundId: e.target.value })}>
               <option value="">{t.allInbounds}</option>
