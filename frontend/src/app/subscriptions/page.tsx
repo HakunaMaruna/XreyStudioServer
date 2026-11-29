@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Card, Field, PageHeader, SectionTitle } from '../../components/ui';
+import { ProGate } from '../../components/pro-gate';
 
 type SubscriptionRow = {
   id: string;
@@ -20,7 +21,7 @@ type SubscriptionRow = {
   plan: { name: string } | null;
 };
 
-export default function SubscriptionsPage() {
+function SubscriptionsPageInner() {
   const { t } = useLang();
   const [rows, setRows] = useState<SubscriptionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,5 +183,14 @@ export default function SubscriptionsPage() {
         <DataTable data={rows} columns={columns} loading={loading} getRowId={(row) => row.id} />
       )}
     </>
+  );
+}
+
+export default function SubscriptionsPage() {
+  const { t } = useLang();
+  return (
+    <ProGate feature="BILLING" title={t.subscriptions}>
+      <SubscriptionsPageInner />
+    </ProGate>
   );
 }

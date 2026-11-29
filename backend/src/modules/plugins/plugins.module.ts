@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SnapshotsModule } from '../snapshots/snapshots.module';
+import { EntitlementModule } from '../cloud/entitlement.module';
 import { EnvAuthProvider } from './auth-provider';
 import { PluginCatalogService } from './plugin-catalog.service';
 import { PluginManagerService } from './plugin-manager.service';
@@ -14,7 +15,7 @@ import { PluginStorageService } from './plugin-storage.service';
 import { PluginsController } from './plugins.controller';
 
 @Module({
-  imports: [AuditModule, NotificationsModule, SnapshotsModule],
+  imports: [AuditModule, NotificationsModule, SnapshotsModule, EntitlementModule],
   controllers: [PluginsController],
   providers: [
     EnvAuthProvider,

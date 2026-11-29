@@ -36,6 +36,11 @@ export class EntitlementService {
     return Boolean(process.env.CLOUD_URL);
   }
 
+  /** Демо-режим: UI показывает PRO как выключенный, но гейтинг не применяется. */
+  demo(): boolean {
+    return process.env.CLOUD_DEMO === 'true';
+  }
+
   private secret() {
     return process.env.CLOUD_JWT_SECRET || process.env.JWT_SECRET || 'cloud-dev-secret';
   }
@@ -83,15 +88,50 @@ export class EntitlementService {
     return ent.features?.includes(feature) || false;
   }
 
-  /** Бросает 402, если фича недоступна. */
+  /** Бросает 402, если фича недоступна. В демо-режиме гейтинг не применяется. */
   async assertFeature(feature: CloudFeature): Promise<void> {
-    if (!this.enabled()) return;
+    if (!this.enabled() || this.demo()) return;
     if (!(await this.hasFeature(feature))) {
       throw new ForbiddenException({
         statusCode: 402,
         error: 'PRO required',
         message: `Feature ${feature} requires an active PRO subscription`,
         feature,
+      });
+    }
+  }
+
+  /** Отображаемое состояние PRO (для UI). В демо-режиме всё «выключено». */
+  async displayState() {
+    if (this.demo()) {
+      return { configured: true, features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'].map((feature) => ({ feature, active: false, until: null })) };
+    }
+    const ent = await this.current();
+    const active = this.enabled() ? (ent?.features || []) : null;
+    return {
+      configured: this.enabled(),
+      features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'].map((feature) => ({
+        feature,
+        active: active === null ? true : active.includes(feature as CloudFeature),
+        until: ent && active?.includes(feature as CloudFeature) ? new Date(ent.until).toISOString() : null,
+      })),
+    };
+  }
+
+  /** Связан ли tenant с облачным аккаунтом (есть сохранённый entitlement). */
+  async isLinked(): Promise<boolean> {
+    if (!this.enabled()) return true;
+    return Boolean(await this.storedToken());
+  }
+
+  /** Публикация плагинов бесплатна, но требует облачного аккаунта. */
+  async assertAccountForPublish(): Promise<void> {
+    if (!this.enabled() || this.demo()) return;
+    if (!(await this.isLinked())) {
+      throw new ForbiddenException({
+        statusCode: 402,
+        error: 'Cloud account required',
+        message: 'Register a cloud account to publish plugins to the catalog',
       });
     }
   }

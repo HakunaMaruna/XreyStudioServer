@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Badge, Button, Card, Field, Modal, PageHeader } from '../../components/ui';
+import { ProGate } from '../../components/pro-gate';
 
 type PlanRow = {
   id: string;
@@ -30,7 +31,7 @@ const emptyForm: { name: string; description: string; price: NumInput; trafficGb
   name: '', description: '', price: 10, trafficGb: 100, durationDays: 30, deviceLimit: 0, features: '', highlight: false, sortOrder: 0,
 };
 
-export default function PlansPage() {
+function PlansPageInner() {
   const { t } = useLang();
   const [rows, setRows] = useState<PlanRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -208,5 +209,14 @@ export default function PlansPage() {
         </form>
       </Modal>
     </>
+  );
+}
+
+export default function PlansPage() {
+  const { t } = useLang();
+  return (
+    <ProGate feature="BILLING" title={t.plans}>
+      <PlansPageInner />
+    </ProGate>
   );
 }

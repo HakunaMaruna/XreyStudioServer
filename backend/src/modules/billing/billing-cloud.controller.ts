@@ -23,16 +23,8 @@ export class BillingCloudController {
   constructor(private readonly entitlement: EntitlementService) {}
 
   @Get('status')
-  async status() {
-    const token = await this.entitlement.current();
-    return {
-      configured: this.entitlement.enabled(),
-      features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'].map((feature) => ({
-        feature,
-        active: token ? token.features?.includes(feature as any) : !this.entitlement.enabled(),
-        until: token ? new Date(token.until).toISOString() : null,
-      })),
-    };
+  status() {
+    return this.entitlement.displayState();
   }
 
   @Post('refresh')

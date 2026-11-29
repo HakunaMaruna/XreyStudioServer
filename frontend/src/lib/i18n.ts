@@ -1121,6 +1121,7 @@ clientIpv6: 'Разрешить IPv6-выход',
     cloudCredit: 'Начислить баланс',
     cloudLoginOrRegister: 'Вход / Регистрация',
     cloudOpenAccount: 'Личный кабинет',
+    cloudActivatePro: 'Активировать PRO',
   },
   en: {
     help: 'Help',
@@ -2228,6 +2229,7 @@ clientIpv6: 'Allow IPv6 exit',
     cloudCredit: 'Add balance',
     cloudLoginOrRegister: 'Sign in / Sign up',
     cloudOpenAccount: 'My account',
+    cloudActivatePro: 'Activate PRO',
   },
 };
 

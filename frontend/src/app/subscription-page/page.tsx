@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, isLoggedIn } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { Icon } from '../../components/icons';
+import { ProGate } from '../../components/pro-gate';
 import {
   Alert, Badge, Button, Card, Field, HelpButton, IconButton, Modal, PageHeader,
   SectionTitle, Segmented, Toggle,
@@ -36,7 +37,7 @@ const emptyApp = (): AppForm => ({
   deepLinkTemplate: '', instructions: { ru: '', en: '' }, sortOrder: 100, enabled: true,
 });
 
-export default function SubscriptionPageAdmin() {
+function SubscriptionPageAdminInner() {
   const { t, lang } = useLang();
   const [tab, setTab] = useState<Tab>('general');
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -273,5 +274,14 @@ export default function SubscriptionPageAdmin() {
         </form>
       </Modal>
     </>
+  );
+}
+
+export default function SubscriptionPageAdmin() {
+  const { t } = useLang();
+  return (
+    <ProGate feature="BILLING" title={t.subAdmin}>
+      <SubscriptionPageAdminInner />
+    </ProGate>
   );
 }

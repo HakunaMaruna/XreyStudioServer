@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { Role } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { EntitlementService } from '../cloud/entitlement.service';
 import { PluginCatalogService } from './plugin-catalog.service';
 import { PluginPackage, reviewPackage, reviewPackage as check, sha256Package, signPackage, validatePackage } from './plugin-package';
 
@@ -24,6 +25,7 @@ export class PluginPublishService {
   constructor(
     private readonly catalog: PluginCatalogService,
     private readonly audit: AuditService,
+    private readonly entitlement: EntitlementService,
   ) {}
 
   private assertAdmin(actor?: AuthUser) {
@@ -37,6 +39,7 @@ export class PluginPublishService {
 
   async submit(dto: PublishDto, actor?: AuthUser) {
     this.assertAdmin(actor);
+    await this.entitlement.assertAccountForPublish();
     const value = validatePackage(dto.pkg);
     const findings = check(value);
     const blocking = findings.filter((item) => item.level === 'blocking');

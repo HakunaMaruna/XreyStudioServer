@@ -8,6 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Card, Field, Modal, PageHeader, Segmented } from '../../components/ui';
+import { ProGate } from '../../components/pro-gate';
 
 type Payment = {
   id: string;
@@ -38,7 +39,7 @@ const toNum = (value: string): NumInput => (value === '' ? '' : Number(value));
 const emptyPayment: { userId: string; amount: NumInput; currency: string; provider: string } = { userId: '', amount: 10, currency: 'USD', provider: 'manual' };
 const emptyPlan: { name: string; price: NumInput; trafficGb: NumInput; durationDays: NumInput } = { name: '', price: 9.99, trafficGb: 100, durationDays: 30 };
 
-export default function PaymentsPage() {
+function PaymentsPageInner() {
   const { t } = useLang();
   const [tab, setTab] = useState<Tab>('payments');
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -300,5 +301,14 @@ export default function PaymentsPage() {
         </form>
       </Modal>
     </>
+  );
+}
+
+export default function PaymentsPage() {
+  const { t } = useLang();
+  return (
+    <ProGate feature="BILLING" title={t.payments}>
+      <PaymentsPageInner />
+    </ProGate>
   );
 }

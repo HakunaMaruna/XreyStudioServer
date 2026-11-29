@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, isLoggedIn } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { Alert, Badge, Button, Field, Modal, PageHeader, Toggle } from '../../components/ui';
+import { ProGate } from '../../components/pro-gate';
 
 type Session = {
   id: string; requestId: string; status: string; scope: { panel: boolean; nodes: boolean; root: boolean };
@@ -18,7 +19,7 @@ type RequestRow = {
 type Message = { id: string; authorType: string; authorLabel: string | null; text: string; createdAt: string };
 type Selection = { id: string; kind: 'request' | 'session'; requestId?: string };
 
-export default function AssistPage() {
+function AssistPageInner() {
   const { t } = useLang();
   const [me, setMe] = useState<{ role: string } | null>(null);
   const [requests, setRequests] = useState<RequestRow[]>([]);
@@ -195,5 +196,14 @@ export default function AssistPage() {
         </div>
       </Modal>
     </>
+  );
+}
+
+export default function AssistPage() {
+  const { t } = useLang();
+  return (
+    <ProGate feature="ASSIST" title={t.assist}>
+      <AssistPageInner />
+    </ProGate>
   );
 }
