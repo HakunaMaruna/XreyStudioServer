@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -53,6 +53,10 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, document);
   }
 
+  const role = (process.env.PROCESS_ROLE || 'all').toLowerCase();
+  // A dedicated worker still listens (health checks, manual triggers) but logs its role.
+  app.getHttpAdapter().getInstance?.()?.set?.('xss-role', role);
+  Logger.log(`XreyStudioServer v${APP_VERSION} starting as role=${role}`, 'Bootstrap');
   await app.listen(process.env.PORT || 3000);
 }
 bootstrap();

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
 
 export type PanelSettings = {
   language: 'ru' | 'en';
@@ -46,13 +48,32 @@ const FILE = process.env.SETTINGS_FILE || path.resolve(process.env.BACKUP_DIR ||
 
 @Injectable()
 export class SettingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
   async get(): Promise<PanelSettings> {
     try {
+      const row = await this.prisma.panelSettings.findUnique({ where: { id: 'default' } });
+      if (row) return { ...DEFAULTS, ...(row.settings as Partial<PanelSettings>) };
+    } catch {
+      // DB unavailable: fall through to the legacy file / defaults.
+    }
+    // Импорт из старого файла при первом запуске кластера.
+    try {
       const raw = await fs.readFile(FILE, 'utf8');
-      return { ...DEFAULTS, ...JSON.parse(raw) };
+      const fromFile = { ...DEFAULTS, ...JSON.parse(raw) };
+      await this.persist(fromFile).catch(() => undefined);
+      return fromFile;
     } catch {
       return { ...DEFAULTS };
     }
+  }
+
+  private async persist(next: PanelSettings): Promise<void> {
+    await this.prisma.panelSettings.upsert({
+      where: { id: 'default' },
+      create: { id: 'default', settings: next as unknown as Prisma.InputJsonValue },
+      update: { settings: next as unknown as Prisma.InputJsonValue },
+    });
   }
 
   async update(input: Partial<PanelSettings>): Promise<PanelSettings> {
@@ -96,8 +117,7 @@ export class SettingsService {
       remoteAssistChannel: patch.remoteAssistChannel ?? current.remoteAssistChannel,
       remoteAssistPlanRequired: Boolean(patch.remoteAssistPlanRequired ?? current.remoteAssistPlanRequired),
     };
-    await fs.mkdir(path.dirname(FILE), { recursive: true });
-    await fs.writeFile(FILE, JSON.stringify(next, null, 2));
+    await this.persist(next);
     return next;
   }
 }

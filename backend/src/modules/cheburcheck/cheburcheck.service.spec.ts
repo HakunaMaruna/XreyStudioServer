@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { CheburcheckService } from './cheburcheck.service';
+const clusterStub: any = { runsSchedulers: () => false, instanceId: () => 'test' };
+const lockStub: any = { withLock: async (_k: string, _t: number, fn: any) => ({ ran: true, result: await fn() }) };
 
 const admin = { userId: 'a', email: 'a@b.c', role: 'ADMIN' } as any;
 const operator = { userId: 'o', email: 'o@b.c', role: 'OPERATOR', organizationId: 'org-b' } as any;
@@ -57,7 +59,7 @@ describe('CheburcheckService', () => {
 
   afterEach(() => { global.fetch = originalFetch; });
 
-  const service = () => new CheburcheckService(prisma, settings, notifications);
+  const service = () => new CheburcheckService(prisma, settings, notifications, clusterStub, lockStub);
 
   it('runs check, parses SSE and stores an alert for a blocked verdict', async () => {
     const result = await service().check({ nodeId: 'n1' }, admin);

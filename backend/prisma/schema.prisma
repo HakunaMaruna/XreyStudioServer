@@ -773,6 +773,21 @@ model NotificationCredential {
   updatedAt DateTime @updatedAt
 }
 
+// Аренда периодических задач в кластере (compare-and-set по expiresAt).
+model ClusterLock {
+  key       String    @id
+  ownerId   String?
+  expiresAt DateTime?
+  updatedAt DateTime  @updatedAt
+}
+
+// Глобальные настройки панели (singleton id="default"); заменяет panel-settings.json.
+model PanelSettings {
+  id        String   @id @default("default")
+  settings  Json
+  updatedAt DateTime @updatedAt
+}
+
 // Настройки платёжного шлюза (ключи RollyPay), зашифрованы PANEL_MASTER_KEY.
 // БД имеет приоритет над .env; форма редактируется из панели.
 model BillingSetting {

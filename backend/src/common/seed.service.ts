@@ -4,6 +4,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PasswordService } from './password.service';
+import { ClusterLockService } from './cluster-lock.service';
 import { getBootstrapAdminPassword } from './env';
 
 @Injectable()
@@ -14,9 +15,15 @@ export class SeedService implements OnApplicationBootstrap {
     private prisma: PrismaService,
     private config: ConfigService,
     private passwords: PasswordService,
+    private lock: ClusterLockService,
   ) {}
 
   async onApplicationBootstrap() {
+    // In a cluster only one node creates the bootstrap admin.
+    await this.lock.withLock('seed:bootstrap-admin', 60_000, () => this.seedAdmin());
+  }
+
+  private async seedAdmin() {
     const email = (this.config.get<string>('ADMIN_EMAIL') || 'admin@example.com').toLowerCase();
     const password = getBootstrapAdminPassword();
     const existing = await this.prisma.user.findFirst({ where: { role: 'ADMIN' } });

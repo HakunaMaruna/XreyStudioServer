@@ -3,6 +3,8 @@
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { toCsv } from '../../common/csv';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { APP_VERSION } from '../../version';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationSettingsService } from '../notifications/notification-settings.service';
@@ -24,13 +26,20 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
     private readonly settings: NotificationSettingsService,
+    private readonly cluster: ClusterService,
+    private readonly lock: ClusterLockService,
   ) {}
 
   onModuleInit() {
+    if (!this.cluster.runsSchedulers()) return;
     // Tick hourly; the configured interval is checked inside telegramDigest().
-    this.timer = setInterval(() => this.telegramDigest(false), 3_600_000);
+    this.timer = setInterval(() => this.lockedDigest(), 3_600_000);
     this.timer.unref?.();
-    setTimeout(() => this.telegramDigest(false), 120_000).unref?.();
+    setTimeout(() => this.lockedDigest(), 120_000).unref?.();
+  }
+
+  private lockedDigest() {
+    return this.lock.withLock('reports:digest', 3_600_000, () => this.telegramDigest(false));
   }
 
   onModuleDestroy() {

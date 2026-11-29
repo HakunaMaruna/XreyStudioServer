@@ -2,6 +2,8 @@
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException } from '@nestjs/common';
 import { ReportsService } from './reports.service';
+const clusterStub: any = { runsSchedulers: () => false, instanceId: () => 'test' };
+const lockStub: any = { withLock: async (_k: string, _t: number, fn: any) => ({ ran: true, result: await fn() }) };
 
 describe('ReportsService traffic timeseries', () => {
   let prisma: any;
@@ -13,7 +15,7 @@ describe('ReportsService traffic timeseries', () => {
     };
   });
 
-  const service = () => new ReportsService(prisma, { broadcast: jest.fn(async () => ({})) } as any, { value: jest.fn(async () => undefined) } as any);
+  const service = () => new ReportsService(prisma, { broadcast: jest.fn(async () => ({})) } as any, { value: jest.fn(async () => undefined) } as any, clusterStub, lockStub);
   const day = (offset: number) => new Date(Date.UTC(2026, 10, 25 + offset));
 
   it('builds daily buckets for the requested period with totals', async () => {

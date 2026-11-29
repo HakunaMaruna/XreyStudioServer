@@ -2,6 +2,8 @@
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException } from '@nestjs/common';
 import { TelemetryPayload, TelemetryService } from './telemetry.service';
+const clusterStub: any = { runsSchedulers: () => false, instanceId: () => 'test' };
+const lockStub: any = { withLock: async (_k: string, _t: number, fn: any) => ({ ran: true, result: await fn() }) };
 
 const payload = (overrides: Partial<TelemetryPayload> = {}): TelemetryPayload => ({
   installId: '11111111-2222-4333-8444-555555555555',
@@ -47,7 +49,7 @@ describe('TelemetryService', () => {
       systemSnapshot: { count: jest.fn(async () => 7) },
       auditLog: { groupBy: jest.fn(async () => []) },
     };
-    service = new TelemetryService(prisma);
+    service = new TelemetryService(prisma, clusterStub, lockStub);
     delete process.env.TELEMETRY_URL;
   });
 

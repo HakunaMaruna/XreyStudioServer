@@ -2,8 +2,10 @@
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { ApiTokenContext } from '../api-tokens/api-tokens.service';
+import { type ApiTokenContext } from '../api-tokens/api-tokens.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { APP_VERSION } from '../../version';
 
 export type TelemetryPayload = {
@@ -26,18 +28,23 @@ export class TelemetryService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   readonly licenseUrl = 'https://github.com/HakunaMaruna/XreyStudioServer/blob/main/docs/telemetry-license.md';
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cluster: ClusterService,
+    private readonly lock: ClusterLockService,
+  ) {}
 
   onModuleInit() {
+    if (!this.cluster.runsSchedulers()) return;
     const interval = Number(process.env.TELEMETRY_INTERVAL_MS || 6 * 3600_000);
     // First report shortly after boot, then periodically. unref() keeps tests/CI from hanging.
-    setTimeout(() => {
-      this.send().catch((error) => this.logger.warn(`Telemetry send failed: ${error.message}`));
-    }, 60_000).unref();
-    this.timer = setInterval(() => {
-      this.send().catch((error) => this.logger.warn(`Telemetry send failed: ${error.message}`));
-    }, interval);
+    setTimeout(() => { this.lockedSend().catch(() => undefined); }, 60_000).unref();
+    this.timer = setInterval(() => { this.lockedSend().catch(() => undefined); }, interval);
     this.timer.unref();
+  }
+
+  private lockedSend() {
+    return this.lock.withLock('telemetry:send', 1_800_000, () => this.send());
   }
 
   onModuleDestroy() {

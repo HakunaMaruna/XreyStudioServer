@@ -3,16 +3,21 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { ALL_PERMISSIONS, MODERATOR_PERMISSIONS } from './permissions';
 
 @Injectable()
 export class UserGroupsService implements OnModuleInit {
   private readonly logger = new Logger(UserGroupsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly lock: ClusterLockService,
+  ) {}
 
   async onModuleInit() {
-    await this.ensureDefaults().catch((error) => this.logger.warn(`User group seed failed: ${error.message}`));
+    await this.lock.withLock('seed:user-groups', 120_000, () => this.ensureDefaults())
+      .catch((error) => this.logger.warn(`User group seed failed: ${error.message}`));
   }
 
   async ensureDefaults() {

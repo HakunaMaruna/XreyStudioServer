@@ -21,22 +21,48 @@ export class TrafficService {
     let skipped = 0;
     let expired = 0;
 
-    for (const entry of dto.entries || []) {
+    // Resolve all users in one query and batch the writes: collectors may report
+    // hundreds of entries per tick, and per-entry queries would hammer the DB.
+    const entries = (dto.entries || []).map((entry) => {
+      const identifiers = [entry.subscriptionToken, entry.userId, entry.email].filter(Boolean);
+      return { entry, identifiers };
+    });
+    const tokens = entries.map(({ entry }) => entry.subscriptionToken).filter(Boolean) as string[];
+    const userIds = entries.map(({ entry }) => entry.userId).filter(Boolean) as string[];
+    const emails = entries.map(({ entry }) => entry.email?.toLowerCase()).filter(Boolean) as string[];
+    const orgFilter = node.organizationId || null;
+    const users = (tokens.length || userIds.length || emails.length)
+      ? await this.prisma.user.findMany({
+          where: {
+            organizationId: orgFilter,
+            OR: [
+              ...(tokens.length ? [{ subscriptionToken: { in: tokens } }] : []),
+              ...(userIds.length ? [{ id: { in: userIds } }] : []),
+              ...(emails.length ? [{ email: { in: emails } }] : []),
+            ],
+          },
+          select: { id: true, subscriptionToken: true, email: true, trafficLimit: true, trafficUsed: true },
+        })
+      : [];
+    const byToken = new Map(users.map((u) => [u.subscriptionToken, u]));
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const byEmail = new Map(users.map((u) => [u.email, u]));
+
+    const trafficRows: Prisma.UserTrafficCreateManyInput[] = [];
+    const deltas = new Map<string, { add: bigint; limit: bigint; used: bigint }>();
+
+    for (const { entry, identifiers } of entries) {
       // Ровно один идентификатор: иначе запись без идентификатора совпала бы
       // с произвольным пользователем организации (и накрутила бы ему трафик).
-      const identifiers = [entry.subscriptionToken, entry.userId, entry.email].filter(Boolean);
       if (identifiers.length !== 1) {
         skipped += 1;
         continue;
       }
-      const where: Prisma.UserWhereInput = entry.subscriptionToken
-        ? { subscriptionToken: entry.subscriptionToken }
+      const user = entry.subscriptionToken
+        ? byToken.get(entry.subscriptionToken)
         : entry.userId
-          ? { id: entry.userId }
-          : { email: entry.email!.toLowerCase() };
-      // Агент может репортить трафик только пользователей своей организации.
-      where.organizationId = node.organizationId || null;
-      const user = await this.prisma.user.findFirst({ where });
+          ? byId.get(entry.userId)
+          : byEmail.get(entry.email!.toLowerCase());
       if (!user) {
         skipped += 1;
         continue;
@@ -44,20 +70,25 @@ export class TrafficService {
 
       const up = BigInt(Math.max(0, Math.round(entry.up || 0)));
       const down = BigInt(Math.max(0, Math.round(entry.down || 0)));
-      await this.prisma.userTraffic.create({
-        data: { userId: user.id, nodeId, period, bytesUp: up, bytesDown: down },
-      });
-
-      const exceeded = user.trafficLimit > 0n && user.trafficUsed + up + down >= user.trafficLimit;
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: {
-          trafficUsed: { increment: up + down },
-          ...(exceeded ? { status: UserStatus.EXPIRED } : {}),
-        },
-      });
+      trafficRows.push({ userId: user.id, nodeId, period, bytesUp: up, bytesDown: down });
+      const current = deltas.get(user.id) || { add: 0n, limit: user.trafficLimit, used: user.trafficUsed };
+      current.add += up + down;
+      deltas.set(user.id, current);
       recorded += 1;
-      if (exceeded) expired += 1;
+    }
+
+    if (trafficRows.length) {
+      await this.prisma.$transaction([
+        this.prisma.userTraffic.createMany({ data: trafficRows }),
+        ...Array.from(deltas.entries()).map(([userId, value]) => {
+          const exceeded = value.limit > 0n && value.used + value.add >= value.limit;
+          if (exceeded) expired += 1;
+          return this.prisma.user.update({
+            where: { id: userId },
+            data: { trafficUsed: { increment: value.add }, ...(exceeded ? { status: UserStatus.EXPIRED } : {}) },
+          });
+        }),
+      ]);
     }
 
     return { recorded, skipped, expired, period };

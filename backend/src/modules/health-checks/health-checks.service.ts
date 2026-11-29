@@ -7,6 +7,8 @@ import { NotificationEvent } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationSettingsService } from '../notifications/notification-settings.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 
 const INTERVAL = Math.max(30, Number(process.env.HEALTH_CHECK_INTERVAL || 300)) * 1000;
 
@@ -21,12 +23,19 @@ export class HealthChecksService implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private notifications: NotificationsService,
     private settings: NotificationSettingsService,
+    private cluster: ClusterService,
+    private lock: ClusterLockService,
   ) {}
 
   onModuleInit() {
-    this.timer = setInterval(() => this.run(), INTERVAL);
+    if (!this.cluster.runsSchedulers()) return;
+    this.timer = setInterval(() => this.lockedRun(), INTERVAL);
     this.timer.unref?.();
-    setTimeout(() => this.run(), 5000).unref?.();
+    setTimeout(() => this.lockedRun(), 5000).unref?.();
+  }
+
+  private lockedRun() {
+    return this.lock.withLock('health-checks:run', INTERVAL, () => this.run());
   }
 
   onModuleDestroy() {

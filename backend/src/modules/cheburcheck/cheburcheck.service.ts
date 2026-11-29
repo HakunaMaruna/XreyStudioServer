@@ -4,6 +4,8 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { NotificationEvent, Role } from '@prisma/client';
 import { isIP } from 'net';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationSettingsService } from '../notifications/notification-settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -53,12 +55,19 @@ export class CheburcheckService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly settings: NotificationSettingsService,
     private readonly notifications: NotificationsService,
+    private readonly cluster: ClusterService,
+    private readonly lock: ClusterLockService,
   ) {}
 
   onModuleInit() {
-    this.timer = setInterval(() => this.runScheduled(), this.scheduleMs);
+    if (!this.cluster.runsSchedulers()) return;
+    this.timer = setInterval(() => this.lockedRun(), this.scheduleMs);
     this.timer.unref?.();
-    setTimeout(() => this.runScheduled(), 60_000).unref?.();
+    setTimeout(() => this.lockedRun(), 60_000).unref?.();
+  }
+
+  private lockedRun() {
+    return this.lock.withLock('cheburcheck:run', this.scheduleMs, () => this.runScheduled());
   }
 
   onModuleDestroy() {

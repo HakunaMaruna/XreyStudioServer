@@ -8,6 +8,8 @@ import { Prisma, Role, UserStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { AuditService } from '../audit/audit.service';
 import { PasswordService } from '../../common/password.service';
+import { ClusterService } from '../../common/cluster.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
 import { PublicCheckoutDto } from './dto/billing.dto';
@@ -29,10 +31,17 @@ export class BillingService implements OnModuleInit, OnModuleDestroy {
     private readonly payments: PaymentsService,
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
+    private readonly cluster: ClusterService,
+    private readonly lock: ClusterLockService,
   ) {}
 
+  private lockedRecurring() {
+    return this.lock.withLock('billing:recurring', TICK_MS, () => this.runRecurring());
+  }
+
   onModuleInit() {
-    this.timer = setInterval(() => this.runRecurring().catch((e) => this.logger.warn(`recurring tick: ${e.message}`)), TICK_MS);
+    if (!this.cluster.runsSchedulers()) return;
+    this.timer = setInterval(() => { this.lockedRecurring().catch(() => undefined); }, TICK_MS);
     this.timer.unref?.();
   }
 

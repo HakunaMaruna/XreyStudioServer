@@ -1,0 +1,81 @@
+# Docker Compose overlay for the cluster (PRO).
+#
+# Usage (on the master / high-traffic instance):
+#   docker compose -f docker-compose.control.yml -f docker-compose.cluster.yml up -d
+#
+# It splits the single `backend` service into role-separated replicas:
+#   - backend-api    (PROCESS_ROLE=api)    — HTTP only, scale to N replicas
+#   - backend-worker (PROCESS_ROLE=worker) — background schedulers, exactly one
+# The original `backend` is reset to PROCESS_ROLE=all for single-node installs.
+#
+# Data services (postgres, redis) should point to managed/standalone hosts via
+# the same .env (DATABASE_URL, REDIS_URL) when moved to dedicated servers.
+
+services:
+  backend:
+    environment:
+      PROCESS_ROLE: all
+
+  backend-api:
+    build: ./backend
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PROCESS_ROLE: api
+      PANEL_MODE: control
+      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-true}
+      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-true}
+      UPDATER_URL: ""
+      DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
+      REDIS_URL: redis://redis:6379
+      BACKUP_DIR: /app/backups
+      APP_UPLOAD_DIR: /app/uploads/apps
+      AGENT_BASE_URL: http://agent:9090
+      PDNS_API_URL: http://powerdns:8081
+      PANEL_MASTER_KEY: ${PANEL_MASTER_KEY:-}
+      STORE_API_URL: ${STORE_API_URL:-http://store:3012}
+      STORE_API_TOKEN: ${STORE_ADMIN_TOKEN:-}
+    volumes:
+      - ./backups:/app/backups
+      - app_uploads:/app/uploads
+      - letsencrypt:/etc/letsencrypt
+      - node_certs:/app/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      replicas: ${BACKEND_API_REPLICAS:-2}
+    restart: unless-stopped
+
+  backend-worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PROCESS_ROLE: worker
+      PANEL_MODE: control
+      SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-true}
+      ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-true}
+      UPDATER_URL: ""
+      DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
+      REDIS_URL: redis://redis:6379
+      BACKUP_DIR: /app/backups
+      APP_UPLOAD_DIR: /app/uploads/apps
+      AGENT_BASE_URL: http://agent:9090
+      PDNS_API_URL: http://powerdns:8081
+      PANEL_MASTER_KEY: ${PANEL_MASTER_KEY:-}
+      STORE_API_URL: ${STORE_API_URL:-http://store:3012}
+      STORE_API_TOKEN: ${STORE_ADMIN_TOKEN:-}
+    volumes:
+      - ./backups:/app/backups
+      - app_uploads:/app/uploads
+      - letsencrypt:/etc/letsencrypt
+      - node_certs:/app/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped

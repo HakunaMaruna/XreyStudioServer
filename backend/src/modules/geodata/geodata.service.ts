@@ -2,17 +2,22 @@
 // Copyright (C) 2026 HakunaMaruna
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ClusterLockService } from '../../common/cluster-lock.service';
 import { GEODATA_CATALOG } from './catalog';
 
 @Injectable()
 export class GeodataService implements OnModuleInit {
   private readonly logger = new Logger(GeodataService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly lock: ClusterLockService,
+  ) {}
 
   async onModuleInit() {
     try {
-      await this.seed();
+      // One node seeds the catalog; others skip if the lock is held.
+      await this.lock.withLock('seed:geodata', 120_000, () => this.seed());
     } catch (error: any) {
       // Не блокируем старт панели, если каталог временно недоступен
       // (например, в e2e с моковым Prisma или до первого db push).
