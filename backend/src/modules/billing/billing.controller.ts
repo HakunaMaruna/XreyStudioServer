@@ -64,10 +64,9 @@ export class BillingPublicController {
   }
 }
 
-/** Panel-side view of auto-renewals. */
+/** Panel-side view of auto-renewals and gateway settings. */
 @Controller('billing')
 @UseGuards(AuthGuard('jwt'), RolesGuard, CloudFeatureGuard)
-@RequireFeature('BILLING')
 @Roles(Role.ADMIN, Role.OPERATOR)
 export class BillingAdminController {
   constructor(
@@ -87,6 +86,7 @@ export class BillingAdminController {
   }
 
   @Get('settings')
+  @RequireFeature('BILLING')
   @Roles(Role.ADMIN)
   async getSettings() {
     return {
@@ -96,6 +96,7 @@ export class BillingAdminController {
   }
 
   @Patch('settings')
+  @RequireFeature('BILLING')
   @Roles(Role.ADMIN)
   async updateSettings(@Body() body: UpdateBillingSettingsDto) {
     await this.settings.set(body as any);

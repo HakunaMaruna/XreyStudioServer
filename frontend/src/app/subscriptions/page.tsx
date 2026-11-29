@@ -8,7 +8,7 @@ import { useLang } from '../../lib/i18n';
 import DataTable from '../../components/data-table';
 import { Icon } from '../../components/icons';
 import { Alert, Badge, Button, Card, Field, PageHeader, SectionTitle } from '../../components/ui';
-import { ProGate } from '../../components/pro-gate';
+import { usePro } from '../../lib/use-pro';
 
 type SubscriptionRow = {
   id: string;
@@ -21,8 +21,9 @@ type SubscriptionRow = {
   plan: { name: string } | null;
 };
 
-function SubscriptionsPageInner() {
+export default function SubscriptionsPage() {
   const { t } = useLang();
+  const pro = usePro();
   const [rows, setRows] = useState<SubscriptionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,7 +61,7 @@ function SubscriptionsPageInner() {
   useEffect(() => {
     if (!isLoggedIn()) { window.location.href = '/login'; return; }
     load();
-    loadSettings();
+    if (pro.has('BILLING')) loadSettings();
   }, [load, loadSettings]);
 
   const saveSettings = async (e: React.FormEvent) => {
@@ -148,6 +149,7 @@ function SubscriptionsPageInner() {
       {error && <Alert className="mb-4">{error}</Alert>}
       {notice && <Alert tone="success" className="mb-4">{notice}</Alert>}
 
+      {pro.has('BILLING') && (
       <Card className="mb-5">
         <SectionTitle title={t.rollypaySettings} subtitle={t.rollypaySettingsSubtitle} />
         <form onSubmit={saveSettings} className="space-y-4">
@@ -175,6 +177,7 @@ function SubscriptionsPageInner() {
           <Button type="submit" variant="primary" icon="check" loading={savingSettings}>{t.save}</Button>
         </form>
       </Card>
+      )}
       {loading ? (
         <Card className="py-16 text-center text-xs text-muted">{t.loading}</Card>
       ) : rows.length === 0 ? (
@@ -183,14 +186,5 @@ function SubscriptionsPageInner() {
         <DataTable data={rows} columns={columns} loading={loading} getRowId={(row) => row.id} />
       )}
     </>
-  );
-}
-
-export default function SubscriptionsPage() {
-  const { t } = useLang();
-  return (
-    <ProGate feature="BILLING" title={t.subscriptions}>
-      <SubscriptionsPageInner />
-    </ProGate>
   );
 }
