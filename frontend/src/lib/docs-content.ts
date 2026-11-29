@@ -946,6 +946,8 @@ curl -sS -X PATCH https://panel.example.com/api/nodes/<id>/client-ipv6 \
 
 XreyStudioServer распространяется по лицензии **GNU Affero General Public License v3.0 or later** (AGPL-3.0-or-later).
 
+Связанные документы: [условия использования](#usage-terms), [пользовательское соглашение](#terms), [политика конфиденциальности](#privacy).
+
 - Полный текст: [LICENSE](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/LICENSE).
 - Уведомление об авторстве и сторонние компоненты: [NOTICE](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/NOTICE).
 - Политика лицензирования и защиты разработки: [IP-POLICY.md](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/docs/IP-POLICY.md).
@@ -1199,12 +1201,33 @@ RollyPay (оплата PRO) и провайдеры, которые вы под�
 `,
   },
   {
+    id: 'usage-terms',
+    title: 'Условия использования',
+    icon: 'file',
+    markdown: `# Условия использования
+
+Версия 1.0, 29 ноября 2026 г. Полный текст: [docs/USAGE-TERMS.md](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/docs/USAGE-TERMS.md).
+
+## Кратко
+
+Используйте панель только для своих серверов и пользователей, не обходите ограничения сторонних сервисов и не публикуйте секреты. Подробности — в [пользовательском соглашении](#terms), [политике конфиденциальности](#privacy) и [лицензии AGPL-3.0-or-later](#license).
+
+## Связанные документы
+
+- [Пользовательское соглашение](#terms)
+- [Лицензионное соглашение](#license)
+- [Политика конфиденциальности](#privacy)
+`,
+  },
+  {
     id: 'terms',
     title: 'Пользовательское соглашение',
     icon: 'file',
     markdown: `# Пользовательское соглашение
 
 Версия 1.0, 29 ноября 2026 г. Полный текст: [docs/TERMS.md](https://github.com/HakunaMaruna/XreyStudioServer/blob/main/docs/TERMS.md).
+
+Связанные документы: [условия использования](#usage-terms), [лицензия AGPL-3.0-or-later](#license), [политика конфиденциальности](#privacy).
 
 ## Предмет
 
