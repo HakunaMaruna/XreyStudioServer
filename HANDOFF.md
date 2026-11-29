@@ -15,6 +15,12 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 
 ## Актуальное состояние (2026-11-29, v2.62.8)
 
+- `4437033` (v2.62.8): автоматический запасной домен панели. Перед подтверждением установки установщик проверяет резолв домена на публичный IP и свободные порты 80/443; при неготовности пользователь выбирает свой домен или получает `<random>.panel.h2onetwork.pro` через master `POST /api/control/panel-domains` (выделение — только после подтверждения). Добавлен scope `PANEL_DOMAIN` (только ADMIN, только панельные домены своей организации; `NODE_DOMAIN`-токен получает 403 на панельном эндпоинте), `PATCH /api/control/panel-domains/:id/address`, настройка `PANEL_DNS_ZONE`, команда `xss domain <домен>` для смены домена и перевыпуска сертификата. 71 suite / 333 tests.
+
+- Прод развёрнут на `4437033`, `prisma db push` выполнен (новый enum), зона `panel.h2onetwork.pro` создана в PowerDNS и ждёт делегирования NS у регистратора. Живой тест: аллокация → A-запись → удаление прошли; токен установщика со scope `PANEL_DOMAIN` сохранён локально в gitignored `reference/install-token.txt`. `/api/health` 200 (внутри и снаружи), HTTP → 308.
+
+
+
 - `82f31f8`: **запрет установки агента на хост панели** — `NodesService.register` теперь вызывает `assertNotPanelHost(dto.address)` перед сохранением адреса (Guard был в create/update/provision, но не в входном пути register — orphan-агент после удаления ноды продолжал падать с 403). Тесты: register отклоняет panel-host, разрешает чужой хост. 71 suite / 332 tests, tsc clean.
 
 - `4db9040`: подготовка к публичному доступу. `install.sh` теперь создаёт схему БД (`docker compose run --rm backend npx prisma db push`) до старта API — чистый Compose-инсталл больше не падает на пустой БД. Опубликован тег `v2.62.6` (тег для текущего кода ранее отсутствовал), README унифицирован. Документы вычищены от живых токенов/IP/ID (приватная копия — в gitignored `reference/`). Метрики всегда fail-closed без токена, store-мутации затронуты, Redis при отказе fail-closed, logout проверяет JWT перед revocation, SSH-fingerprint можно требовать флагом `SSH_REQUIRE_FINGERPRINT`, Caddy ставит X-Frame-Options, k8s secret placeholders обнулены. 71 suite / 330 tests.
