@@ -13,7 +13,9 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 > pg_dump 16 vs PGlite 19 (в CI проходит). `/work` чистый; proot блокирует запись объектов
 > git — синхронизируйте копированием loose objects из `/tmp/opencode/xss-work-225`.
 
-## Актуальное состояние (2026-11-29, v2.62.6)
+## Актуальное состояние (2026-11-29, v2.62.8)
+
+- `82f31f8`: **запрет установки агента на хост панели** — `NodesService.register` теперь вызывает `assertNotPanelHost(dto.address)` перед сохранением адреса (Guard был в create/update/provision, но не в входном пути register — orphan-агент после удаления ноды продолжал падать с 403). Тесты: register отклоняет panel-host, разрешает чужой хост. 71 suite / 332 tests, tsc clean.
 
 - `4db9040`: подготовка к публичному доступу. `install.sh` теперь создаёт схему БД (`docker compose run --rm backend npx prisma db push`) до старта API — чистый Compose-инсталл больше не падает на пустой БД. Опубликован тег `v2.62.6` (тег для текущего кода ранее отсутствовал), README унифицирован. Документы вычищены от живых токенов/IP/ID (приватная копия — в gitignored `reference/`). Метрики всегда fail-closed без токена, store-мутации затронуты, Redis при отказе fail-closed, logout проверяет JWT перед revocation, SSH-fingerprint можно требовать флагом `SSH_REQUIRE_FINGERPRINT`, Caddy ставит X-Frame-Options, k8s secret placeholders обнулены. 71 suite / 330 tests.
 
