@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, forwardRef, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { NotificationEvent } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -18,7 +18,7 @@ export class ConfigGeneratorService {
     private prisma: PrismaService,
     private agentClient: AgentClientService,
     private notifications: NotificationsService,
-    private balancers: BalancersService,
+    @Inject(forwardRef(() => BalancersService)) private balancers: BalancersService,
     private dnsProfiles: DnsProfilesService,
   ) {}
 
