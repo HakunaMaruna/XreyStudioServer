@@ -16,6 +16,7 @@ describe('McpPlanService', () => {
 
   const prisma: any = {
     user: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+    node: { findFirst: jest.fn(), findUnique: jest.fn() },
     payment: { create: jest.fn() },
     plugin: { update: jest.fn() },
     auditLog: { create: jest.fn() },
@@ -28,6 +29,9 @@ describe('McpPlanService', () => {
     process.env.MCP_APPROVAL_TOKEN = APPROVAL_TOKEN;
     jest.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ ...target });
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.node.findFirst.mockResolvedValue(null);
+    prisma.node.findUnique.mockResolvedValue(null);
     prisma.user.update.mockResolvedValue({ id: target.id, email: target.email, status: UserStatus.DISABLED });
     prisma.auditLog.create.mockResolvedValue({ id: 'audit-1' });
     service = new McpPlanService(prisma, { create: jest.fn(async () => ({ id: 'snap-1' })) } as any, { applyRevision: jest.fn() } as any, { restart: jest.fn() } as any, { update: jest.fn(async () => ({})) } as any);
@@ -236,6 +240,67 @@ describe('McpPlanService', () => {
     expect(JSON.stringify(settingsPlan.preview)).not.toContain('must-not-pass');
     await service.approveWritePlan(admin, { planId: settingsPlan.id, approvalToken: APPROVAL_TOKEN });
     expect(jest.mocked((service as any).panelSettings.update)).toHaveBeenCalledWith({ metricsEnabled: false });
+  });
+
+  const tenantAssistant: McpActor = {
+    userId: 'remote-assist:sess-tenant',
+    email: 'assistant@tenant.example.com',
+    role: Role.ADMIN,
+    organizationId: 'org-1',
+    isOwner: false,
+    scope: { panel: true, nodes: true },
+  };
+
+  it('blocks a tenant admin from planning a node change on another organization node', async () => {
+    prisma.node.findFirst.mockImplementation(async ({ where }: any) =>
+      where.organizationId === 'org-1' ? null : {
+        id: 'node-2', name: 'other-node', organizationId: 'org-2', status: 'ONLINE',
+      });
+
+    await expect(service.createWritePlan(tenantAssistant, {
+      kind: 'node_apply', payload: { nodeId: 'node-2' },
+    })).rejects.toThrow(/Plan target node not found/);
+  });
+
+  it('re-checks node ownership when the panel owner approves a tenant plan', async () => {
+    prisma.node.findFirst.mockResolvedValue({ id: 'node-1', name: 'own-node', organizationId: 'org-1' });
+    const plan = await service.createWritePlan(tenantAssistant, {
+      kind: 'node_restart', payload: { nodeId: 'node-1' },
+    });
+    expect(plan.status).toBe('pending');
+
+    prisma.node.findFirst.mockResolvedValue(null);
+    await expect(service.approvePlanAsOwner(admin, plan.id, APPROVAL_TOKEN))
+      .rejects.toThrow(/outside the actor organization/);
+    expect((service as any).agentClient.restart).not.toHaveBeenCalled();
+  });
+
+  it('blocks a tenant admin from planning a user update in another organization', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+
+    await expect(service.createWritePlan(tenantAssistant, {
+      kind: 'update_user', payload: { email: target.email, deviceLimit: 3 },
+    })).rejects.toThrow(/Plan target user not found/);
+  });
+
+  it('blocks a tenant admin from planning a payment for another organization user', async () => {
+    prisma.user.findFirst.mockImplementation(async ({ where }: any) =>
+      where.organizationId === 'org-1' ? null : { id: 'user-2', email: 'other@tenant.example.com' });
+
+    await expect(service.createWritePlan(tenantAssistant, {
+      kind: 'create_payment', payload: { userId: 'user-2', amount: 100 },
+    })).rejects.toThrow(/Payment target user not found/);
+  });
+
+  it('blocks a tenant admin from approving a status plan for another organization user', async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...target, organizationId: 'org-2' });
+    prisma.user.findFirst.mockResolvedValue({ ...target, organizationId: 'org-2' });
+    const plan = await service.createUserStatusPlan(tenantAssistant, input);
+
+    await expect(service.approveUserStatusPlan(tenantAssistant, {
+      planId: plan.id, approvalToken: APPROVAL_TOKEN,
+    })).rejects.toThrow(/outside the actor organization/);
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
 });

@@ -49,6 +49,7 @@ export type UserStatusPlan = {
 
 type StoredPlan = UserStatusPlan & {
   actorRole: Role;
+  organizationId?: string | null;
   expiresAtMs: number;
   status: 'pending' | 'used';
 };
@@ -68,7 +69,7 @@ export type McpWriteKind =
 export type McpWritePlan = {
   id: string;
   kind: McpWriteKind;
-  actor: { userId: string; email?: string; role: Role };
+  actor: { userId: string; email?: string; role: Role; organizationId?: string | null };
   payload: Record<string, unknown>;
   preview: Record<string, unknown>;
   idempotencyKey?: string;
@@ -134,10 +135,12 @@ export class McpPlanService {
       throw new ForbiddenException('Plan reason must be 1..500 characters');
     }
 
-    const target = await this.prisma.user.findUnique({
-      where: { email },
-      select: { status: true },
-    });
+    const target = isOwnerActor(actor)
+      ? await this.prisma.user.findUnique({ where: { email }, select: { status: true } })
+      : await this.prisma.user.findFirst({
+          where: { email, organizationId: actor.organizationId ?? null },
+          select: { status: true, organizationId: true },
+        });
     if (!target) throw new NotFoundException('Plan target user not found');
 
     const plannedAtMs = Date.now();
@@ -149,6 +152,7 @@ export class McpPlanService {
         role: actor.role,
       },
       actorRole: actor.role,
+      organizationId: actor.organizationId ?? null,
       email,
       oldStatus: target.status,
       newStatus: input.status,
@@ -218,8 +222,10 @@ export class McpPlanService {
     }
     // The plan carries no role field: only status changes are possible, so a role downgrade
     // of the actor is structurally impossible. The checks above also protect actor and ADMINs.
-    if (actor.role !== Role.ADMIN) {
-      if (target.organizationId && target.organizationId !== actor.organizationId) {
+    if (!isOwnerActor(actor)) {
+      const actorOrganizationId = actor.organizationId ?? null;
+      if ((plan.organizationId ?? null) !== actorOrganizationId ||
+          (target.organizationId && target.organizationId !== actorOrganizationId)) {
         throw new ForbiddenException('Plan target is outside the actor organization');
       }
     }
@@ -305,7 +311,7 @@ export class McpPlanService {
     const plan: StoredWritePlan = {
       id: randomUUID(),
       kind: input.kind,
-      actor: { userId: actor.userId, email: actor.email, role: actor.role },
+      actor: { userId: actor.userId, email: actor.email, role: actor.role, organizationId: actor.organizationId ?? null },
       actorRole: actor.role,
       isOwner: isOwnerActor(actor),
       payload: input.payload,
@@ -335,10 +341,18 @@ export class McpPlanService {
       case 'create_user':
         return { action: 'create user', email: String(payload.email || ''), organizationId: payload.organizationId ?? null };
       case 'update_user': {
-        const user = await this.prisma.user.findUnique({
-          where: { email: String(payload.email || '') },
-          select: { id: true, status: true, deviceLimit: true, trafficLimit: true, role: true },
-        });
+        const select = { id: true, status: true, deviceLimit: true, trafficLimit: true, role: true };
+        const user = isOwnerActor(actor)
+          ? await this.prisma.user.findUnique({
+              where: { email: String(payload.email || '') }, select,
+            })
+          : await this.prisma.user.findFirst({
+              where: {
+                email: String(payload.email || ''),
+                organizationId: actor.organizationId ?? null,
+              },
+              select: { ...select, organizationId: true },
+            });
         if (!user) throw new NotFoundException('Plan target user not found');
         if (user.role === Role.ADMIN) throw new ForbiddenException('ADMIN accounts cannot be changed via MCP');
         return { action: 'update user', email: payload.email, current: { status: user.status, deviceLimit: user.deviceLimit }, changes: this.safePayload(payload) };
@@ -368,7 +382,7 @@ export class McpPlanService {
         return { action: 'create organization', name: payload.name, slug: payload.slug };
       case 'create_payment': {
         const user = await this.prisma.user.findFirst({
-          where: { id: String(payload.userId || ''), ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }) },
+          where: { id: String(payload.userId || ''), ...(isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || null }) },
           select: { id: true, email: true },
         });
         if (!user) throw new NotFoundException('Payment target user not found');
@@ -397,12 +411,15 @@ export class McpPlanService {
         const node = await this.prisma.node.findFirst({
           where: {
             id: String(payload.nodeId || ''),
-            ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }),
+            ...(isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || null }),
           },
-          select: { id: true, name: true, status: true },
+          select: { id: true, name: true, status: true, organizationId: true },
         });
         if (!node) throw new NotFoundException('Plan target node not found');
-        return { action: kind === 'node_apply' ? 'apply node config' : 'restart node', node: { id: node.id, name: node.name } };
+        return {
+          action: kind === 'node_apply' ? 'apply node config' : 'restart node',
+          node: { id: node.id, name: node.name, organizationId: node.organizationId ?? null },
+        };
       }
     }
   }
@@ -498,12 +515,26 @@ export class McpPlanService {
           if (payload[key] !== undefined) data[key] = payload[key];
         }
         if (payload.expiresAt !== undefined) data.expiresAt = payload.expiresAt ? new Date(String(payload.expiresAt)) : null;
-        const user = await this.prisma.user.update({
+        if (!plan.isOwner) {
+          const tenantUser = await this.prisma.user.findFirst({
+            where: {
+              email: String(payload.email).toLowerCase(),
+              organizationId: plan.actor.organizationId ?? null,
+            },
+            select: { id: true },
+          });
+          if (!tenantUser) throw new ForbiddenException('Plan target is outside the actor organization');
+          return this.prisma.user.update({
+            where: { id: tenantUser.id },
+            data: data as Prisma.UserUpdateInput,
+            select: { id: true, email: true, status: true, deviceLimit: true },
+          });
+        }
+        return this.prisma.user.update({
           where: { email: String(payload.email).toLowerCase() },
           data: data as Prisma.UserUpdateInput,
           select: { id: true, email: true, status: true, deviceLimit: true },
         });
-        return user;
       }
       case 'create_inbound': {
         const inbound = await this.prisma.inbound.create({
@@ -609,6 +640,16 @@ export class McpPlanService {
         return updated;
       }
       case 'create_payment': {
+        if (!plan.isOwner) {
+          const tenantUser = await this.prisma.user.findFirst({
+            where: {
+              id: String(payload.userId),
+              organizationId: plan.actor.organizationId ?? null,
+            },
+            select: { id: true },
+          });
+          if (!tenantUser) throw new ForbiddenException('Plan target is outside the actor organization');
+        }
         const payment = await this.prisma.payment.create({
           data: {
             userId: String(payload.userId),
@@ -639,12 +680,26 @@ export class McpPlanService {
         return { updated: Object.keys(patch) };
       }
       case 'node_apply': {
+        const node = await this.prisma.node.findFirst({
+          where: {
+            id: String(payload.nodeId),
+            ...(plan.isOwner ? {} : { organizationId: plan.actor.organizationId ?? null }),
+          },
+          select: { id: true },
+        });
+        if (!node) throw new ForbiddenException('Plan target is outside the actor organization');
         const result = await this.configGenerator.applyRevision(String(payload.nodeId));
         return { applied: true, nodeId: payload.nodeId, version: (result as any)?.version ?? null };
       }
       case 'node_restart': {
-        const node = await this.prisma.node.findUnique({ where: { id: String(payload.nodeId) }, select: { address: true, agentUrl: true, agentSecret: true, jumpNodeId: true } });
-        if (!node) throw new NotFoundException('Node not found');
+        const node = await this.prisma.node.findFirst({
+          where: {
+            id: String(payload.nodeId),
+            ...(plan.isOwner ? {} : { organizationId: plan.actor.organizationId ?? null }),
+          },
+          select: { address: true, agentUrl: true, agentSecret: true, jumpNodeId: true, organizationId: true },
+        });
+        if (!node) throw new ForbiddenException('Plan target is outside the actor organization');
         const result = await this.agentClient.restart(node);
         return { restarted: true, nodeId: payload.nodeId, result: result as any };
       }
