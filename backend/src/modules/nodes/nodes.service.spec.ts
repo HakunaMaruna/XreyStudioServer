@@ -1,7 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
+import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { NodeStatus, Role } from '@prisma/client';
 import { NodesService } from './nodes.service';
+
+describe('NodesService register', () => {
+  const actorToken = 'b'.repeat(64);
+  const tokenHash = createHash('sha256').update(actorToken).digest('hex');
+
+  afterEach(() => {
+    delete process.env.ALLOW_PANEL_SELF_AGENT;
+    delete process.env.PANEL_URL;
+  });
+
+  it('refuses to register an agent on the panel host itself', async () => {
+    process.env.PANEL_URL = 'https://panel.example.com';
+    const prisma = {
+      node: {
+        findUnique: jest.fn(async () => ({ id: 'n1', tokenHash })),
+        update: jest.fn(async () => ({})),
+      },
+    };
+    const service = new NodesService(prisma as any, {} as any, {} as any);
+    await expect(service.register({ nodeId: 'n1', address: 'panel.example.com' } as any, actorToken))
+      .rejects.toThrow(BadRequestException);
+    expect(prisma.node.update).not.toHaveBeenCalled();
+  });
+
+  it('allows registering an agent on an unrelated host', async () => {
+    process.env.PANEL_URL = 'https://panel.example.com';
+    const prisma = {
+      node: {
+        findUnique: jest.fn(async () => ({ id: 'n1', tokenHash })),
+        update: jest.fn(async () => ({ id: 'n1', status: NodeStatus.ONLINE })),
+      },
+    };
+    const service = new NodesService(prisma as any, {} as any, {} as any);
+    await expect(service.register({ nodeId: 'n1', address: '203.0.113.10' } as any, actorToken))
+      .resolves.toEqual({ id: 'n1', status: NodeStatus.ONLINE });
+    expect(prisma.node.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'n1' } }));
+  });
+});
 
 describe('NodesService.pings', () => {
   it('returns latency per node and keeps the tenant scope', async () => {

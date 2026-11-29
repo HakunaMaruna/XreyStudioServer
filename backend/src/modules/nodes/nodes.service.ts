@@ -208,6 +208,9 @@ export class NodesService {
 
   async register(dto: RegisterNodeDto, token: string) {
     const node = await this.verifyNodeToken(dto.nodeId, token);
+    // Агент не может быть установлен на хост, где сама панель: защита и для
+    // существующих записей, созданных до внедрения guard.
+    if (dto.address) await assertNotPanelHost(dto.address, 'address');
     return this.prisma.node.update({
       where: { id: node.id },
       data: {
