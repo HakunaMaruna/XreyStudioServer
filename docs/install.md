@@ -282,3 +282,17 @@ bind to `PANEL_BIND_IP` (127.0.0.1 by default).
 - Use `--dry-run` to see all actions without executing them; it still prints the planned steps.
 - Use `--skip-checks` only if you know why the minimum requirements cannot be met.
 - Mode `control` installs the master panel with PowerDNS/store; mode `node` installs only the agent on a remote VPN node; mode `subscription` installs only the public subscription page.
+
+## TLS behaviour at first install
+
+Caddy provisions the certificate automatically in the background when the domain has A/AAAA
+records pointing to the server and ports 80/443 are reachable. The installer checks DNS and
+warns if it does not resolve, but it does not block startup: Caddy retries with exponential
+backoff (up to 1 day between attempts, up to 30 days total) and falls back from Let's Encrypt
+to ZeroSSL. Certificates are stored in the persistent `caddy_data` volume and renewed
+automatically.
+
+**There is no plain-HTTP fallback.** Caddy redirects HTTP to HTTPS with `308`, and without a
+certificate the HTTPS handshake fails — the panel is unreachable until ACME succeeds. If DNS or
+ports are not ready, set them up before installing. For `localhost`, Caddy issues a local
+self-signed certificate, which browsers will flag as untrusted.
