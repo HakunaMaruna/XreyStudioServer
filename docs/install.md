@@ -251,3 +251,34 @@ Node agent API (port 9090) is authenticated by a shared secret, but the port mus
 exposed to the internet. Use `AGENT_ALLOWED_IPS` (comma-separated master/jump node IPs) and a
 host firewall that allows 9090 only from those sources. The panel's own ports 3000/3001/3012
 bind to `PANEL_BIND_IP` (127.0.0.1 by default).
+
+## Tenant panel: step-by-step (what actually happens)
+
+1. Prepare a host: Ubuntu 22.04/24.04 or Debian 12, 2 CPU cores, 2 GB RAM (4 GB recommended), 15 GB free disk, a domain pointed at the server.
+2. Run the installer:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/HakunaMaruna/XreyStudioServer/main/install.sh | bash
+   # or non-interactive:
+   ./install.sh --mode panel --domain panel.example.com --yes
+   ```
+
+3. The script checks CPU/RAM/disk/OS/architecture, asks for the mode and domain (unless flags are used), then shows a summary and asks for confirmation.
+4. It clones a **pinned release tag** (`v2.62.6` by default, override with `--version TAG`) into the current directory. If the tag is unavailable, it falls back to `main`.
+5. It creates `.env` with generated secrets: `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ADMIN_PASSWORD`, `AGENT_TOKEN`, `ALERT_WEBHOOK_TOKEN`, `POSTGRES_PASSWORD`, `UPDATER_TOKEN` and others. `.env` is chmod 600.
+6. It starts PostgreSQL and Redis, builds the backend image and runs `npx prisma db push --skip-generate` — this creates the database schema **before** the API starts. Without this step a fresh install would fail because the bootstrap seed reads the `User` table.
+7. It starts the panel containers (`postgres`, `redis`, `backend`, `frontend` via Caddy dependencies, `caddy`) and installs the `xss` CLI symlink.
+8. Check: `curl http://127.0.0.1:3000/api/health` should return `{"status":"ok",...}`, and `https://<domain>/login` should open.
+
+### Credentials
+
+- Login: `admin@<domain>` (written to `.env` as `ADMIN_EMAIL`).
+- Password: generated randomly and written to **`install-credentials.txt`** in the install directory with mode `0600`. The terminal prints only the path to this file, not the password. Add `--show-password` to print it explicitly.
+- If `.env` already exists, the installer reuses the existing `ADMIN_PASSWORD`/`ADMIN_EMAIL` and does not overwrite them.
+- Change the password immediately after the first login in the panel UI.
+
+### Notes
+
+- Use `--dry-run` to see all actions without executing them; it still prints the planned steps.
+- Use `--skip-checks` only if you know why the minimum requirements cannot be met.
+- Mode `control` installs the master panel with PowerDNS/store; mode `node` installs only the agent on a remote VPN node; mode `subscription` installs only the public subscription page.

@@ -15,6 +15,7 @@ YES=0
 DRY_RUN=0
 SKIP_CHECKS="${SKIP_CHECKS:-0}"
 SHOW_PASSWORD=0
+XSS_VERSION="${XSS_VERSION:-v2.62.7}"
 # Онбординг ноды по SSH (issue #95): без этих флагов поведение прежнее.
 SSH_HOST=""
 SSH_USER=""
@@ -32,6 +33,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --skip-checks) SKIP_CHECKS=1; shift ;;
     --show-password) SHOW_PASSWORD=1; shift ;;
+  --version) XSS_VERSION="${2:-}"; shift 2 ;;
     --ssh-host) [ $# -ge 2 ] || { echo "--ssh-host requires a value" >&2; exit 1; }; SSH_HOST="$2"; shift 2 ;;
     --ssh-user) [ $# -ge 2 ] || { echo "--ssh-user requires a value" >&2; exit 1; }; SSH_USER="$2"; shift 2 ;;
     --ssh-port) [ $# -ge 2 ] || { echo "--ssh-port requires a value" >&2; exit 1; }; SSH_PORT="$2"; shift 2 ;;
@@ -50,6 +52,7 @@ Options:
   --dry-run                                   Print actions without executing
   --skip-checks                               Skip the pre-install server checks
   --show-password                             Print the generated admin password
+  --version TAG                               Release tag to install (default: v2.62.7)
   --ssh-host HOST                             Node mode: install the agent on a
                                               remote host over SSH
   --ssh-user USER                             SSH user for --ssh-host (default: root)
@@ -463,7 +466,11 @@ if command -v docker >/dev/null 2>&1; then say "  ${C_GREEN}✓ Docker $(docker 
 DIR="${INSTALL_DIR:-$PWD}"
 if [ ! -f "$DIR/docker-compose.yml" ]; then
   say "${C_BLUE}▸ $(printf "$(t cloning)" "$DIR")${C_RESET}"
-  run git clone https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"
+  if ! run git clone --branch "$XSS_VERSION" --depth 1 https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"; then
+    rm -rf "$DIR"
+    say "  ${C_YELLOW}Релиз $XSS_VERSION не найден, пробуем main.${C_RESET}"
+    run git clone --depth 1 https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"
+  fi
 else
   say "  ${C_GREEN}✓ $(t repo_present)${C_RESET}"
 fi
@@ -505,7 +512,8 @@ if [ ! -f .env ]; then
     set_env NODE_DNS_ZONE "node.h2onetwork.pro"
     set_env NODE_DNS_TTL "60"
   fi
-  ADMIN_PASSWORD="$ADMIN"; ADMIN_EMAIL="admin@${DOMAIN#https://}"
+  ADMIN_PASSWORD="$ADMIN"; ADMIN_EMAIL="admin@${CLEAN_DOMAIN}"
+  set_env ADMIN_EMAIL "$ADMIN_EMAIL"
 else
   say "  ${C_YELLOW}! $(t env_present)${C_RESET}"
   ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2 || true)"
