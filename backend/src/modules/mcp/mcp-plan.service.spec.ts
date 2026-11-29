@@ -26,7 +26,7 @@ describe('McpPlanService', () => {
     prisma.user.findUnique.mockResolvedValue({ ...target });
     prisma.user.update.mockResolvedValue({ id: target.id, email: target.email, status: UserStatus.DISABLED });
     prisma.auditLog.create.mockResolvedValue({ id: 'audit-1' });
-    service = new McpPlanService(prisma);
+    service = new McpPlanService(prisma, { create: jest.fn(async () => ({ id: 'snap-1' })) } as any, { applyRevision: jest.fn() } as any, { restart: jest.fn() } as any);
   });
 
   const input = {
@@ -137,4 +137,44 @@ describe('McpPlanService', () => {
     ).rejects.toThrow(/ADMIN accounts/);
     expect(prisma.user.update).not.toHaveBeenCalled();
   });
+
+  it('creates a dry-run write plan without touching data, then applies it with a snapshot', async () => {
+    const plan = await service.createWritePlan(admin, {
+      kind: 'update_user',
+      payload: { email: target.email, deviceLimit: 3, idempotencyKey: 'fix-device-limit' },
+      idempotencyKey: 'fix-device-limit',
+    });
+    expect(plan.kind).toBe('update_user');
+    expect(plan.status).toBe('pending');
+    expect(plan.preview).toMatchObject({ action: 'update user', email: target.email });
+    expect(prisma.user.update).not.toHaveBeenCalled();
+
+    const approved = await service.approveWritePlan(admin, { planId: plan.id, approvalToken: APPROVAL_TOKEN });
+    expect(approved.success).toBe(true);
+    expect(prisma.user.update).toHaveBeenCalled();
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'MCP_APPROVE_UPDATE_USER' }),
+    }));
+
+    // Idempotency key returns the already-used plan instead of a duplicate.
+    const again = await service.createWritePlan(admin, {
+      kind: 'update_user', payload: { email: target.email }, idempotencyKey: 'fix-device-limit',
+    });
+    expect(again.id).toBe(plan.id);
+    expect(again.status).toBe('used');
+  });
+
+  it('rejects a write plan outside the actor organization', async () => {
+    const operator: McpActor = { userId: 'op', role: Role.OPERATOR, organizationId: 'org-1' };
+    await expect(service.createWritePlan(operator, {
+      kind: 'create_user', payload: { email: 'x@example.com', organizationId: 'org-2' },
+    })).rejects.toThrow(/outside the actor organization/);
+  });
+
+  it('requires nodes scope for node write plans', async () => {
+    await expect(service.createWritePlan(admin, {
+      kind: 'node_apply', payload: { nodeId: '44c3b3b7-1b17-4303-bb58-77031aa42861' },
+    })).rejects.toThrow(/nodes scope/);
+  });
+
 });

@@ -7,9 +7,12 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, randomUUID, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { Prisma, Role, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SnapshotsService } from '../snapshots/snapshots.service';
+import { ConfigGeneratorService } from '../config/config-generator.service';
+import { AgentClientService } from '../config/agent-client.service';
 
 const PLAN_TTL_MS = 5 * 60 * 1000;
 const MIN_APPROVAL_TOKEN_LENGTH = 16;
@@ -52,9 +55,39 @@ function getApprovalToken(): string | null {
   return token && token.length >= MIN_APPROVAL_TOKEN_LENGTH ? token : null;
 }
 
+export type McpWriteKind =
+  | 'create_user' | 'update_user' | 'create_inbound' | 'update_inbound'
+  | 'create_rule' | 'create_squad' | 'create_template'
+  | 'node_apply' | 'node_restart';
+
+export type McpWritePlan = {
+  id: string;
+  kind: McpWriteKind;
+  actor: { userId: string; email?: string; role: Role };
+  payload: Record<string, unknown>;
+  preview: Record<string, unknown>;
+  idempotencyKey?: string;
+  plannedAt: string;
+  expiresAt: string;
+  status: 'pending' | 'used';
+};
+
+type StoredWritePlan = McpWritePlan & {
+  actorRole: Role;
+  expiresAtMs: number;
+  result?: unknown;
+};
+
+const WRITE_LIMITS = { maxPlansPerActor: 20 } as const;
+
 @Injectable()
 export class McpPlanService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly snapshots: SnapshotsService,
+    private readonly configGenerator: ConfigGeneratorService,
+    private readonly agentClient: AgentClientService,
+  ) {}
 
   private readonly plans = new Map<string, StoredPlan>();
 
@@ -205,4 +238,281 @@ export class McpPlanService {
 
     return { success: true, plan: this.toPublicPlan(plan), user: updated };
   }
+
+  private readonly writePlans = new Map<string, StoredWritePlan>();
+
+  isWritePlan(id: string): boolean { return this.writePlans.has(id); }
+  private readonly idempotency = new Map<string, { result: unknown; at: number }>();
+
+  private safePayload(payload: Record<string, unknown>): Record<string, unknown> {
+    const secretKeys = /pass(word)?|token|secret|key|hash|private/i;
+    return Object.fromEntries(
+      Object.entries(payload).map(([key, value]) => [key, secretKeys.test(key) ? '<redacted>' : value]),
+    );
+  }
+
+  private assertActor(actor: McpActor) {
+    if (!actor?.userId || !actor.role) throw new UnauthorizedException('MCP actor is not authenticated');
+  }
+
+  private assertOrganization(actor: McpActor, payload: Record<string, unknown>) {
+    if (actor.role === Role.ADMIN) return;
+    const organizationId = payload.organizationId ?? null;
+    if (organizationId && organizationId !== actor.organizationId) {
+      throw new ForbiddenException('Plan target is outside the actor organization');
+    }
+  }
+
+  /** Build a dry-run plan. Nothing is written to the database here. */
+  async createWritePlan(
+    actor: McpActor,
+    input: { kind: McpWriteKind; payload: Record<string, unknown>; idempotencyKey?: string },
+  ): Promise<McpWritePlan> {
+    this.assertActor(actor);
+    this.assertOrganization(actor, input.payload);
+    const allowed: McpWriteKind[] = [
+      'create_user', 'update_user', 'create_inbound', 'update_inbound',
+      'create_rule', 'create_squad', 'create_template', 'node_apply', 'node_restart',
+    ];
+    if (!allowed.includes(input.kind)) throw new ForbiddenException('Unsupported plan kind');
+    const pending = [...this.writePlans.values()].filter((plan) => plan.status === 'pending' && plan.actor.userId === actor.userId);
+    if (pending.length >= WRITE_LIMITS.maxPlansPerActor) {
+      throw new ForbiddenException('Too many pending plans; approve or wait for expiry');
+    }
+    const idempotencyKey = input.idempotencyKey?.trim().slice(0, 128) || undefined;
+    if (idempotencyKey) {
+      const seen = this.idempotency.get(`${actor.userId}:${idempotencyKey}`);
+      if (seen && Date.now() - seen.at < 5 * 60 * 1000) {
+        return { ...(seen.result as McpWritePlan), status: 'used' };
+      }
+    }
+
+    const preview = await this.previewWrite(input.kind, input.payload, actor);
+    const now = Date.now();
+    const plan: StoredWritePlan = {
+      id: randomUUID(),
+      kind: input.kind,
+      actor: { userId: actor.userId, email: actor.email, role: actor.role },
+      actorRole: actor.role,
+      payload: input.payload,
+      preview,
+      idempotencyKey,
+      plannedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + PLAN_TTL_MS).toISOString(),
+      expiresAtMs: now + PLAN_TTL_MS,
+      status: 'pending',
+    };
+    this.writePlans.set(plan.id, plan);
+    return this.toWritePublic(plan);
+  }
+
+  private toWritePublic(plan: StoredWritePlan): McpWritePlan {
+    return {
+      id: plan.id, kind: plan.kind, actor: { ...plan.actor },
+      payload: this.safePayload(plan.payload), preview: plan.preview,
+      idempotencyKey: plan.idempotencyKey,
+      plannedAt: plan.plannedAt, expiresAt: plan.expiresAt, status: plan.status,
+    };
+  }
+
+  /** Read-only preview of the planned operation, with no secrets. */
+  private async previewWrite(kind: McpWriteKind, payload: Record<string, unknown>, actor: McpActor) {
+    switch (kind) {
+      case 'create_user':
+        return { action: 'create user', email: String(payload.email || ''), organizationId: payload.organizationId ?? null };
+      case 'update_user': {
+        const user = await this.prisma.user.findUnique({
+          where: { email: String(payload.email || '') },
+          select: { id: true, status: true, deviceLimit: true, trafficLimit: true, role: true },
+        });
+        if (!user) throw new NotFoundException('Plan target user not found');
+        if (user.role === Role.ADMIN) throw new ForbiddenException('ADMIN accounts cannot be changed via MCP');
+        return { action: 'update user', email: payload.email, current: { status: user.status, deviceLimit: user.deviceLimit }, changes: this.safePayload(payload) };
+      }
+      case 'create_inbound':
+        return { action: 'create inbound', tag: payload.tag, protocol: payload.protocol, port: payload.port };
+      case 'update_inbound': {
+        const inbound = await this.prisma.inbound.findUnique({
+          where: { id: String(payload.id || '') },
+          select: { id: true, tag: true, enabled: true, nodeId: true },
+        });
+        if (!inbound) throw new NotFoundException('Plan target inbound not found');
+        return { action: 'update inbound', tag: inbound.tag, changes: this.safePayload(payload) };
+      }
+      case 'create_rule':
+        return { action: 'create rule', name: payload.name, type: payload.type, inboundTag: payload.inboundTag ?? null };
+      case 'create_squad':
+        return { action: 'create squad', name: payload.name, enabled: payload.enabled ?? true };
+      case 'create_template':
+        return { action: 'create subscription template', name: payload.name, title: payload.title };
+      case 'node_apply':
+      case 'node_restart': {
+        if (actor.scope?.nodes !== true) throw new ForbiddenException('nodes scope is required');
+        const node = await this.prisma.node.findFirst({
+          where: {
+            id: String(payload.nodeId || ''),
+            ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }),
+          },
+          select: { id: true, name: true, status: true },
+        });
+        if (!node) throw new NotFoundException('Plan target node not found');
+        return { action: kind === 'node_apply' ? 'apply node config' : 'restart node', node: { id: node.id, name: node.name } };
+      }
+    }
+  }
+
+  /** Apply an approved plan: snapshot first, then execute, then audit. */
+  async approveWritePlan(
+    actor: McpActor,
+    input: { planId: string; approvalToken: string },
+  ): Promise<{ success: true; plan: McpWritePlan; result: Record<string, unknown> }> {
+    this.assertActor(actor);
+    const configuredToken = getApprovalToken();
+    if (!configuredToken) {
+      throw new ServiceUnavailableException({
+        message: 'MCP_APPROVAL_TOKEN must be set and at least 16 characters long to approve plans',
+        code: 'MCP_APPROVAL_TOKEN_MISSING',
+      });
+    }
+    const supplied = Buffer.from(input.approvalToken ?? '', 'utf8');
+    const expected = Buffer.from(configuredToken, 'utf8');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      throw new UnauthorizedException('Invalid approval token');
+    }
+    const plan = this.writePlans.get(input.planId);
+    if (!plan || plan.status !== 'pending') throw new NotFoundException('Plan not found or already used');
+    if (plan.expiresAtMs <= Date.now()) { plan.status = 'used'; throw new ForbiddenException('Plan expired'); }
+    if (plan.actor.userId !== actor.userId || plan.actorRole !== actor.role) {
+      throw new ForbiddenException('Plan belongs to a different MCP actor');
+    }
+    this.assertOrganization(actor, plan.payload);
+
+    // Snapshot before any change; a failed snapshot blocks the operation.
+    const snapshot = await this.snapshots.create({
+      label: `MCP plan ${plan.kind}`,
+      reason: `Remote assistant plan ${plan.id}`,
+      actorId: actor.userId,
+    });
+
+    const result = await this.executeWrite(plan);
+    plan.status = 'used';
+    if (plan.idempotencyKey) {
+      this.idempotency.set(`${actor.userId}:${plan.idempotencyKey}`, { result: plan, at: Date.now() });
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actor.userId,
+        action: `MCP_APPROVE_${plan.kind.toUpperCase()}`,
+        entity: plan.kind.split('_')[1] || 'Panel',
+        entityId: String(result.id || plan.id),
+        metadata: {
+          planId: plan.id,
+          kind: plan.kind,
+          preview: plan.preview,
+          snapshotId: (snapshot as any)?.id || null,
+          actor: `remote-assist:${actor.remoteAssistSessionId || actor.userId}`,
+        } as Prisma.InputJsonValue,
+      },
+    });
+    return { success: true, plan: this.toWritePublic(plan), result: this.safePayload(result) };
+  }
+
+  private async executeWrite(plan: StoredWritePlan): Promise<Record<string, unknown>> {
+    const payload = plan.payload;
+    const organizationId = (payload.organizationId ?? null) as string | null;
+    switch (plan.kind) {
+      case 'create_user': {
+        const user = await this.prisma.user.create({
+          data: {
+            email: String(payload.email).toLowerCase(),
+            passwordHash: randomBytes(32).toString('base64url'),
+            role: Role.USER,
+            status: 'ACTIVE',
+            organizationId,
+            deviceLimit: Number(payload.deviceLimit || 0),
+          },
+          select: { id: true, email: true, status: true },
+        });
+        return { ...user, subscriptionToken: '<redacted>' };
+      }
+      case 'update_user': {
+        const data: Record<string, unknown> = {};
+        for (const key of ['status', 'deviceLimit', 'trafficLimit']) {
+          if (payload[key] !== undefined) data[key] = payload[key];
+        }
+        if (payload.expiresAt !== undefined) data.expiresAt = payload.expiresAt ? new Date(String(payload.expiresAt)) : null;
+        const user = await this.prisma.user.update({
+          where: { email: String(payload.email).toLowerCase() },
+          data: data as Prisma.UserUpdateInput,
+          select: { id: true, email: true, status: true, deviceLimit: true },
+        });
+        return user;
+      }
+      case 'create_inbound': {
+        const inbound = await this.prisma.inbound.create({
+          data: {
+            tag: String(payload.tag),
+            protocol: String(payload.protocol || 'vless'),
+            port: Number(payload.port),
+            nodeId: payload.nodeId ? String(payload.nodeId) : null,
+            enabled: payload.enabled !== false,
+            settings: {},
+          },
+          select: { id: true, tag: true, port: true, protocol: true },
+        });
+        return inbound;
+      }
+      case 'update_inbound': {
+        const inbound = await this.prisma.inbound.update({
+          where: { id: String(payload.id) },
+          data: { enabled: payload.enabled !== false },
+          select: { id: true, tag: true, enabled: true },
+        });
+        return inbound;
+      }
+      case 'create_rule': {
+        const rule = await this.prisma.rule.create({
+          data: {
+            name: String(payload.name || 'MCP rule'),
+            type: String(payload.type || 'domain'),
+            payload: { [String(payload.type || 'domain')]: [String(payload.value || '')] } as Prisma.InputJsonValue,
+            enabled: payload.enabled !== false,
+            organizationId,
+          },
+          select: { id: true, name: true, type: true },
+        });
+        return rule;
+      }
+      case 'create_squad': {
+        const squad = await this.prisma.squad.create({
+          data: { name: String(payload.name), enabled: payload.enabled !== false, organizationId },
+          select: { id: true, name: true, enabled: true },
+        });
+        return squad;
+      }
+      case 'create_template': {
+        const template = await this.prisma.subscriptionTemplate.create({
+          data: {
+            name: String(payload.name),
+            title: String(payload.title || payload.name),
+            enabled: payload.enabled !== false,
+            organizationId,
+          },
+          select: { id: true, name: true, title: true },
+        });
+        return template;
+      }
+      case 'node_apply': {
+        const result = await this.configGenerator.applyRevision(String(payload.nodeId));
+        return { applied: true, nodeId: payload.nodeId, version: (result as any)?.version ?? null };
+      }
+      case 'node_restart': {
+        const node = await this.prisma.node.findUnique({ where: { id: String(payload.nodeId) }, select: { address: true, agentUrl: true, agentSecret: true, jumpNodeId: true } });
+        if (!node) throw new NotFoundException('Node not found');
+        const result = await this.agentClient.restart(node);
+        return { restarted: true, nodeId: payload.nodeId, result: result as any };
+      }
+    }
+  }
+
 }

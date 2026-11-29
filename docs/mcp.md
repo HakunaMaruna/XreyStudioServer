@@ -91,3 +91,18 @@ Without it every request fails with a clear "not configured" error — no data i
   same service. A wrong token leaves the plan pending.
 
 Plans are kept in memory: a panel restart discards them, so an operator must create a fresh plan.
+
+## Owner-approved write plans (extended)
+
+The following `plan_*` tools prepare a change without touching data: `plan_create_user`,
+`plan_update_user`, `plan_create_inbound`, `plan_update_inbound`, `plan_create_rule`,
+`plan_create_squad`, `plan_create_template`, and — only when the remote-assist session has
+`nodes=true` — `plan_node_apply` and `plan_node_restart`.
+
+Each plan returns a human-readable `preview` and is single-use, expires after 5 minutes, is
+limited per actor and supports an optional `idempotencyKey`. Applying requires `approve_plan`
+with the owner-only `MCP_APPROVAL_TOKEN`. Before any change the panel creates a full snapshot;
+if the snapshot fails, the plan is not applied. Every application writes an audit record with
+the plan id, preview and snapshot id. Secrets are never accepted in plan inputs and are redacted
+from previews, responses and audit metadata. Tenant-owned objects are filtered by the actor's
+organization; ADMIN accounts and the actor's own account are protected from status changes.

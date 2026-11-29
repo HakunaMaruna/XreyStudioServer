@@ -225,6 +225,87 @@ export class McpService {
       },
     );
 
+    const planTool = (name: string, description: string, schema: Record<string, any>, kind: string) => {
+      tool(name, { description, inputSchema: schema }, async (args: Record<string, unknown>) => {
+        try {
+          const plan = await this.plans.createWritePlan(actor, {
+            kind: kind as any,
+            payload: { ...args },
+            idempotencyKey: args.idempotencyKey as string | undefined,
+          });
+          return text({ message: 'Plan created. No data was changed. Approve with approve_plan and the owner token.', plan });
+        } catch (error) {
+          return toolError(error);
+        }
+      });
+    };
+
+    const idempotencyField = z.string().min(1).max(128).optional().describe('Optional key to deduplicate identical plans');
+    const orgField = z.string().uuid().optional().nullable().describe('Organization UUID (owner scope only)');
+
+    planTool('plan_create_user', 'Prepare creation of a VPN user (password is generated, subscription key is never returned)', {
+      email: z.string().email().max(320),
+      deviceLimit: z.number().int().min(0).max(1000).optional(),
+      organizationId: orgField,
+      idempotencyKey: idempotencyField,
+    }, 'create_user');
+
+    planTool('plan_update_user', 'Prepare status/limit changes for a user. Never changes role or password.', {
+      email: z.string().email().max(320),
+      status: z.enum([UserStatus.ACTIVE, UserStatus.DISABLED, UserStatus.EXPIRED]).optional(),
+      deviceLimit: z.number().int().min(0).max(1000).optional(),
+      expiresAt: z.string().datetime().optional().nullable(),
+      idempotencyKey: idempotencyField,
+    }, 'update_user');
+
+    planTool('plan_create_inbound', 'Prepare a new VPN inbound (no secrets are accepted)', {
+      tag: z.string().min(1).max(120),
+      protocol: z.enum(['vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http', 'mixed', 'dokodemo-door']),
+      port: z.number().int().min(1).max(65535),
+      nodeId: z.string().uuid().optional(),
+      enabled: z.boolean().optional(),
+      idempotencyKey: idempotencyField,
+    }, 'create_inbound');
+
+    planTool('plan_update_inbound', 'Prepare enabling or disabling an inbound', {
+      id: z.string().uuid(),
+      enabled: z.boolean(),
+      idempotencyKey: idempotencyField,
+    }, 'update_inbound');
+
+    planTool('plan_create_rule', 'Prepare a routing rule', {
+      name: z.string().min(1).max(120),
+      type: z.enum(['domain', 'ip', 'port', 'network', 'inboundTag', 'protocol']),
+      value: z.string().min(1).max(512),
+      organizationId: orgField,
+      idempotencyKey: idempotencyField,
+    }, 'create_rule');
+
+    planTool('plan_create_squad', 'Prepare a client squad', {
+      name: z.string().min(1).max(120),
+      enabled: z.boolean().optional(),
+      organizationId: orgField,
+      idempotencyKey: idempotencyField,
+    }, 'create_squad');
+
+    planTool('plan_create_template', 'Prepare a subscription page template', {
+      name: z.string().min(1).max(120),
+      title: z.string().min(1).max(200).optional(),
+      organizationId: orgField,
+      idempotencyKey: idempotencyField,
+    }, 'create_template');
+
+    if (actor.scope?.nodes === true) {
+      planTool('plan_node_apply', 'Prepare applying a config revision to a node (requires nodes scope)', {
+        nodeId: z.string().uuid(),
+        idempotencyKey: idempotencyField,
+      }, 'node_apply');
+      planTool('plan_node_restart', 'Prepare restarting a node (requires nodes scope)', {
+        nodeId: z.string().uuid(),
+        idempotencyKey: idempotencyField,
+      }, 'node_restart');
+    }
+
     tool(
       'approve_plan',
       {
@@ -237,6 +318,10 @@ export class McpService {
       },
       async (args: { planId: string; approvalToken: string }) => {
         try {
+          if (this.plans.isWritePlan(args.planId)) {
+            const result = await this.plans.approveWritePlan(actor, args);
+            return text({ message: 'Plan approved and applied.', ...result });
+          }
           const result = await this.plans.approveUserStatusPlan(actor, args);
           return text({ message: 'Plan approved and applied.', ...result });
         } catch (error) {

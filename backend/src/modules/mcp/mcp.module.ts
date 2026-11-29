@@ -3,6 +3,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '../config/config.module';
+import { SnapshotsModule } from '../snapshots/snapshots.module';
 import { getJwtSecret } from '../../common/env';
 import { McpController } from './mcp.controller';
 import { McpGuard } from './mcp.guard';
@@ -10,7 +11,7 @@ import { McpPlanService } from './mcp-plan.service';
 import { McpService } from './mcp.service';
 
 @Module({
-  imports: [JwtModule.register({ secret: getJwtSecret() }), ConfigModule],
+  imports: [JwtModule.register({ secret: getJwtSecret() }), ConfigModule, SnapshotsModule],
   controllers: [McpController],
   providers: [McpService, McpPlanService, McpGuard],
   exports: [McpService],
