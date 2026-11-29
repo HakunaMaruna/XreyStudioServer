@@ -13,8 +13,10 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 > pg_dump 16 vs PGlite 19 (в CI проходит). `/work` чистый; proot блокирует запись объектов
 > git — синхронизируйте копированием loose objects из `/tmp/opencode/xss-work-225`.
 
-## Актуальное состояние (2026-11-29, v2.62.3)
+## Актуальное состояние (2026-11-29, v2.62.5)
 
+- **HA на master задеплоен**: `docker-compose.cluster.yml` — `backend` ×2 (`PROCESS_ROLE=api`, имя сохранено для Caddy/frontend/Prometheus), `backend-worker` ×1 (`PROCESS_ROLE=worker`), host-порт 3000 перенесён на worker. Прод: health 200 (внутри и публично), роли `api/api/worker`, у каждой аренды один owner. **Тест HA**: при остановке `xss-backend-2` health остался 200; реплика восстановлена. Loadaverage после рестарта 0.31. Раннбук `docs/cluster-runbook.md`. VPN-ноды (Амстердам/Хельсинки/xorek) не трогались.
+- `29235e3` (v2.62.4): кластер только в CONTROL — `/cluster` и `GET /api/cluster/status` доступны лишь при `PANEL_MODE=control`, тенет-панели не показывают. Unit 71/330.
 - `04901a9`/`b978aee` (v2.62.3): **страница статуса кластера** (`/cluster`, PRO-фича `CLUSTER`) — роль процесса, инстанс, состояние Postgres/Redis, список распределённых аренд (задача/владелец/занято/истекает). Backend `GET /api/cluster/status` (ADMIN) + `cluster.controller.spec.ts` (4 теста). Unit 71/328, frontend build ok.
 - `e60d24a` (v2.62.2): **Этап A кластера завершён** — общий Redis (`SharedRedisService`) для одноразового состояния: nonce telegram-login, link-коды облака, anti-replay nonce удалённого помощника. Telegram-login стал async (`validateLoginToken`/`bindTelegram`/`isLinked`) с локальным fallback без Redis. Unit 70/322 (+`shared-redis.service.spec.ts`), PG e2e cluster+cloud — 8/8.
 - `b18ebb2` (v2.62.1): **кластер как PRO-фича** — `CLUSTER` добавлен в `CloudFeature` (enum, DTO, UI-метки, оверлей «Кластер и HA»). PG e2e cloud+cluster — 8/8.
