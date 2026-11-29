@@ -16,8 +16,10 @@ describe('PaymentsService webhook', () => {
   const prisma: any = {
     payment: {
       findUnique: jest.fn(),
-      update: jest.fn(),
+      updateMany: jest.fn(),
     },
+    subscriptionPlan: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn(), update: jest.fn() },
   };
   const notifications: any = { emit: jest.fn() };
   let service: PaymentsService;
@@ -33,14 +35,10 @@ describe('PaymentsService webhook', () => {
       status: 'pending',
       amount: 10,
       currency: 'usd',
-    });
-    prisma.payment.update.mockResolvedValue({
-      id: 'p1',
-      status: 'paid',
-      amount: 10,
-      currency: 'usd',
       userId: 'user-1',
+      planId: null,
     });
+    prisma.payment.updateMany.mockResolvedValue({ count: 1 });
     service = new PaymentsService(prisma, notifications);
   });
 
@@ -49,8 +47,8 @@ describe('PaymentsService webhook', () => {
     await expect(service.handleWebhook(payload, sign(now, payload))).resolves.toEqual({
       received: true,
     });
-    expect(prisma.payment.update).toHaveBeenCalledWith({
-      where: { id: 'p1' },
+    expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', status: 'pending' },
       data: { status: 'paid', paidAt: expect.any(Date) },
     });
     expect(notifications.emit).toHaveBeenCalledTimes(1);
@@ -85,9 +83,29 @@ describe('PaymentsService webhook', () => {
   });
 
   it('is idempotent for already paid payments', async () => {
-    prisma.payment.findUnique.mockResolvedValue({ id: 'p1', status: 'paid' });
+    prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+    prisma.payment.findUnique.mockResolvedValue({ id: 'p1', status: 'paid', userId: 'user-1' });
     await service.handleWebhook(payload, sign(Math.floor(Date.now() / 1000), payload));
-    expect(prisma.payment.update).not.toHaveBeenCalled();
     expect(notifications.emit).not.toHaveBeenCalled();
+  });
+
+  it('provisions a plan only for the caller that claimed the pending payment', async () => {
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'p1', status: 'pending', amount: 10, currency: 'usd', userId: 'user-1', planId: 'plan-1',
+    });
+    prisma.subscriptionPlan.findUnique.mockResolvedValue({
+      id: 'plan-1', trafficGb: 10, durationDays: 30, deviceLimit: 2,
+    });
+    prisma.user.findUnique.mockResolvedValue({ expiresAt: null });
+    prisma.user.update.mockResolvedValue({ id: 'user-1' });
+    const provision = jest.spyOn(service, 'provisionPlan').mockResolvedValue(undefined);
+
+    prisma.payment.updateMany.mockResolvedValueOnce({ count: 1 });
+    await service.markPaid('p1');
+    prisma.payment.updateMany.mockResolvedValueOnce({ count: 0 });
+    await service.markPaid('p1');
+
+    expect(provision).toHaveBeenCalledTimes(1);
+    expect(notifications.emit).toHaveBeenCalledTimes(1);
   });
 });

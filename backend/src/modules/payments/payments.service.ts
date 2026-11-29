@@ -170,10 +170,19 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUnique({ where: { id } });
     if (!payment) throw new NotFoundException('Payment not found');
     if (payment.status === 'paid') return payment;
-    const updated = await this.prisma.payment.update({
-      where: { id },
-      data: { status: 'paid', paidAt: new Date() },
+
+    // Claim the transition with a conditional update: only the caller that
+    // flips pending -> paid may provision the plan or emit the notification.
+    // A retried/concurrent webhook sees count 0 and becomes a no-op.
+    const paidAt = new Date();
+    const claimed = await this.prisma.payment.updateMany({
+      where: { id, status: 'pending' },
+      data: { status: 'paid', paidAt },
     });
+    if (claimed.count !== 1) {
+      return (await this.prisma.payment.findUnique({ where: { id } })) ?? payment;
+    }
+    const updated = { ...payment, status: 'paid', paidAt };
 
     if (payment.planId) {
       const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: payment.planId } });

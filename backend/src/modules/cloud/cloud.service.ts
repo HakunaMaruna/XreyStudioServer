@@ -84,13 +84,24 @@ export class CloudService {
 
   private async credit(accountId: string, amount: Prisma.Decimal.Value, reason: string, refId?: string) {
     return this.prisma.$transaction(async (tx) => {
-      const account = await tx.cloudAccount.findUnique({ where: { id: accountId } });
-      if (!account) throw new NotFoundException('Account not found');
+      if (refId) {
+        const existing = await tx.cloudLedger.findFirst({ where: { refId } });
+        if (existing) return existing;
+      }
       const delta = new Prisma.Decimal(amount);
-      const balanceAfter = account.balance.add(delta);
-      await tx.cloudAccount.update({ where: { id: accountId }, data: { balance: balanceAfter } });
+      // Atomic increment: the UPDATE takes a row lock, so concurrent credits
+      // cannot overwrite each other with a stale balance computed in Node.
+      const claimed = await tx.cloudAccount.updateMany({
+        where: { id: accountId },
+        data: { balance: { increment: delta } },
+      });
+      if (claimed.count !== 1) throw new NotFoundException('Account not found');
+      const account = await tx.cloudAccount.findUnique({
+        where: { id: accountId }, select: { balance: true },
+      });
+      if (!account) throw new NotFoundException('Account not found');
       return tx.cloudLedger.create({
-        data: { accountId, delta, currency: 'RUB', reason, refId: refId || null, balanceAfter },
+        data: { accountId, delta, currency: 'RUB', reason, refId: refId || null, balanceAfter: account.balance },
       });
     });
   }
@@ -98,14 +109,25 @@ export class CloudService {
   /** Списать с баланса; отрицательный баланс не допускается. */
   private async debit(accountId: string, amount: Prisma.Decimal.Value, reason: string, refId?: string) {
     return this.prisma.$transaction(async (tx) => {
-      const account = await tx.cloudAccount.findUnique({ where: { id: accountId } });
-      if (!account) throw new NotFoundException('Account not found');
+      if (refId) {
+        const existing = await tx.cloudLedger.findFirst({ where: { refId } });
+        if (existing) return existing;
+      }
       const delta = new Prisma.Decimal(amount).negated();
-      const balanceAfter = account.balance.add(delta);
-      if (balanceAfter.isNegative()) throw new BadRequestException('Insufficient balance');
-      await tx.cloudAccount.update({ where: { id: accountId }, data: { balance: balanceAfter } });
+      const required = delta.negated();
+      // Guard the UPDATE itself: the database checks the balance while holding
+      // the row lock, so two concurrent debits cannot both spend the same funds.
+      const claimed = await tx.cloudAccount.updateMany({
+        where: { id: accountId, balance: { gte: required } },
+        data: { balance: { decrement: required } },
+      });
+      if (claimed.count !== 1) throw new BadRequestException('Insufficient balance');
+      const account = await tx.cloudAccount.findUnique({
+        where: { id: accountId }, select: { balance: true },
+      });
+      if (!account) throw new NotFoundException('Account not found');
       return tx.cloudLedger.create({
-        data: { accountId, delta, currency: 'RUB', reason, refId: refId || null, balanceAfter },
+        data: { accountId, delta, currency: 'RUB', reason, refId: refId || null, balanceAfter: account.balance },
       });
     });
   }
@@ -195,8 +217,14 @@ export class CloudService {
       where: { OR: [{ externalId: paymentId }, { id: orderId }] },
     });
     if (!known || known.status === 'paid') return { received: true };
-    await this.prisma.cloudPayment.update({ where: { id: known.id }, data: { status: 'paid', paidAt: new Date() } });
-    await this.credit(known.accountId, known.amount, 'top-up', known.id);
+    // Only the webhook that claims pending -> paid credits the balance.
+    const claimed = await this.prisma.cloudPayment.updateMany({
+      where: { id: known.id, status: 'pending' },
+      data: { status: 'paid', paidAt: new Date() },
+    });
+    if (claimed.count === 1) {
+      await this.credit(known.accountId, known.amount, 'top-up', known.id);
+    }
     return { received: true };
   }
 
@@ -207,14 +235,12 @@ export class CloudService {
     let feature = dto.feature;
     let days = dto.days;
     let price: Prisma.Decimal | null = null;
-    let planCode: string | null = null;
 
     if (dto.planId) {
       const plan = await this.prisma.cloudPlan.findUnique({ where: { id: dto.planId } });
       if (!plan || !plan.enabled) throw new NotFoundException('Plan not found');
       price = plan.price;
       days = plan.durationDays;
-      planCode = plan.code;
       if (!feature) {
         const features = Array.isArray(plan.features) ? (plan.features as string[]) : [];
         feature = (features[0] as CloudFeature) || undefined;
@@ -224,7 +250,9 @@ export class CloudService {
     if (!days || days < 1 || days > 3650) throw new BadRequestException('Invalid duration');
     if (!price) throw new BadRequestException('price is required');
 
-    await this.debit(accountId, price, `PRO ${feature}`, planCode || null);
+    // refId is unique in the ledger and reserved for provider webhooks;
+    // repeated purchases of the same plan are separate debits, not retries.
+    await this.debit(accountId, price, `PRO ${feature}`);
 
     const current = await this.prisma.cloudEntitlement.findFirst({
       where: { accountId, feature, expiresAt: { gt: new Date() } },
