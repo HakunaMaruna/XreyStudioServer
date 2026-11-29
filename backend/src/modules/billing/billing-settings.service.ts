@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { lookup } from 'dns/promises';
+import { isIP } from 'net';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -60,7 +62,7 @@ export class BillingSettingsService {
   async set(values: Partial<Record<BillingKey, string>>) {
     for (const [key, value] of Object.entries(values)) {
       if (!BILLING_KEYS.includes(key as BillingKey)) continue;
-      if (key === 'ROLLYPAY_BASE_URL' && value && !this.safePublicUrl(value)) {
+      if (key === 'ROLLYPAY_BASE_URL' && value && !(await this.safePublicUrl(value))) {
         throw new BadRequestException('Base URL must be a public https URL');
       }
       if (!value) {
@@ -76,13 +78,43 @@ export class BillingSettingsService {
     return this.configured();
   }
 
-  // The base URL is called server-side, so reject anything that is not a public
-  // https endpoint (no localhost, private ranges or embedded credentials).
-  private safePublicUrl(value: string): boolean {
+  // The base URL is called server-side with a global API key, so reject
+  // anything that is not a public https endpoint. DNS is resolved here and
+  // every returned address must be public; encoded/numeric IP forms are
+  // rejected before resolution because they bypass hostname checks.
+  private async safePublicUrl(value: string): Promise<boolean> {
     let url: URL;
     try { url = new URL(value); } catch { return false; }
     if (url.protocol !== 'https:' || url.username || url.password) return false;
-    const host = url.hostname.toLowerCase();
-    return !(/^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.6[4-9]\.|0\.0\.0\.0|::1|\[::1\]|fc|fd|fe80)/.test(host) || host.endsWith('.local'));
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host || host === 'localhost' || host.endsWith('.local')) return false;
+    if (isIP(host)) return false;
+    if (/^[0-9xXa-fA-F.]+$/.test(host)) return false;
+
+    let addresses: { address: string }[];
+    try {
+      addresses = await lookup(host, { all: true });
+    } catch {
+      return false;
+    }
+    return addresses.length > 0 && addresses.every((entry) => this.isPublicAddress(entry.address));
+  }
+
+  private isPublicAddress(address: string): boolean {
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+    const ip = mapped ? mapped[1] : address;
+    if (ip.includes(':')) {
+      const lower = ip.toLowerCase();
+      return lower !== '::1' && !/^f[cd]|fe[89ab]/.test(lower);
+    }
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    return true;
   }
 }
