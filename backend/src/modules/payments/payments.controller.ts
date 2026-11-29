@@ -19,6 +19,7 @@ import { AuthGuard } from '@nestjs/passport';
 import type { Request } from 'express';
 import { Role } from '@prisma/client';
 import { sendCsv } from '../../common/csv';
+import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CreatePaymentDto, CreatePlanDto, UpdatePlanDto } from './dto/payment.dto';
@@ -39,37 +40,41 @@ export class PaymentsController {
 
   @Get('export.csv')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN)
-  async export(@Query() query: { from?: string; to?: string }, @Res() res: any) {
-    sendCsv(res, 'payments.csv', await this.service.exportCsv(query));
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  async export(
+    @Query() query: { from?: string; to?: string },
+    @CurrentUser() user: AuthUser,
+    @Res() res: any,
+  ) {
+    sendCsv(res, 'payments.csv', await this.service.exportCsv(query, user));
   }
 
   @Get()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN)
-  list() {
-    return this.service.list();
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  list(@CurrentUser() user: AuthUser) {
+    return this.service.list(user);
   }
 
   @Get('plans')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN)
-  plans() {
-    return this.service.plans();
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  plans(@CurrentUser() user: AuthUser) {
+    return this.service.plans(user);
   }
 
   @Post('plans')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN)
-  createPlan(@Body() body: CreatePlanDto) {
-    return this.service.createPlan(body);
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  createPlan(@Body() body: CreatePlanDto, @CurrentUser() user: AuthUser) {
+    return this.service.createPlan(body, user);
   }
 
   @Patch('plans/:id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN)
-  updatePlan(@Param('id') id: string, @Body() body: UpdatePlanDto) {
-    return this.service.updatePlan(id, body);
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  updatePlan(@Param('id') id: string, @Body() body: UpdatePlanDto, @CurrentUser() user: AuthUser) {
+    return this.service.updatePlan(id, body, user);
   }
 
   @Post()

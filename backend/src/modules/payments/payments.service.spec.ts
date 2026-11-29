@@ -51,7 +51,7 @@ describe('PaymentsService webhook', () => {
     });
     expect(prisma.payment.update).toHaveBeenCalledWith({
       where: { id: 'p1' },
-      data: { status: 'paid' },
+      data: { status: 'paid', paidAt: expect.any(Date) },
     });
     expect(notifications.emit).toHaveBeenCalledTimes(1);
     const [event, options, organizationId] = notifications.emit.mock.calls[0];

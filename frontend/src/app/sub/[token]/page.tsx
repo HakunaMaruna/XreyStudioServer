@@ -287,6 +287,23 @@ export default function SubscriptionPage() {
         <div className="rounded-lg border border-brand/30 bg-brand/10 px-4 py-3 text-xs text-fg">{settings.announcement}</div>
       )}
 
+      <Card>
+        <SectionTitle title={t.accountRenew} subtitle={t.pricingSubtitle} />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] text-muted">{t.accountSubtitle}</p>
+          </div>
+          <a href={`/pricing?token=${token}`}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-brand/40 bg-brand-soft px-4 py-2 text-xs font-medium text-brand transition hover:brightness-110">
+            <Icon name="zap" size={14} /> {t.accountRenew}
+          </a>
+          <a href={`/account?token=${token}`}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 px-4 py-2 text-xs font-medium text-fg transition hover:border-brand/40">
+            <Icon name="users" size={14} /> {t.accountTitle}
+          </a>
+        </div>
+      </Card>
+
       <Card className="overflow-hidden">
         <div className="grid gap-5 p-5 sm:grid-cols-3">
           <div>

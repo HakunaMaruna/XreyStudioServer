@@ -13,6 +13,7 @@ DOMAIN=""
 LANG_CODE=""
 YES=0
 DRY_RUN=0
+SKIP_CHECKS="${SKIP_CHECKS:-0}"
 # Онбординг ноды по SSH (issue #95): без этих флагов поведение прежнее.
 SSH_HOST=""
 SSH_USER=""
@@ -28,6 +29,7 @@ while [ $# -gt 0 ]; do
     --lang|--language) LANG_CODE="${2:-}"; shift 2 ;;
     --yes|-y) YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --skip-checks) SKIP_CHECKS=1; shift ;;
     --ssh-host) [ $# -ge 2 ] || { echo "--ssh-host requires a value" >&2; exit 1; }; SSH_HOST="$2"; shift 2 ;;
     --ssh-user) [ $# -ge 2 ] || { echo "--ssh-user requires a value" >&2; exit 1; }; SSH_USER="$2"; shift 2 ;;
     --ssh-port) [ $# -ge 2 ] || { echo "--ssh-port requires a value" >&2; exit 1; }; SSH_PORT="$2"; shift 2 ;;
@@ -44,6 +46,7 @@ Options:
   --lang en|ru                                Installer language
   --yes, -y                                   Skip confirmations
   --dry-run                                   Print actions without executing
+  --skip-checks                               Skip the pre-install server checks
   --ssh-host HOST                             Node mode: install the agent on a
                                               remote host over SSH
   --ssh-user USER                             SSH user for --ssh-host (default: root)
@@ -304,6 +307,69 @@ say "  $(t panel_url):  ${C_BOLD}$PANEL_URL${C_RESET}"
 if [ "$MODE" = "node" ]; then say "  $(t node_id):    ${C_BOLD}$NODE_ID${C_RESET}"; fi
 say "  $(t dry_run):    ${C_BOLD}$DRY_RUN${C_RESET}"
 line
+
+# ---------- проверка минимальных требований ----------
+checkmsg() {
+  if [ "${LANG_CODE:-}" = "en" ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
+}
+
+check_requirements() {
+  if [ "$SKIP_CHECKS" = "1" ]; then
+    say "  ${C_YELLOW}$(checkmsg 'Проверка требований пропущена (--skip-checks).' 'Requirements check skipped (--skip-checks).')${C_RESET}"
+    return 0
+  fi
+
+  local min_cores=2 min_mem=2048 min_disk=15 rec_mem=4096
+  case "$MODE" in
+    node|subscription) min_cores=1; min_mem=512; min_disk=5; rec_mem=1024 ;;
+  esac
+
+  local cores mem_mb disk_gb
+  cores="$(nproc 2>/dev/null || echo 1)"
+  mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)"
+  disk_gb="$(df -PB1 "$PWD" 2>/dev/null | awk 'NR==2 {print int($4/1073741824)}')"
+  disk_gb="${disk_gb:-0}"
+
+  say "${C_BLUE}▸ $(checkmsg 'Проверка системных требований' 'Checking system requirements')${C_RESET}"
+  say "  CPU: ${cores} $(checkmsg 'ядер' 'cores') (min ${min_cores})"
+  say "  RAM: ${mem_mb} MB (min ${min_mem} MB, $(checkmsg 'рекомендуется' 'recommended') ${rec_mem} MB)"
+  say "  $(checkmsg 'Свободно на диске' 'Free disk'): ${disk_gb} GB (min ${min_disk} GB)"
+
+  local failed=0
+  [ "$cores" -ge "$min_cores" ] || { say "  ${C_RED}$(checkmsg 'Недостаточно CPU.' 'Not enough CPU.') ${C_RESET}"; failed=1; }
+  [ "$mem_mb" -ge "$min_mem" ] || { say "  ${C_RED}$(checkmsg 'Недостаточно RAM.' 'Not enough RAM.') ${C_RESET}"; failed=1; }
+  [ "$disk_gb" -ge "$min_disk" ] || { say "  ${C_RED}$(checkmsg 'Недостаточно места на диске.' 'Not enough free disk space.') ${C_RESET}"; failed=1; }
+  if [ "$mem_mb" -gt 0 ] && [ "$mem_mb" -lt "$rec_mem" ]; then
+    say "  ${C_YELLOW}$(checkmsg 'Мало RAM: сборка образов может упасть. Рекомендуется' 'Low RAM: image builds may fail. Recommended') ${rec_mem} MB.${C_RESET}"
+  fi
+
+  if [ -r /etc/os-release ]; then
+    local os_id os_version
+    os_id="$(. /etc/os-release; printf '%s' "$ID")"
+    os_version="$(. /etc/os-release; printf '%s' "$VERSION_ID")"
+    case "$os_id" in
+      ubuntu|debian) say "  OS: ${os_id} ${os_version}" ;;
+      *) say "  ${C_YELLOW}$(checkmsg 'Непроверенная ОС' 'Untested OS'): ${os_id} ${os_version}. Ubuntu 22.04/24.04 или Debian 12.${C_RESET}" ;;
+    esac
+  fi
+  case "$(uname -m)" in
+    x86_64|aarch64|armv7l) ;;
+    *) say "  ${C_YELLOW}$(checkmsg 'Непроверенная архитектура' 'Untested architecture'): $(uname -m)${C_RESET}" ;;
+  esac
+
+  if ! command -v docker >/dev/null 2>&1; then
+    say "  ${C_YELLOW}$(checkmsg 'Docker не установлен — установщик поставит его.' 'Docker is missing — the installer will install it.')${C_RESET}"
+  fi
+
+  if [ "$failed" -eq 1 ] && [ "$DRY_RUN" -ne 1 ]; then
+    say "  ${C_RED}$(checkmsg 'Минимальные требования не выполнены. Установка прервана.' 'Minimum requirements not met. Installation aborted.')${C_RESET}"
+    say "  ${C_DIM}$(checkmsg 'Повторите с --skip-checks, если вы уверены.' 'Use --skip-checks if you know what you are doing.')${C_RESET}"
+    exit 1
+  fi
+  line
+}
+
+check_requirements
 
 if ! confirm "$(t proceed)"; then say "$(t cancelled)"; exit 0; fi
 

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsBoolean, IsInt, IsOptional, IsPositive, IsString, MinLength } from 'class-validator';
+import {
+  ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsPositive, IsString,
+  Max, MaxLength, Min, MinLength,
+} from 'class-validator';
 
 export class CreatePaymentDto {
   @IsString()
   userId: string;
 
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   amount: number;
 
@@ -26,9 +29,13 @@ export class CreatePaymentDto {
 export class CreatePlanDto {
   @IsString()
   @MinLength(1)
+  @MaxLength(120)
   name: string;
 
-  @IsInt()
+  @IsOptional() @IsString() @MaxLength(400) description?: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   price: number;
 
   @IsInt()
@@ -38,29 +45,27 @@ export class CreatePlanDto {
   @IsInt()
   @IsPositive()
   durationDays: number;
+
+  @IsOptional() @IsInt() @Min(0) @Max(10000) deviceLimit?: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(200, { each: true }) features?: string[];
+  @IsOptional() @IsBoolean() highlight?: boolean;
+  @IsOptional() @IsInt() @Min(-1000) @Max(1000) sortOrder?: number;
 }
 
 export class UpdatePlanDto {
-  @IsOptional()
-  @IsString()
-  @MinLength(1)
-  name?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(120) name?: string;
+  @IsOptional() @IsString() @MaxLength(400) description?: string;
 
   @IsOptional()
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   price?: number;
 
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  trafficGb?: number;
-
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  durationDays?: number;
-
-  @IsOptional()
-  @IsBoolean()
-  enabled?: boolean;
+  @IsOptional() @IsInt() @IsPositive() trafficGb?: number;
+  @IsOptional() @IsInt() @IsPositive() durationDays?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) deviceLimit?: number;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(200, { each: true }) features?: string[];
+  @IsOptional() @IsBoolean() highlight?: boolean;
+  @IsOptional() @IsInt() @Min(-1000) @Max(1000) sortOrder?: number;
+  @IsOptional() @IsBoolean() enabled?: boolean;
 }

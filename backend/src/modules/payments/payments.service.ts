@@ -7,8 +7,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { NotificationEvent, UserStatus } from '@prisma/client';
+import { NotificationEvent, Role, UserStatus } from '@prisma/client';
 import { toCsv } from '../../common/csv';
+import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -19,16 +20,22 @@ export class PaymentsService {
     private notifications: NotificationsService,
   ) {}
 
-  list() {
+  private tenantWhere(actor?: AuthUser) {
+    if (!actor || actor.role === Role.ADMIN) return {};
+    return { user: { organizationId: actor.organizationId || '__none__' } };
+  }
+
+  list(actor?: AuthUser) {
     return this.prisma.payment.findMany({
+      where: this.tenantWhere(actor),
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: { plan: true },
     });
   }
 
-  async exportCsv(params: { from?: string; to?: string }) {
-    const where: any = {};
+  async exportCsv(params: { from?: string; to?: string }, actor?: AuthUser) {
+    const where: any = { ...this.tenantWhere(actor) };
     const from = params.from ? new Date(params.from) : null;
     const to = params.to ? new Date(params.to) : null;
     if (from && !Number.isNaN(from.getTime())) where.createdAt = { ...(where.createdAt || {}), gte: from };
@@ -55,23 +62,67 @@ export class PaymentsService {
     );
   }
 
-  plans() {
-    return this.prisma.subscriptionPlan.findMany({ orderBy: { createdAt: 'desc' } });
+  plans(actor?: AuthUser) {
+    if (!actor || actor.role === Role.ADMIN) {
+      return this.prisma.subscriptionPlan.findMany({ orderBy: { createdAt: 'desc' } });
+    }
+    return this.prisma.subscriptionPlan.findMany({
+      where: { organizationId: actor.organizationId || '__none__' },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
-  createPlan(data: { name: string; price: number; trafficGb: number; durationDays: number }) {
+  createPlan(
+    data: { name: string; price: number; trafficGb: number; durationDays: number; description?: string; features?: unknown; deviceLimit?: number; highlight?: boolean; sortOrder?: number },
+    actor?: AuthUser,
+  ) {
+    const organizationId = actor && actor.role !== Role.ADMIN ? (actor.organizationId || null) : null;
     return this.prisma.subscriptionPlan.create({
       data: {
         name: data.name,
         price: data.price,
         trafficGb: data.trafficGb,
         durationDays: data.durationDays,
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.features !== undefined ? { features: data.features as any } : {}),
+        ...(data.deviceLimit !== undefined ? { deviceLimit: data.deviceLimit } : {}),
+        ...(data.highlight !== undefined ? { highlight: data.highlight } : {}),
+        ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
+        organizationId,
       },
     });
   }
 
-  updatePlan(id: string, data: Partial<{ name: string; price: number; trafficGb: number; durationDays: number; enabled: boolean }>) {
-    return this.prisma.subscriptionPlan.update({ where: { id }, data });
+  private async ownedPlan(id: string, actor?: AuthUser) {
+    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id } });
+    if (!plan) throw new NotFoundException('Plan not found');
+    if (actor && actor.role !== Role.ADMIN && (plan.organizationId || null) !== (actor.organizationId || null)) {
+      throw new NotFoundException('Plan not found');
+    }
+    return plan;
+  }
+
+  async updatePlan(
+    id: string,
+    data: Partial<{ name: string; price: number; trafficGb: number; durationDays: number; enabled: boolean; description: string | null; features: unknown; deviceLimit: number; highlight: boolean; sortOrder: number }>,
+    actor?: AuthUser,
+  ) {
+    await this.ownedPlan(id, actor);
+    return this.prisma.subscriptionPlan.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.price !== undefined ? { price: data.price } : {}),
+        ...(data.trafficGb !== undefined ? { trafficGb: data.trafficGb } : {}),
+        ...(data.durationDays !== undefined ? { durationDays: data.durationDays } : {}),
+        ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.features !== undefined ? { features: data.features as any } : {}),
+        ...(data.deviceLimit !== undefined ? { deviceLimit: data.deviceLimit } : {}),
+        ...(data.highlight !== undefined ? { highlight: data.highlight } : {}),
+        ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
+      },
+    });
   }
 
   async create(
@@ -121,23 +172,12 @@ export class PaymentsService {
     if (payment.status === 'paid') return payment;
     const updated = await this.prisma.payment.update({
       where: { id },
-      data: { status: 'paid' },
+      data: { status: 'paid', paidAt: new Date() },
     });
 
     if (payment.planId) {
       const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: payment.planId } });
-      if (plan) {
-        const expiresAt = new Date(Date.now() + plan.durationDays * 86_400_000);
-        await this.prisma.user.update({
-          where: { id: payment.userId },
-          data: {
-            status: UserStatus.ACTIVE,
-            trafficLimit: BigInt(plan.trafficGb) * 1024n ** 3n,
-            trafficUsed: 0n,
-            expiresAt,
-          },
-        });
-      }
+      if (plan) await this.provisionPlan(payment.userId, plan);
     }
 
     const amount = updated.amount.toString();
@@ -151,6 +191,27 @@ export class PaymentsService {
       },
     }, updated.userId);
     return updated;
+  }
+
+  /**
+   * Apply a plan's limits to a user. Renewals extend the existing expiry from
+   * whichever is later (now or the current expiry) so buying early never loses
+   * days; traffic is reset to the plan quota and the account is activated.
+   */
+  async provisionPlan(userId: string, plan: { trafficGb: number; durationDays: number; deviceLimit: number }) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { expiresAt: true } });
+    const base = user?.expiresAt && user.expiresAt.getTime() > Date.now() ? user.expiresAt.getTime() : Date.now();
+    const expiresAt = new Date(base + plan.durationDays * 86_400_000);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        status: UserStatus.ACTIVE,
+        trafficLimit: BigInt(plan.trafficGb) * 1024n ** 3n,
+        trafficUsed: 0n,
+        expiresAt,
+        ...(plan.deviceLimit >= 0 ? { deviceLimit: plan.deviceLimit } : {}),
+      },
+    });
   }
 
   private verifyStripeSignature(payload: Buffer | undefined, header: string | undefined) {

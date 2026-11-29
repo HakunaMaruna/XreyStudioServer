@@ -29,6 +29,7 @@ model Organization {
   reverseTunnels        ReverseTunnel[]
   vpnApps               VpnApp[]
   chains                ProxyChain[]
+  plans                 SubscriptionPlan[]
 }
 
 model User {
@@ -64,6 +65,7 @@ model User {
   chainBindings          ChainBinding[]
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
+  BillingSubscription    BillingSubscription[]
 
   @@index([organizationId])
   @@index([organizationId, createdAt, id])
@@ -335,31 +337,71 @@ model AuditLog {
 }
 
 model Payment {
-  id         String            @id @default(uuid())
-  userId     String
-  user       User              @relation(fields: [userId], references: [id])
-  planId     String?
-  plan       SubscriptionPlan? @relation(fields: [planId], references: [id])
-  amount     Decimal           @db.Decimal(10, 2)
-  currency   String            @default("USD")
-  status     String
-  provider   String
-  externalId String?
-  createdAt  DateTime          @default(now())
+  id           String               @id @default(uuid())
+  userId       String
+  user         User                 @relation(fields: [userId], references: [id])
+  planId       String?
+  plan         SubscriptionPlan?    @relation(fields: [planId], references: [id])
+  amount       Decimal              @db.Decimal(12, 2)
+  currency     String               @default("RUB")
+  status       String
+  provider     String
+  externalId   String?
+  planSnapshot Json?
+  paidAt       DateTime?
+  refundedAt   DateTime?
+  createdAt    DateTime             @default(now())
+  subscription BillingSubscription?
 
   @@index([userId])
   @@index([planId])
+  @@index([externalId])
 }
 
 model SubscriptionPlan {
-  id           String    @id @default(uuid())
-  name         String
-  price        Decimal   @db.Decimal(10, 2)
-  trafficGb    Int
-  durationDays Int
-  enabled      Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  payments     Payment[]
+  id             String                @id @default(uuid())
+  name           String
+  description    String?
+  price          Decimal               @db.Decimal(12, 2)
+  currency       String                @default("RUB")
+  trafficGb      Int
+  durationDays   Int
+  deviceLimit    Int                   @default(0)
+  features       Json?
+  highlight      Boolean               @default(false)
+  sortOrder      Int                   @default(0)
+  enabled        Boolean               @default(true)
+  organizationId String?
+  organization   Organization?         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime              @default(now())
+  payments       Payment[]
+  subscriptions  BillingSubscription[]
+
+  @@index([organizationId, enabled])
+}
+
+// Автопродление через RollyPay: одна привязка счёта клиента и её дебеты.
+model BillingSubscription {
+  id            String            @id @default(uuid())
+  userId        String
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId        String?
+  plan          SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  provider      String            @default("rollypay")
+  externalId    String?           @unique
+  state         String
+  amount        Decimal           @db.Decimal(12, 2)
+  currency      String            @default("RUB")
+  periodDays    Int
+  nextChargeAt  DateTime?
+  lastPaymentId String?           @unique
+  lastPayment   Payment?          @relation(fields: [lastPaymentId], references: [id], onDelete: SetNull)
+  stoppedAt     DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([state, nextChargeAt])
 }
 
 model UserTraffic {

@@ -12,16 +12,23 @@ import { Badge, Button, Card, Field, Modal, PageHeader } from '../../components/
 type PlanRow = {
   id: string;
   name: string;
+  description: string | null;
   price: string | number;
   trafficGb: number;
   durationDays: number;
+  deviceLimit: number;
+  features: string[] | null;
+  highlight: boolean;
+  sortOrder: number;
   enabled: boolean;
   createdAt: string;
 };
 
 type NumInput = number | '';
 const toNum = (value: string): NumInput => (value === '' ? '' : Number(value));
-const emptyForm: { name: string; price: NumInput; trafficGb: NumInput; durationDays: NumInput } = { name: '', price: 10, trafficGb: 100, durationDays: 30 };
+const emptyForm: { name: string; description: string; price: NumInput; trafficGb: NumInput; durationDays: NumInput; deviceLimit: NumInput; features: string; highlight: boolean; sortOrder: NumInput } = {
+  name: '', description: '', price: 10, trafficGb: 100, durationDays: 30, deviceLimit: 0, features: '', highlight: false, sortOrder: 0,
+};
 
 export default function PlansPage() {
   const { t } = useLang();
@@ -59,7 +66,18 @@ export default function PlansPage() {
     setBusy(true);
     setModalError('');
     try {
-      await api.post('/api/payments/plans', form);
+      const payload = {
+        name: form.name,
+        description: form.description || undefined,
+        price: Number(form.price) || 0,
+        trafficGb: Number(form.trafficGb) || 0,
+        durationDays: Number(form.durationDays) || 0,
+        deviceLimit: Number(form.deviceLimit) || 0,
+        highlight: form.highlight,
+        sortOrder: Number(form.sortOrder) || 0,
+        features: form.features.split('\n').map((line) => line.trim()).filter(Boolean),
+      };
+      await api.post('/api/payments/plans', payload);
       setForm(emptyForm);
       setOpen(false);
       setNotice(t.saved);
@@ -93,9 +111,14 @@ export default function PlansPage() {
           </div>
         ),
       },
-      { accessorKey: 'price', header: t.price, cell: ({ row }) => <span className="font-medium text-fg tabular-nums">{Number(row.original.price).toFixed(2)}</span> },
+      { accessorKey: 'price', header: t.price, cell: ({ row }) => <span className="font-medium text-fg tabular-nums">{Number(row.original.price).toFixed(2)} ₽</span> },
       { accessorKey: 'trafficGb', header: t.trafficGb, cell: ({ row }) => <span className="text-xs text-muted tabular-nums">{row.original.trafficGb} GB</span> },
       { accessorKey: 'durationDays', header: t.durationDays, cell: ({ row }) => <span className="text-xs text-muted tabular-nums">{row.original.durationDays}</span> },
+      {
+        accessorKey: 'highlight',
+        header: t.pricingPopular,
+        cell: ({ row }) => row.original.highlight ? <Badge tone="brand">{t.pricingPopular}</Badge> : <span className="text-subtle">—</span>,
+      },
       {
         accessorKey: 'enabled',
         header: t.enabled,
@@ -165,11 +188,23 @@ export default function PlansPage() {
         <form id="plan-form" onSubmit={create} className="space-y-4">
           {modalError && <div role="alert" className="flex items-center gap-2 rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger"><Icon name="alert" size={15} /> {modalError}</div>}
           <Field label={t.name}><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field" required /></Field>
+          <Field label={t.planDescription}><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="field" /></Field>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t.price}><input type="number" min={0} step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: toNum(e.target.value) })} className="field" required /></Field>
             <Field label={t.trafficGb}><input type="number" min={1} value={form.trafficGb} onChange={(e) => setForm({ ...form, trafficGb: toNum(e.target.value) })} className="field" required /></Field>
             <Field label={t.durationDays}><input type="number" min={1} value={form.durationDays} onChange={(e) => setForm({ ...form, durationDays: toNum(e.target.value) })} className="field" required /></Field>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t.planDeviceLimit}><input type="number" min={0} value={form.deviceLimit} onChange={(e) => setForm({ ...form, deviceLimit: toNum(e.target.value) })} className="field" /></Field>
+            <Field label={t.planSortOrder}><input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: toNum(e.target.value) })} className="field" /></Field>
+          </div>
+          <Field label={t.planFeatures} hint={t.planFeaturesHint}>
+            <textarea value={form.features} onChange={(e) => setForm({ ...form, features: e.target.value })} className="field min-h-24" />
+          </Field>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" checked={form.highlight} onChange={(e) => setForm({ ...form, highlight: e.target.checked })} />
+            {t.planHighlight}
+          </label>
         </form>
       </Modal>
     </>

@@ -1,8 +1,12 @@
 # Installation Guide
 
 ## Requirements
-- Ubuntu/Debian
-- Docker + Docker Compose
+- Ubuntu 22.04/24.04 or Debian 12 (amd64/arm64)
+- Docker + Docker Compose plugin
+- Panel/control/all-in-one: 2 CPU cores, 2 GB RAM (4 GB recommended), 15 GB free disk
+- Node/subscription: 1 CPU core, 512 MB RAM (1 GB recommended), 5 GB free disk
+
+`install.sh` checks CPU, RAM, free disk, OS and architecture before installation and aborts below the minimum. Use `--skip-checks` (or `SKIP_CHECKS=1`) to override; `--dry-run` only reports.
 
 ## Modes
 - panel: panel only

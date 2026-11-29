@@ -131,9 +131,18 @@ XreyStudioServer/
 
 ### Requirements
 
-- Ubuntu 22.04/24.04 or Debian 12
+- Ubuntu 22.04/24.04 or Debian 12, amd64/arm64
 - Docker and Docker Compose plugin
 - Domain name pointed to the server (for automatic TLS)
+
+Minimum server size (checked by `install.sh` before installation):
+
+| Mode | CPU | RAM | Disk |
+|---|---|---|---|
+| panel / control / all-in-one | 2 cores | 2 GB (4 GB recommended) | 15 GB |
+| node / subscription | 1 core | 512 MB (1 GB recommended) | 5 GB |
+
+The installer refuses to continue below the minimum; use `--skip-checks` to override.
 
 ### Install
 
