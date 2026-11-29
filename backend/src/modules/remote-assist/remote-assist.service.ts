@@ -8,6 +8,7 @@ import { Prisma, Role } from '@prisma/client';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
+import { SharedRedisService } from '../../common/shared-redis.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
@@ -35,6 +36,7 @@ export class RemoteAssistService {
     private readonly settings: SettingsService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly redis: SharedRedisService,
   ) {}
 
   private async config() {
@@ -239,11 +241,16 @@ export class RemoteAssistService {
     if (existing) return { status: 'queued', requestId: dto.requestId };
 
     const now = Date.now();
-    for (const [nonce, seenAt] of this.seenNonces) {
-      if (now - seenAt > REPLAY_WINDOW_MS) this.seenNonces.delete(nonce);
+    // Replay guard: shared Redis across replicas, local map as single-node fallback.
+    const claimed = (await this.redis?.claimOnce(`xss:ra:nonce:${dto.nonce}`, REPLAY_WINDOW_MS)) ?? null;
+    if (claimed === false) throw new BadRequestException('Replayed request nonce');
+    if (claimed === null) {
+      for (const [nonce, seenAt] of this.seenNonces) {
+        if (now - seenAt > REPLAY_WINDOW_MS) this.seenNonces.delete(nonce);
+      }
+      if (this.seenNonces.has(dto.nonce)) throw new BadRequestException('Replayed request nonce');
+      this.seenNonces.set(dto.nonce, now);
     }
-    if (this.seenNonces.has(dto.nonce)) throw new BadRequestException('Replayed request nonce');
-    this.seenNonces.set(dto.nonce, now);
 
     await assertPublicHttpsUrl(dto.callbackUrl, 'callbackUrl');
     await assertPublicHttpsUrl(dto.tenantPanelUrl, 'tenantPanelUrl');

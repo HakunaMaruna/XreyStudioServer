@@ -7,6 +7,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { PrismaModule } from './prisma/prisma.service';
 import { PasswordModule } from './common/password.module';
 import { ClusterModule } from './common/cluster.module';
+import { SharedRedisModule } from './common/shared-redis.service';
 import { RedisThrottlerStorage } from './common/redis-throttler.storage';
 import { SeedService } from './common/seed.service';
 import { AuthModule } from './modules/auth/auth.module';
@@ -73,6 +74,7 @@ import { CloudModule } from './modules/cloud/cloud.module';
     PrismaModule,
     PasswordModule,
     ClusterModule,
+    SharedRedisModule,
     AuthModule,
     UsersModule,
     NodesModule,

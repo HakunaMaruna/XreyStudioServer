@@ -101,7 +101,7 @@ export class TelegramBotService {
       case '/help':
         return 'Commands: /start link account, /status check link, /help this help.';
       case '/status':
-        return this.login.isLinked(telegramId)
+        return (await this.login.isLinked(telegramId))
           ? 'Your Telegram account is linked.'
           : 'Your Telegram account is not linked. Use /start.';
       default:

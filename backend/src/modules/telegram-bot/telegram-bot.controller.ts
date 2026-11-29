@@ -47,7 +47,7 @@ export class TelegramBotController {
 
   /** Redeems a one-time signed token issued by /start. */
   @Get('login/validate')
-  validate(@Query('token') token: unknown): { telegramId: number } {
+  validate(@Query('token') token: unknown): Promise<{ telegramId: number }> {
     return this.login.validateLoginToken(token);
   }
 
@@ -55,7 +55,7 @@ export class TelegramBotController {
   @Post('login/bind')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.USER)
-  bind(@Body() body: BindDto, @CurrentUser() user: AuthUser): { linked: true; telegramId: number } {
+  bind(@Body() body: BindDto, @CurrentUser() user: AuthUser): Promise<{ linked: true; telegramId: number }> {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new ForbiddenException('Invalid bind request');
     }

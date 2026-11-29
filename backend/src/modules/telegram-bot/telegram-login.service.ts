@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
+import { SharedRedisService } from '../../common/shared-redis.service';
 import { getJwtSecret } from '../../common/env';
 
 export const LOGIN_TOKEN_TTL_MS = 10 * 60 * 1000;
@@ -22,12 +23,18 @@ interface PendingLogin {
   expiresAt: number;
 }
 
-/** Stateless signed login links with in-process one-time nonce tracking. */
+/**
+ * Stateless signed login links. One-time nonces and pending logins are shared
+ * through Redis when configured (correct across cluster replicas), with an
+ * in-memory fallback for single-node installs.
+ */
 @Injectable()
 export class TelegramLoginService {
   private readonly usedNonces = new Map<string, number>();
   private readonly pendingLogins = new Map<number, PendingLogin>();
   private readonly bindings = new Map<number, string>();
+
+  constructor(@Optional() private readonly redis?: SharedRedisService) {}
 
   /** Signs a short-lived, single-use login token for a Telegram user id. */
   createLoginToken(telegramId: number, now = Date.now()): string {
@@ -49,7 +56,7 @@ export class TelegramLoginService {
    * Verifies the HMAC, expiry and one-time nonce, then records a pending login.
    * Only the Telegram id is returned; panel identity is established by bind().
    */
-  validateLoginToken(token: unknown): { telegramId: number } {
+  async validateLoginToken(token: unknown): Promise<{ telegramId: number }> {
     if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH ||
         !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
       throw new BadRequestException('Invalid login token');
@@ -72,16 +79,27 @@ export class TelegramLoginService {
     if (payload.exp <= now || payload.exp > now + LOGIN_TOKEN_TTL_MS) {
       throw new UnauthorizedException('Login token expired');
     }
-    this.sweep(this.usedNonces, now);
-    if (this.usedNonces.has(payload.n)) {
+
+    // Cluster-wide one-time claim; falls back to the in-process map when Redis is off.
+    const ttl = payload.exp - now;
+    const claimed = (await this.redis?.claimOnce(`xss:tg:nonce:${payload.n}`, ttl)) ?? null;
+    if (claimed === false) {
       throw new UnauthorizedException('Login token already used');
     }
+    if (claimed === null) {
+      this.sweep(this.usedNonces, now);
+      if (this.usedNonces.has(payload.n)) {
+        throw new UnauthorizedException('Login token already used');
+      }
+    }
 
-    // Check and mark in one synchronous step: a token can only be redeemed once.
     this.trimStore(this.usedNonces);
     this.usedNonces.set(payload.n, payload.exp);
     this.trimStore(this.pendingLogins);
     this.pendingLogins.set(payload.tg, { nonce: payload.n, expiresAt: payload.exp });
+    if (this.redis?.isEnabled()) {
+      await this.redis.set(`xss:tg:pending:${payload.tg}`, payload.n, ttl);
+    }
     return { telegramId: payload.tg };
   }
 
@@ -89,7 +107,7 @@ export class TelegramLoginService {
    * Links a validated Telegram id to the authenticated panel user.
    * userId comes from the JWT session, never from the request body.
    */
-  bindTelegram(telegramId: unknown, userId: unknown): { linked: true; telegramId: number } {
+  async bindTelegram(telegramId: unknown, userId: unknown): Promise<{ linked: true; telegramId: number }> {
     if (!Number.isSafeInteger(telegramId) || (telegramId as number) <= 0) {
       throw new BadRequestException('Invalid Telegram user id');
     }
@@ -97,23 +115,38 @@ export class TelegramLoginService {
       throw new UnauthorizedException('Authenticated user required');
     }
     const id = telegramId as number;
-    const existing = this.bindings.get(id);
+    const now = Date.now();
+
+    const sharedBinding = await this.redis?.get(`xss:tg:bind:${id}`);
+    const existing = sharedBinding || this.bindings.get(id);
     if (existing && existing !== userId) {
       throw new ForbiddenException('Telegram id is linked to another account');
     }
-    const now = Date.now();
-    this.sweep(this.pendingLogins, now, (entry) => entry.expiresAt);
-    const pending = this.pendingLogins.get(id);
-    if (!pending || pending.expiresAt <= now || !this.usedNonces.has(pending.nonce)) {
+
+    // A fresh login token must have been validated recently (shared or local).
+    const sharedPending = await this.redis?.get(`xss:tg:pending:${id}`);
+    let fresh = false;
+    if (sharedPending) {
+      fresh = (await this.redis?.exists(`xss:tg:nonce:${sharedPending}`)) === true;
+    } else {
+      this.sweep(this.pendingLogins, now, (entry) => entry.expiresAt);
+      const pending = this.pendingLogins.get(id);
+      fresh = Boolean(pending && pending.expiresAt > now && this.usedNonces.has(pending.nonce));
+      if (fresh) this.pendingLogins.delete(id);
+    }
+    if (!fresh) {
       throw new UnauthorizedException('Telegram id was not validated by a fresh login token');
     }
-    this.pendingLogins.delete(id);
+
     this.bindings.set(id, userId);
+    if (this.redis?.isEnabled()) await this.redis.set(`xss:tg:bind:${id}`, userId, 365 * 86_400_000);
     return { linked: true, telegramId: id };
   }
 
-  isLinked(telegramId: number): boolean {
-    return Number.isSafeInteger(telegramId) && this.bindings.has(telegramId);
+  async isLinked(telegramId: number): Promise<boolean> {
+    if (!Number.isSafeInteger(telegramId)) return false;
+    const shared = await this.redis?.get(`xss:tg:bind:${telegramId}`);
+    return Boolean(shared) || this.bindings.has(telegramId);
   }
 
   private parsePayload(value: unknown): LoginPayload {

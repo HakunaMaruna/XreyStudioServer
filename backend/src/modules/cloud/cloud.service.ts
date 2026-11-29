@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { CloudFeature, Prisma } from '@prisma/client';
 import { createHmac, randomBytes, randomUUID } from 'crypto';
 import { PasswordService } from '../../common/password.service';
+import { SharedRedisService } from '../../common/shared-redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RollyPayClient } from '../billing/rollypay.client';
 
@@ -32,6 +33,7 @@ export class CloudService {
     private readonly passwords: PasswordService,
     private readonly jwt: JwtService,
     private readonly rollypay: RollyPayClient,
+    private readonly redis: SharedRedisService,
   ) {}
 
   isEnabled() {
@@ -289,24 +291,40 @@ export class CloudService {
   // ------------------------------------------------------------------ linking
 
   /** Одноразовый код для привязки установки к аккаунту. */
-  createLinkCode(accountId: string, installationId: string) {
+  async createLinkCode(accountId: string, installationId: string) {
     const code = randomBytes(24).toString('base64url');
+    const payload = JSON.stringify({ accountId, installationId });
+    // Shared Redis survives across replicas; local map is the single-node fallback.
+    await this.redis.set(`xss:cloud:link:${code}`, payload, LINK_TTL_MS);
     this.linkCodes.set(code, { code, accountId, installationId, expiresAt: Date.now() + LINK_TTL_MS });
-    // Opportunistic cleanup.
     for (const [key, value] of this.linkCodes) if (value.expiresAt < Date.now()) this.linkCodes.delete(key);
     return { code, expiresIn: Math.floor(LINK_TTL_MS / 1000), accountId };
   }
 
   /** Обмен кода на привязку + подписанный entitlement (вызывает tenant). */
   async claimLink(code: string, installationId: string, panelUrl?: string) {
-    const entry = this.linkCodes.get(code);
-    if (!entry || entry.expiresAt < Date.now() || entry.installationId !== installationId) {
-      throw new BadRequestException('Invalid or expired link code');
+    // Prefer Redis: the code may have been issued by another replica.
+    let accountId: string | null = null;
+    const shared = await this.redis.get(`xss:cloud:link:${code}`);
+    if (shared) {
+      try {
+        const parsed = JSON.parse(shared) as { accountId: string; installationId: string };
+        if (parsed.installationId === installationId) accountId = parsed.accountId;
+      } catch { accountId = null; }
+      // One-time: delete regardless so a replay cannot succeed twice.
+      await this.redis.del(`xss:cloud:link:${code}`);
     }
-    this.linkCodes.delete(code);
+    if (!accountId) {
+      const entry = this.linkCodes.get(code);
+      if (!entry || entry.expiresAt < Date.now() || entry.installationId !== installationId) {
+        throw new BadRequestException('Invalid or expired link code');
+      }
+      accountId = entry.accountId;
+      this.linkCodes.delete(code);
+    }
     await this.prisma.cloudLink.upsert({
-      where: { accountId_installationId: { accountId: entry.accountId, installationId } },
-      create: { accountId: entry.accountId, installationId, panelUrl: panelUrl || null, lastSeenAt: new Date() },
+      where: { accountId_installationId: { accountId, installationId } },
+      create: { accountId, installationId, panelUrl: panelUrl || null, lastSeenAt: new Date() },
       update: { panelUrl: panelUrl || null, lastSeenAt: new Date() },
     });
     return { linked: true, entitlement: await this.signedEntitlement(installationId) };

@@ -53,28 +53,29 @@ describe('TelegramBotController', () => {
     expect(spy).toHaveBeenCalledWith(body);
   });
 
-  it('validates tokens and binds using the session user id', () => {
+  it('validates tokens and binds using the session user id', async () => {
     const token = login.createLoginToken(TELEGRAM_ID);
-    expect(controller.validate(token)).toEqual({ telegramId: TELEGRAM_ID });
-    expect(() => controller.validate(token)).toThrow(/already used/);
-    expect(controller.bind({ telegramId: TELEGRAM_ID }, { userId: 'user-1', email: 'u@e.com', role: 'USER' }))
-      .toEqual({ linked: true, telegramId: TELEGRAM_ID });
-    expect(login.isLinked(TELEGRAM_ID)).toBe(true);
+    await expect(controller.validate(token)).resolves.toEqual({ telegramId: TELEGRAM_ID });
+    await expect(controller.validate(token)).rejects.toThrow(/already used/);
+    await expect(controller.bind({ telegramId: TELEGRAM_ID }, { userId: 'user-1', email: 'u@e.com', role: 'USER' }))
+      .resolves.toEqual({ linked: true, telegramId: TELEGRAM_ID });
+    await expect(login.isLinked(TELEGRAM_ID)).resolves.toBe(true);
   });
 
-  it('cannot bind a Telegram id supplied by an untrusted client without a token', () => {
-    expect(() =>
+  it('cannot bind a Telegram id supplied by an untrusted client without a token', async () => {
+    await expect(
       controller.bind({ telegramId: TELEGRAM_ID }, { userId: 'user-1', email: 'u@e.com', role: 'USER' }),
-    ).toThrow(UnauthorizedException);
-    expect(login.isLinked(TELEGRAM_ID)).toBe(false);
+    ).rejects.toThrow(UnauthorizedException);
+    await expect(login.isLinked(TELEGRAM_ID)).resolves.toBe(false);
   });
 
-  it('rejects an unauthenticated or malformed bind request', () => {
+  it('rejects an unauthenticated or malformed bind request', async () => {
     const token = login.createLoginToken(TELEGRAM_ID);
-    login.validateLoginToken(token);
+    await login.validateLoginToken(token);
     const user = { userId: 'user-1', email: 'u@e.com', role: 'USER' };
-    expect(() => controller.bind({ telegramId: TELEGRAM_ID }, { ...user, userId: '' })).toThrow(UnauthorizedException);
-    expect(() => controller.bind({ telegramId: 1.5 }, user)).toThrow();
+    await expect(controller.bind({ telegramId: TELEGRAM_ID }, { ...user, userId: '' })).rejects.toThrow(UnauthorizedException);
+    await expect(controller.bind({ telegramId: 1.5 }, user)).rejects.toThrow();
+    // A malformed body is rejected synchronously, before any await.
     expect(() => controller.bind(null as never, user)).toThrow();
   });
 });

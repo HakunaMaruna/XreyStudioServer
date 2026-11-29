@@ -64,7 +64,7 @@ describe('TelegramBotService', () => {
     expect(body.chat_id).toBe(TELEGRAM_ID);
     expect(body.text).toMatch(/Login token \(valid 10 min\): ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/);
     const token = body.text.split(': ')[1];
-    expect(login.validateLoginToken(token)).toEqual({ telegramId: TELEGRAM_ID });
+    await expect(login.validateLoginToken(token)).resolves.toEqual({ telegramId: TELEGRAM_ID });
   });
 
   it('never sends a bot token or webhook secret in replies', async () => {
@@ -81,13 +81,13 @@ describe('TelegramBotService', () => {
     const fetchFn = mockFetch();
     expect(await service.handleUpdate(update('/status'), fetchFn)).toBe(true);
     expect(JSON.parse(fetchFn.mock.calls[0][1].body).text).toMatch(/not linked/i);
-    expect(login.isLinked(TELEGRAM_ID)).toBe(false);
+    await expect(login.isLinked(TELEGRAM_ID)).resolves.toBe(false);
   });
 
   it('reports linked status after bind', async () => {
     const token = login.createLoginToken(TELEGRAM_ID);
-    login.validateLoginToken(token);
-    login.bindTelegram(TELEGRAM_ID, 'user-1');
+    await login.validateLoginToken(token);
+    await login.bindTelegram(TELEGRAM_ID, 'user-1');
     const fetchFn = mockFetch();
     await service.handleUpdate(update('/status'), fetchFn);
     expect(JSON.parse(fetchFn.mock.calls[0][1].body).text).toMatch(/is linked/i);
