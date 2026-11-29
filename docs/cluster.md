@@ -182,6 +182,12 @@
 12. PowerDNS на Postgres (PRO DNS в кластере).
 13. Автоматика: drain узла, rolling restart, проверка кворума.
 
+### Реализовано из Этапа C
+
+- **Страница `/cluster`** (PRO): роль процесса, инстанс, `Postgres`/`Redis`, таблица
+  распределённых аренд (задача, владелец, занято/свободно, истекает). Backend
+  `GET /api/cluster/status` (ADMIN, `modules/cluster`).
+
 ## 6. Кластер как PRO
 
 - **Free**: одиночная установка (`PROCESS_ROLE=all`), локальный том, один Caddy.

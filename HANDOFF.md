@@ -13,8 +13,9 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 > pg_dump 16 vs PGlite 19 (в CI проходит). `/work` чистый; proot блокирует запись объектов
 > git — синхронизируйте копированием loose objects из `/tmp/opencode/xss-work-225`.
 
-## Актуальное состояние (2026-11-29, v2.62.2)
+## Актуальное состояние (2026-11-29, v2.62.3)
 
+- `04901a9`/`b978aee` (v2.62.3): **страница статуса кластера** (`/cluster`, PRO-фича `CLUSTER`) — роль процесса, инстанс, состояние Postgres/Redis, список распределённых аренд (задача/владелец/занято/истекает). Backend `GET /api/cluster/status` (ADMIN) + `cluster.controller.spec.ts` (4 теста). Unit 71/328, frontend build ok.
 - `e60d24a` (v2.62.2): **Этап A кластера завершён** — общий Redis (`SharedRedisService`) для одноразового состояния: nonce telegram-login, link-коды облака, anti-replay nonce удалённого помощника. Telegram-login стал async (`validateLoginToken`/`bindTelegram`/`isLinked`) с локальным fallback без Redis. Unit 70/322 (+`shared-redis.service.spec.ts`), PG e2e cluster+cloud — 8/8.
 - `b18ebb2` (v2.62.1): **кластер как PRO-фича** — `CLUSTER` добавлен в `CloudFeature` (enum, DTO, UI-метки, оверлей «Кластер и HA»). PG e2e cloud+cluster — 8/8.
 - `0da2b88` (v2.62.0): **подготовка к кластеру (Этап A)**. `PROCESS_ROLE=all|api|worker` (`common/cluster.service.ts`); `ClusterLockService` на таблице `ClusterLock` (compare-and-set аренды) — планировщики (`reports`, `health-checks`, `telemetry`, `cheburcheck`, `billing recurring`) и сидеры (`geodata`, `user-groups`, bootstrap admin) выполняются «не более одного»; `panel-settings.json` → БД (`PanelSettings`) с одноразовым импортом; батч-ingest трафика (было N+1); overlay `docker-compose.cluster.yml` (api N реплик + worker). Локально проверено: api-роль не запускает планировщики, два worker'а берут один owner на лок (`ownerId` уникален), настройки в БД. E2E `cluster` — 3/3. Док `docs/cluster.md`.
