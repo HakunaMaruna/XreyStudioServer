@@ -5,11 +5,12 @@ import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SettingsModule } from '../settings/settings.module';
 import { PrismaModule } from '../../prisma/prisma.service';
+import { EntitlementModule } from '../cloud/entitlement.module';
 import { RemoteAssistController } from './remote-assist.controller';
 import { RemoteAssistService } from './remote-assist.service';
 
 @Module({
-  imports: [PrismaModule, SettingsModule, NotificationsModule, AuditModule],
+  imports: [PrismaModule, SettingsModule, NotificationsModule, AuditModule, EntitlementModule],
   controllers: [RemoteAssistController],
   providers: [RemoteAssistService],
   exports: [RemoteAssistService],

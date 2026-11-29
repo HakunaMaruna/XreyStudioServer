@@ -11,6 +11,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CloudFeatureGuard, RequireFeature } from '../cloud/cloud-feature.guard';
 import { BillingService } from './billing.service';
 import { BillingSettingsService } from './billing-settings.service';
 import { PublicCheckoutDto } from './dto/billing.dto';
@@ -18,10 +19,12 @@ import { UpdateBillingSettingsDto } from './dto/billing-settings.dto';
 
 /** Public storefront + RollyPay webhook: no JWT, protected by throttle and HMAC. */
 @Controller()
+@UseGuards(CloudFeatureGuard)
 export class BillingPublicController {
   constructor(private readonly service: BillingService) {}
 
   @Get('public/plans')
+  @RequireFeature('BILLING')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   plans(@Query() query: { org?: string; token?: string }) {
     return this.service.listPublicPlans({ orgSlug: query.org, token: query.token });
@@ -29,12 +32,14 @@ export class BillingPublicController {
 
   @Post('billing/checkout')
   @HttpCode(200)
+  @RequireFeature('BILLING')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   checkout(@Body() body: PublicCheckoutDto, @Req() req: Request) {
     return this.service.checkout(body, req.ip);
   }
 
   @Get('billing/my')
+  @RequireFeature('BILLING')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   my(@Query('token') token: string) {
     return this.service.myBilling(String(token || ''));
@@ -42,6 +47,7 @@ export class BillingPublicController {
 
   @Post('billing/cancel')
   @HttpCode(200)
+  @RequireFeature('BILLING')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   cancel(@Body() body: { token?: string }) {
     return this.service.cancelRecurring(String(body?.token || ''));
@@ -60,7 +66,8 @@ export class BillingPublicController {
 
 /** Panel-side view of auto-renewals. */
 @Controller('billing')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, CloudFeatureGuard)
+@RequireFeature('BILLING')
 @Roles(Role.ADMIN, Role.OPERATOR)
 export class BillingAdminController {
   constructor(

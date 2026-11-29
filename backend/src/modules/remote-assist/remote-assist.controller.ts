@@ -9,6 +9,7 @@ import type { Request } from 'express';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CloudFeatureGuard, RequireFeature } from '../cloud/cloud-feature.guard';
 import {
   ApproveRequestDto, AssistantMessageDto, CreateRemoteAssistSessionDto, RemoteAssistRequestDto, SendMessageDto,
 } from './dto/remote-assist.dto';
@@ -60,14 +61,16 @@ export class RemoteAssistController {
 
   // ---- Tenant view ----
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, CloudFeatureGuard)
+  @RequireFeature('ASSIST')
   @Roles(Role.ADMIN, Role.OPERATOR)
   @Post('sessions')
   create(@Body() body: CreateRemoteAssistSessionDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
     return this.service.create(body, user, req.ip);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, CloudFeatureGuard)
+  @RequireFeature('ASSIST')
   @Roles(Role.ADMIN, Role.OPERATOR)
   @Get('sessions')
   sessions(@CurrentUser() user: AuthUser) {

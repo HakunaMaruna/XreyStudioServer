@@ -55,6 +55,7 @@ import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { ResilienceModule } from './modules/resilience/resilience.module';
 import { UserGroupsModule } from './modules/user-groups/user-groups.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { CloudModule } from './modules/cloud/cloud.module';
 
 @Module({
   imports: [
@@ -116,6 +117,7 @@ import { BillingModule } from './modules/billing/billing.module';
     ResilienceModule,
     UserGroupsModule,
     BillingModule,
+    CloudModule,
   ],
   providers: [
     SeedService,

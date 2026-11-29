@@ -131,6 +131,12 @@ export default function LoginPage() {
               {t.signIn}
             </Button>
 
+            {process.env.NEXT_PUBLIC_CLOUD_URL && (
+              <a href="/cloud/login" className="flex w-full items-center justify-center gap-2 rounded-lg border border-brand/40 bg-brand-soft px-3 py-2 text-xs font-medium text-brand transition hover:brightness-110">
+                <Icon name="sparkles" size={14} /> {t.cloudLoginOrRegister}
+              </a>
+            )}
+
             <div className="flex items-center gap-3 py-1">
               <span className="h-px flex-1 bg-line" />
               <span className="text-[11px] text-subtle">{t.secureAccess}</span>

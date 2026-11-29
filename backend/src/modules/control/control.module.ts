@@ -9,9 +9,10 @@ import { DnsSettingsService } from './dns-settings.service';
 import { DnsAdminService } from './dns-admin.service';
 import { DnsController } from './dns.controller';
 import { PluginsModule } from '../plugins/plugins.module';
+import { EntitlementModule } from '../cloud/entitlement.module';
 
 @Module({
-  imports: [ApiTokensModule, PluginsModule],
+  imports: [ApiTokensModule, PluginsModule, EntitlementModule],
   controllers: [ControlController, DnsController],
   providers: [ControlService, PowerDnsService, DnsSettingsService, DnsAdminService],
   exports: [ControlService, PowerDnsService, DnsSettingsService, DnsAdminService],

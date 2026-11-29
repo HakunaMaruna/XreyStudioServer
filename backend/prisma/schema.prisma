@@ -909,6 +909,121 @@ model PluginPolicy {
   updatedAt     DateTime @updatedAt
 }
 
+enum CloudFeature {
+  BILLING
+  DNS
+  DOMAINS
+  ASSIST
+}
+
+enum CloudAccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+// Облачный аккаунт владельца панели: живёт на master (CONTROL) панели.
+model CloudAccount {
+  id           String             @id @default(uuid())
+  email        String             @unique
+  passwordHash String
+  name         String?
+  status       CloudAccountStatus @default(ACTIVE)
+  balance      Decimal            @default(0) @db.Decimal(12, 2)
+  entitlements CloudEntitlement[]
+  ledger       CloudLedger[]
+  payments     CloudPayment[]
+  links        CloudLink[]
+  messages     CloudMessage[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+}
+
+// Баланс-леджер: каждое пополнение/списание с итоговым балансом.
+model CloudLedger {
+  id           String       @id @default(uuid())
+  accountId    String
+  account      CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  delta        Decimal      @db.Decimal(12, 2)
+  currency     String       @default("RUB")
+  reason       String
+  refId        String?
+  balanceAfter Decimal      @db.Decimal(12, 2)
+  createdAt    DateTime     @default(now())
+
+  @@index([accountId, createdAt])
+}
+
+// Пополнение баланса (checkout RollyPay).
+model CloudPayment {
+  id         String       @id @default(uuid())
+  accountId  String
+  account    CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  amount     Decimal      @db.Decimal(12, 2)
+  currency   String       @default("RUB")
+  provider   String       @default("rollypay")
+  status     String
+  externalId String?      @unique
+  paidAt     DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([accountId])
+}
+
+// PRO-тарифы облака.
+model CloudPlan {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  price        Decimal  @db.Decimal(12, 2)
+  currency     String   @default("RUB")
+  durationDays Int
+  features     Json?
+  enabled      Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+// Активная PRO-фича аккаунта до указанного срока.
+model CloudEntitlement {
+  id        String       @id @default(uuid())
+  accountId String
+  account   CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  feature   CloudFeature
+  planId    String?
+  expiresAt DateTime
+  createdAt DateTime     @default(now())
+
+  @@index([accountId, feature])
+}
+
+// Связь облачного аккаунта с установкой панели (tenant).
+model CloudLink {
+  id             String       @id @default(uuid())
+  accountId      String
+  account        CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  installationId String
+  panelUrl       String?
+  label          String?
+  lastSeenAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([accountId, installationId])
+  @@index([installationId])
+}
+
+// Переписка клиента с вендором в личном кабинете.
+model CloudMessage {
+  id         String       @id @default(uuid())
+  accountId  String
+  account    CloudAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  authorType String
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([accountId, createdAt])
+}
+
 enum StorePluginStatus {
   DRAFT
   REVIEW

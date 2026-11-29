@@ -26,6 +26,8 @@ export function middleware(req: NextRequest) {
     pathname.startsWith('/docs/') ||
     pathname === '/pricing' ||
     pathname === '/account' ||
+    pathname === '/cloud/login' ||
+    pathname.startsWith('/cloud/') ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml'
   ) {

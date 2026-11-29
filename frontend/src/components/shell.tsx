@@ -151,6 +151,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         title: t.access,
         items: [
           { href: '/users', label: t.users, icon: 'users' },
+          { href: '/cloud-users', label: t.cloudUsers, icon: 'sparkles' },
           { href: '/organizations', label: t.organizations, icon: 'shield' },
           { href: '/api-tokens', label: t.apiTokens, icon: 'key' },
       { href: '/config-profiles', label: t.configProfiles, icon: 'sliders' },

@@ -7,6 +7,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { CloudFeatureGuard, RequireFeature } from '../cloud/cloud-feature.guard';
 import { DnsAdminService } from './dns-admin.service';
 import {
   CreateDnssecKeyDto, CreateZoneDto, SetDnssecDto, SetRecordDto,
@@ -14,7 +15,8 @@ import {
 } from './dto/dns-admin.dto';
 
 @Controller('dns')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, CloudFeatureGuard)
+@RequireFeature('DNS')
 @Roles(Role.ADMIN)
 export class DnsController {
   constructor(private readonly service: DnsAdminService) {}
