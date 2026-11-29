@@ -15,7 +15,9 @@ describe('McpPlanService', () => {
   };
 
   const prisma: any = {
-    user: { findUnique: jest.fn(), update: jest.fn() },
+    user: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+    payment: { create: jest.fn() },
+    plugin: { update: jest.fn() },
     auditLog: { create: jest.fn() },
     subscriptionPlan: { create: jest.fn() },
     backupSettings: { upsert: jest.fn() },
@@ -28,7 +30,7 @@ describe('McpPlanService', () => {
     prisma.user.findUnique.mockResolvedValue({ ...target });
     prisma.user.update.mockResolvedValue({ id: target.id, email: target.email, status: UserStatus.DISABLED });
     prisma.auditLog.create.mockResolvedValue({ id: 'audit-1' });
-    service = new McpPlanService(prisma, { create: jest.fn(async () => ({ id: 'snap-1' })) } as any, { applyRevision: jest.fn() } as any, { restart: jest.fn() } as any);
+    service = new McpPlanService(prisma, { create: jest.fn(async () => ({ id: 'snap-1' })) } as any, { applyRevision: jest.fn() } as any, { restart: jest.fn() } as any, { update: jest.fn(async () => ({})) } as any);
   });
 
   const input = {
@@ -207,6 +209,7 @@ describe('McpPlanService', () => {
       { create: jest.fn(async () => { throw new Error('pg_dump failed'); }) } as any,
       { applyRevision: jest.fn() } as any,
       { restart: jest.fn() } as any,
+      { update: jest.fn() } as any,
     );
     const plan = await failing.createWritePlan(admin, {
       kind: 'backup_settings', payload: { enabled: true, intervalHours: 12 },
@@ -214,6 +217,25 @@ describe('McpPlanService', () => {
     await expect(failing.approveWritePlan(admin, { planId: plan.id, approvalToken: APPROVAL_TOKEN }))
       .rejects.toThrow(/pg_dump failed/);
     expect(prisma.backupSettings.upsert).not.toHaveBeenCalled();
+  });
+
+
+  it('approves an owner-created payment plan and never accepts secret settings', async () => {
+    prisma.user.findFirst.mockResolvedValue({ id: 'user-1', email: target.email });
+    const paymentPlan = await service.createWritePlan(admin, {
+      kind: 'create_payment', payload: { userId: 'user-1', amount: 100 },
+    });
+    expect(prisma.payment.create).not.toHaveBeenCalled();
+    prisma.payment.create.mockResolvedValue({ id: 'pay-1', userId: 'user-1', amount: 100, status: 'PENDING' });
+    const approved = await service.approveWritePlan(admin, { planId: paymentPlan.id, approvalToken: APPROVAL_TOKEN });
+    expect(approved.success).toBe(true);
+
+    const settingsPlan = await service.createWritePlan(admin, {
+      kind: 'panel_settings', payload: { JWT_SECRET: 'must-not-pass', metricsEnabled: false },
+    });
+    expect(JSON.stringify(settingsPlan.preview)).not.toContain('must-not-pass');
+    await service.approveWritePlan(admin, { planId: settingsPlan.id, approvalToken: APPROVAL_TOKEN });
+    expect(jest.mocked((service as any).panelSettings.update)).toHaveBeenCalledWith({ metricsEnabled: false });
   });
 
 });

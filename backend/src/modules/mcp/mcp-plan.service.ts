@@ -13,6 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SnapshotsService } from '../snapshots/snapshots.service';
 import { ConfigGeneratorService } from '../config/config-generator.service';
 import { AgentClientService } from '../config/agent-client.service';
+import { SettingsService } from '../settings/settings.service';
 
 const PLAN_TTL_MS = 5 * 60 * 1000;
 const MIN_APPROVAL_TOKEN_LENGTH = 16;
@@ -59,7 +60,8 @@ export type McpWriteKind =
   | 'create_user' | 'update_user' | 'create_inbound' | 'update_inbound'
   | 'create_rule' | 'create_squad' | 'create_template'
   | 'node_apply' | 'node_restart' | 'create_plan' | 'create_host'
-  | 'create_organization' | 'backup_settings';
+  | 'create_organization' | 'backup_settings' | 'create_payment'
+  | 'plugin_set_status' | 'panel_settings';
 
 export type McpWritePlan = {
   id: string;
@@ -88,6 +90,7 @@ export class McpPlanService {
     private readonly snapshots: SnapshotsService,
     private readonly configGenerator: ConfigGeneratorService,
     private readonly agentClient: AgentClientService,
+    private readonly panelSettings: SettingsService,
   ) {}
 
   private readonly plans = new Map<string, StoredPlan>();
@@ -275,6 +278,7 @@ export class McpPlanService {
       'create_user', 'update_user', 'create_inbound', 'update_inbound',
       'create_rule', 'create_squad', 'create_template', 'node_apply', 'node_restart',
       'create_plan', 'create_host', 'create_organization', 'backup_settings',
+      'create_payment', 'plugin_set_status', 'panel_settings',
     ];
     if (!allowed.includes(input.kind)) throw new ForbiddenException('Unsupported plan kind');
     const pending = [...this.writePlans.values()].filter((plan) => plan.status === 'pending' && plan.actor.userId === actor.userId);
@@ -354,6 +358,22 @@ export class McpPlanService {
       case 'create_organization':
         if (actor.role !== Role.ADMIN) throw new ForbiddenException('Only an admin can create organizations');
         return { action: 'create organization', name: payload.name, slug: payload.slug };
+      case 'create_payment': {
+        const user = await this.prisma.user.findFirst({
+          where: { id: String(payload.userId || ''), ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }) },
+          select: { id: true, email: true },
+        });
+        if (!user) throw new NotFoundException('Payment target user not found');
+        return { action: 'create payment', user: user.email, amount: payload.amount, currency: payload.currency ?? 'RUB', status: payload.status ?? 'PENDING' };
+      }
+      case 'plugin_set_status':
+        if (actor.role !== Role.ADMIN) throw new ForbiddenException('Only an admin can change plugin status');
+        return { action: 'set plugin status', pluginId: payload.pluginId, status: payload.status };
+      case 'panel_settings':
+        return {
+          action: 'update panel settings',
+          changes: this.safePayload(Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'idempotencyKey'))),
+        };
       case 'backup_settings':
         return {
           action: 'update backup settings',
@@ -572,6 +592,36 @@ export class McpPlanService {
           select: { id: true, enabled: true, intervalHours: true, retention: true },
         });
         return updated;
+      }
+      case 'create_payment': {
+        const payment = await this.prisma.payment.create({
+          data: {
+            userId: String(payload.userId),
+            amount: Number(payload.amount),
+            currency: String(payload.currency || 'RUB'),
+            status: String(payload.status || 'PENDING'),
+            provider: String(payload.provider || 'manual'),
+            planId: payload.planId ? String(payload.planId) : null,
+          },
+          select: { id: true, userId: true, amount: true, status: true },
+        });
+        return payment;
+      }
+      case 'plugin_set_status': {
+        if (plan.actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can change plugin status');
+        const plugin = await this.prisma.plugin.update({
+          where: { id: String(payload.pluginId) },
+          data: { status: String(payload.status) as any },
+          select: { id: true, pluginId: true, version: true, status: true },
+        });
+        return plugin;
+      }
+      case 'panel_settings': {
+        const allowed = ['language', 'theme', 'alertsEnabled', 'notifyOnNodeOffline', 'notifyOnBackup', 'metricsEnabled', 'rateLimit', 'sessionMinutes', 'updateCheckEnabled', 'updateChannel', 'remoteAssistEnabled', 'remoteAssistTtlMs', 'remoteAssistChannel', 'remoteAssistPlanRequired'];
+        const patch: Record<string, unknown> = {};
+        for (const key of allowed) if (payload[key] !== undefined) patch[key] = payload[key];
+        const updated = await this.panelSettings.update(patch as any);
+        return { updated: Object.keys(patch) };
       }
       case 'node_apply': {
         const result = await this.configGenerator.applyRevision(String(payload.nodeId));

@@ -323,6 +323,42 @@ export class McpService {
       }, 'create_organization');
     }
 
+    planTool('plan_create_payment', 'Prepare a payment record (does not mark it paid unless explicitly requested)', {
+      userId: z.string().uuid(),
+      amount: z.number().min(0).max(100000000),
+      currency: z.string().min(3).max(3).optional(),
+      status: z.enum(['PENDING', 'PAID']).optional(),
+      provider: z.string().min(1).max(64).optional(),
+      planId: z.string().uuid().optional(),
+      idempotencyKey: idempotencyField,
+    }, 'create_payment');
+
+    if (actor.role === Role.ADMIN) {
+      planTool('plan_plugin_set_status', 'Prepare a plugin status change (admin only)', {
+        pluginId: z.string().uuid(),
+        status: z.enum(['INSTALLED', 'ENABLED', 'DISABLED', 'QUARANTINED', 'FAILED']),
+        idempotencyKey: idempotencyField,
+      }, 'plugin_set_status');
+    }
+
+    planTool('plan_panel_settings', 'Prepare changes to non-secret panel settings', {
+      language: z.enum(['ru', 'en']).optional(),
+      theme: z.enum(['dark', 'light']).optional(),
+      alertsEnabled: z.boolean().optional(),
+      notifyOnNodeOffline: z.boolean().optional(),
+      notifyOnBackup: z.boolean().optional(),
+      metricsEnabled: z.boolean().optional(),
+      rateLimit: z.number().int().min(1).max(10000).optional(),
+      sessionMinutes: z.number().int().min(1).max(1440).optional(),
+      updateCheckEnabled: z.boolean().optional(),
+      updateChannel: z.enum(['stable', 'dev']).optional(),
+      remoteAssistEnabled: z.boolean().optional(),
+      remoteAssistTtlMs: z.number().int().min(900000).max(86400000).optional(),
+      remoteAssistChannel: z.enum(['telegram', 'chat', 'email', 'webhook']).optional(),
+      remoteAssistPlanRequired: z.boolean().optional(),
+      idempotencyKey: idempotencyField,
+    }, 'panel_settings');
+
     planTool('plan_backup_settings', 'Prepare safe backup schedule/retention changes', {
       enabled: z.boolean().optional(),
       intervalHours: z.number().int().min(1).max(720).optional(),

@@ -111,3 +111,9 @@ Additional plan kinds: `create_plan`, `create_host`, `create_organization` (admi
 `backup_settings`. Plans created by a remote assistant are listed in the panel **Assistant**
 page (`GET /api/remote-assist/plans`) and can be approved there with the owner token
 (`POST /api/remote-assist/plans/:id/approve`) — the owner does not need to call MCP directly.
+
+Final plan kinds: `create_payment` (tenant-scoped, never marks a payment paid unless explicitly
+requested), `plugin_set_status` (admin only) and `panel_settings` (non-secret settings only;
+unknown or secret keys are ignored and redacted from previews). With these, the panel owner can
+approve changes for users, inbounds, rules, squads, templates, subscription plans, hosts,
+organizations, backups, payments, plugins and panel settings entirely from the Assistant page.
