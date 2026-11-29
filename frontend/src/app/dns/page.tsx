@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, isLoggedIn } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { Icon } from '../../components/icons';
-import { ProGate } from '../../components/pro-gate';
+import { DnsProGate } from '../../components/dns-pro-gate';
 import {
   Alert, Badge, Button, Card, Field, HelpButton, Modal, PageHeader, SectionTitle, Segmented,
 } from '../../components/ui';
@@ -523,8 +523,8 @@ function DnsPageInner() {
 export default function DnsPage() {
   const { t } = useLang();
   return (
-    <ProGate feature="DNS" title={t.dnsSection}>
+    <DnsProGate title={t.dnsSection}>
       <DnsPageInner />
-    </ProGate>
+    </DnsProGate>
   );
 }
