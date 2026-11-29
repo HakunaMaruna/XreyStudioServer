@@ -50,6 +50,10 @@ export function ProGate({
       ru: ['Сессии с одобрением владельца', 'Чат поддержки', 'Безопасный доступ'],
       en: ['Owner-approved sessions', 'Support chat', 'Safe access'],
     },
+    CLUSTER: {
+      ru: ['Несколько реплик API', 'Выделенный worker и аренды задач', 'Отказоустойчивый edge'],
+      en: ['Multiple API replicas', 'Dedicated worker and job leases', 'Fault-tolerant edge'],
+    },
   };
 
   return (

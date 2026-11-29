@@ -18,7 +18,7 @@ export class CloudCheckoutDto {
 }
 
 export class CloudPurchaseDto {
-  @IsOptional() @IsIn(['BILLING', 'DNS', 'DOMAINS', 'ASSIST']) feature?: 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST';
+  @IsOptional() @IsIn(['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER']) feature?: 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST' | 'CLUSTER';
   @IsOptional() @IsInt() @Min(1) @Max(3650) days?: number;
   @IsOptional() @IsString() @MaxLength(64) planId?: string;
 }
@@ -38,7 +38,7 @@ export class CloudLinkClaimDto {
 }
 
 export class CloudGrantDto {
-  @IsIn(['BILLING', 'DNS', 'DOMAINS', 'ASSIST']) feature: 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST';
+  @IsIn(['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER']) feature: 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST' | 'CLUSTER';
   @IsInt() @Min(1) @Max(3650) days: number;
 }
 

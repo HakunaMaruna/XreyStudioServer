@@ -4,7 +4,7 @@ import { ForbiddenException, Injectable, Logger, ServiceUnavailableException } f
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 
-export type CloudFeature = 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST';
+export type CloudFeature = 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST' | 'CLUSTER';
 
 type Entitlement = {
   installationId: string;
@@ -104,13 +104,13 @@ export class EntitlementService {
   /** Отображаемое состояние PRO (для UI). В демо-режиме всё «выключено». */
   async displayState() {
     if (this.demo()) {
-      return { configured: true, features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'].map((feature) => ({ feature, active: false, until: null })) };
+      return { configured: true, features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER'].map((feature) => ({ feature, active: false, until: null })) };
     }
     const ent = await this.current();
     const active = this.enabled() ? (ent?.features || []) : null;
     return {
       configured: this.enabled(),
-      features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'].map((feature) => ({
+      features: ['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER'].map((feature) => ({
         feature,
         active: active === null ? true : active.includes(feature as CloudFeature),
         until: ent && active?.includes(feature as CloudFeature) ? new Date(ent.until).toISOString() : null,

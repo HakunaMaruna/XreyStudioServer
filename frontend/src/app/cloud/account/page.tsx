@@ -25,6 +25,7 @@ const FEATURE_LABEL: Record<string, { ru: string; en: string }> = {
   DNS: { ru: 'Свой DNS-сервер (PowerDNS)', en: 'Own DNS server (PowerDNS)' },
   DOMAINS: { ru: 'Авто-домены нод', en: 'Node auto-domains' },
   ASSIST: { ru: 'Удалённый помощник', en: 'Remote assistant' },
+  CLUSTER: { ru: 'Кластер и HA', en: 'Cluster & HA' },
 };
 
 function CloudAccountClient() {

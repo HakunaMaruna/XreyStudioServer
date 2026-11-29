@@ -929,6 +929,7 @@ enum CloudFeature {
   DNS
   DOMAINS
   ASSIST
+  CLUSTER
 }
 
 enum CloudAccountStatus {

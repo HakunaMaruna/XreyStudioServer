@@ -21,7 +21,7 @@ type CloudRow = {
   createdAt: string;
 };
 
-const FEATURES = ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'] as const;
+const FEATURES = ['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER'] as const;
 
 export default function CloudUsersPage() {
   const { t } = useLang();

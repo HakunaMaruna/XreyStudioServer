@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 
-export type CloudFeature = 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST';
+export type CloudFeature = 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST' | 'CLUSTER';
 
 type FeatureStatus = { feature: CloudFeature; active: boolean; until: string | null };
 
@@ -59,4 +59,5 @@ export const PRO_FEATURE_LABEL: Record<CloudFeature, { ru: string; en: string }>
   DNS: { ru: 'Свой DNS-сервер (PowerDNS)', en: 'Own DNS server (PowerDNS)' },
   DOMAINS: { ru: 'Авто-домены нод', en: 'Node auto-domains' },
   ASSIST: { ru: 'Удалённый помощник', en: 'Remote assistant' },
+  CLUSTER: { ru: 'Кластер и HA', en: 'Cluster & HA' },
 };

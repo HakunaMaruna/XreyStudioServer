@@ -11,7 +11,7 @@ import { PasswordService } from '../../common/password.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RollyPayClient } from '../billing/rollypay.client';
 
-export const CLOUD_FEATURES: CloudFeature[] = ['BILLING', 'DNS', 'DOMAINS', 'ASSIST'];
+export const CLOUD_FEATURES: CloudFeature[] = ['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER'];
 const LINK_TTL_MS = 10 * 60_000;
 const DEFAULT_GRACE_DAYS = 7;
 
