@@ -302,8 +302,24 @@ export class RemoteAssistService {
     return { status: 'queued', requestId: dto.requestId };
   }
 
-  async requests(actor: AuthUser, status?: string) {
+  /** Master routes are owner-only; a tenant ADMIN must not see other tenants' requests/chats. */
+  assertMasterAdmin(actor: AuthUser) {
     if (actor.role !== Role.ADMIN) throw new ForbiddenException('Admin role required');
+    const owners = String(process.env.REMOTE_ASSIST_OWNER_EMAILS || '')
+      .split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
+    if (owners.length) {
+      if (!owners.includes(String(actor.email || '').toLowerCase())) {
+        throw new ForbiddenException('Remote assist master access is restricted to the panel owner');
+      }
+      return;
+    }
+    if (actor.organizationId) {
+      throw new ForbiddenException('REMOTE_ASSIST_OWNER_EMAILS is not configured for the master panel');
+    }
+  }
+
+  async requests(actor: AuthUser, status?: string) {
+    this.assertMasterAdmin(actor);
     return this.prisma.remoteAssistRequest.findMany({
       where: status ? { status } : undefined,
       orderBy: { createdAt: 'desc' },
@@ -313,7 +329,7 @@ export class RemoteAssistService {
 
   /** Владелец master явно разрешает подключение: до этого токен не работает и агент не будится. */
   async approveRequest(requestId: string, actor: AuthUser, dto: ApproveRequestDto = {}, ip?: string) {
-    if (actor.role !== Role.ADMIN) throw new ForbiddenException('Admin role required');
+    this.assertMasterAdmin(actor);
     const request = await this.prisma.remoteAssistRequest.findUnique({ where: { requestId } });
     if (!request) throw new NotFoundException('Remote assist request not found');
     if (request.status === 'QUEUED') {
@@ -388,7 +404,7 @@ export class RemoteAssistService {
   }
 
   async ownerMessages(requestId: string, actor: AuthUser) {
-    if (actor.role !== Role.ADMIN) throw new ForbiddenException('Admin role required');
+    this.assertMasterAdmin(actor);
     const request = await this.prisma.remoteAssistRequest.findUnique({ where: { requestId } });
     if (!request) throw new NotFoundException('Remote assist request not found');
     return this.prisma.remoteAssistMessage.findMany({
@@ -397,7 +413,7 @@ export class RemoteAssistService {
   }
 
   async postOwnerMessage(requestId: string, actor: AuthUser, text: string) {
-    if (actor.role !== Role.ADMIN) throw new ForbiddenException('Admin role required');
+    this.assertMasterAdmin(actor);
     const request = await this.prisma.remoteAssistRequest.findUnique({ where: { requestId } });
     if (!request) throw new NotFoundException('Remote assist request not found');
     return this.prisma.remoteAssistMessage.create({

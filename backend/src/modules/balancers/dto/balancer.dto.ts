@@ -41,7 +41,7 @@ export class CreateBalancerDto {
   @IsOptional() @IsString() @MaxLength(512) probeUrl?: string;
   @IsOptional() @IsInt() @Min(10) @Max(3600) probeIntervalSec?: number;
   @IsOptional() @IsObject() rule?: Record<string, unknown>;
-  @IsArray() @ArrayMaxSize(32) members: BalancerMemberDto[];
+  @IsArray() @ArrayMaxSize(32) @ValidateNested({ each: true }) @Type(() => BalancerMemberDto) members: BalancerMemberDto[];
   @IsOptional() @IsString() organizationId?: string | null;
 }
 
@@ -58,7 +58,7 @@ export class UpdateBalancerDto {
   @IsOptional() @IsString() @MaxLength(512) probeUrl?: string;
   @IsOptional() @IsInt() @Min(10) @Max(3600) probeIntervalSec?: number;
   @IsOptional() @IsObject() rule?: Record<string, unknown>;
-  @IsArray() @ArrayMaxSize(32) members?: BalancerMemberDto[];
+  @IsArray() @ArrayMaxSize(32) @ValidateNested({ each: true }) @Type(() => BalancerMemberDto) members?: BalancerMemberDto[];
   @IsOptional() @IsString() organizationId?: string | null;
 }
 

@@ -197,7 +197,7 @@ function AssistPageInner() {
               </div>
               <pre className="mono mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] text-muted">{JSON.stringify(plan.preview, null, 2)}</pre>
               <div className="mt-2 flex items-center gap-2">
-                <input type="password" className="field flex-1" placeholder={t.assistApprovalToken} value={approvalToken} onChange={(e) => setApprovalToken(e.target.value)} />
+                <input type="password" aria-label={t.assistApprovalToken} className="field flex-1" placeholder={t.assistApprovalToken} value={approvalToken} onChange={(e) => setApprovalToken(e.target.value)} />
                 <Button size="sm" variant="primary" loading={busy} onClick={() => void approvePlan(plan)}>{t.assistApprovePlan}</Button>
               </div>
             </div>

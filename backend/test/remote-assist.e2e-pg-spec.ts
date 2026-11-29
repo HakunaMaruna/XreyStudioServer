@@ -46,6 +46,7 @@ describe('XSS API (e2e, PostgreSQL: remote assist)', () => {
     process.env.REMOTE_ASSIST_MASTER_TOKEN = MASTER_SECRET;
     process.env.REMOTE_ASSIST_ASSISTANT_TOKEN = 'e2e-assistant-secret-123';
     process.env.PANEL_URL = PANEL;
+    process.env.REMOTE_ASSIST_OWNER_EMAILS = 'e2e-admin@example.com';
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     prisma = moduleRef.get(PrismaService);

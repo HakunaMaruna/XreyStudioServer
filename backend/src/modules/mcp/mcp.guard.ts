@@ -42,6 +42,7 @@ export class McpGuard implements CanActivate {
             email: session.actorEmail,
             role: Role.ADMIN,
             organizationId: session.organizationId,
+            isOwner: false,
           };
           req.remoteAssistSessionId = session.id;
           req.remoteAssistScope = scope;
@@ -53,7 +54,12 @@ export class McpGuard implements CanActivate {
     if (bearer) {
       let payload: { type?: string; sub?: string; email?: string; role?: string; orgId?: string | null } | undefined;
       try {
-        payload = await this.jwt.verifyAsync(bearer, { secret: getJwtSecret() });
+        payload = await this.jwt.verifyAsync(bearer, {
+          secret: getJwtSecret(),
+          issuer: 'xreystudio',
+          audience: 'xrey-panel',
+          algorithms: ['HS256'],
+        });
       } catch {
         // fall through to 401
       }
@@ -62,9 +68,10 @@ export class McpGuard implements CanActivate {
         if (!userId) throw new UnauthorizedException('MCP JWT has no subject');
         const actor = await this.prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true, email: true, role: true, organizationId: true, status: true },
+          select: { id: true, email: true, role: true, organizationId: true, status: true, expiresAt: true },
         });
-        if (!actor || actor.status !== 'ACTIVE' || actor.role !== Role.ADMIN) {
+        if (!actor || actor.status !== 'ACTIVE' || actor.role !== Role.ADMIN ||
+            (actor.expiresAt && actor.expiresAt.getTime() < Date.now())) {
           throw new UnauthorizedException('MCP admin account is unavailable');
         }
         req.mcpActor = {
@@ -72,6 +79,7 @@ export class McpGuard implements CanActivate {
           email: actor.email,
           role: actor.role,
           organizationId: actor.organizationId,
+          isOwner: true,
         };
         return true;
       }
@@ -86,6 +94,7 @@ export class McpGuard implements CanActivate {
       userId: `mcp-token:${fingerprint}`,
       role: Role.ADMIN,
       email: 'mcp-token',
+      isOwner: true,
     };
   }
 

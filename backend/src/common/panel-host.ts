@@ -6,6 +6,7 @@ import { networkInterfaces } from 'os';
 
 function hostnameOf(value: string): string {
   const raw = String(value || '').trim();
+  if (/^\[?[0-9a-fA-F:]+\]?$/.test(raw) && raw.includes(':')) return raw.replace(/^\[|\]$/g, '').toLowerCase();
   if (raw.includes('://')) {
     try { return new URL(raw).hostname.replace(/^\[|\]$/g, ''); } catch { /* fall through */ }
   }

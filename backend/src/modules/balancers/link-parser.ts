@@ -88,7 +88,12 @@ export function parseProxyLinks(text: string): ParsedMember[] {
       }
       url = new URL(raw);
     } catch { continue; }
-    const name = decodeURIComponent(url.hash?.slice(1) || '') || `${url.hostname}:${url.port || 443}`;
+    let name: string;
+    try {
+      name = decodeURIComponent(url.hash?.slice(1) || '') || `${url.hostname}:${url.port || 443}`;
+    } catch {
+      name = `${url.hostname}:${url.port || 443}`;
+    }
     const q = url.searchParams;
 
     try {

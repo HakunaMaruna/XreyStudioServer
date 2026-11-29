@@ -27,6 +27,8 @@ export type McpActor = {
   // Only set for a remote-assist session; node tools require nodes=true.
   scope?: { panel?: boolean; nodes?: boolean; root?: boolean };
   remoteAssistSessionId?: string;
+  /** False for remote-assist sessions: ADMIN role there is scoped to the tenant. */
+  isOwner?: boolean;
 };
 
 export type UserStatusPlan = {
@@ -77,11 +79,16 @@ export type McpWritePlan = {
 
 type StoredWritePlan = McpWritePlan & {
   actorRole: Role;
+  isOwner: boolean;
   expiresAtMs: number;
   result?: unknown;
 };
 
 const WRITE_LIMITS = { maxPlansPerActor: 20 } as const;
+
+const isOwnerActor = (actor: McpActor) => actor.isOwner !== false;
+const isSyntheticActor = (actor: McpActor) =>
+  String(actor.userId || '').startsWith('remote-assist:') || String(actor.userId || '').startsWith('mcp-token:');
 
 @Injectable()
 export class McpPlanService {
@@ -225,7 +232,7 @@ export class McpPlanService {
     plan.status = 'used';
     await this.prisma.auditLog.create({
       data: {
-        userId: actor.userId,
+        userId: isSyntheticActor(actor) ? null : actor.userId,
         action: 'MCP_APPROVE_USER_STATUS',
         entity: 'User',
         entityId: target.id,
@@ -260,9 +267,9 @@ export class McpPlanService {
   }
 
   private assertOrganization(actor: McpActor, payload: Record<string, unknown>) {
-    if (actor.role === Role.ADMIN) return;
+    if (isOwnerActor(actor)) return;
     const organizationId = payload.organizationId ?? null;
-    if (organizationId && organizationId !== actor.organizationId) {
+    if (actor.organizationId && organizationId && organizationId !== actor.organizationId) {
       throw new ForbiddenException('Plan target is outside the actor organization');
     }
   }
@@ -289,7 +296,7 @@ export class McpPlanService {
     if (idempotencyKey) {
       const seen = this.idempotency.get(`${actor.userId}:${idempotencyKey}`);
       if (seen && Date.now() - seen.at < 5 * 60 * 1000) {
-        return { ...(seen.result as McpWritePlan), status: 'used' };
+        return { ...this.toWritePublic(seen.result as StoredWritePlan), status: 'used' };
       }
     }
 
@@ -300,6 +307,7 @@ export class McpPlanService {
       kind: input.kind,
       actor: { userId: actor.userId, email: actor.email, role: actor.role },
       actorRole: actor.role,
+      isOwner: isOwnerActor(actor),
       payload: input.payload,
       preview,
       idempotencyKey,
@@ -356,7 +364,7 @@ export class McpPlanService {
       case 'create_host':
         return { action: 'create host', address: payload.address, port: payload.port, sni: payload.sni ?? null };
       case 'create_organization':
-        if (actor.role !== Role.ADMIN) throw new ForbiddenException('Only an admin can create organizations');
+        if (!isOwnerActor(actor)) throw new ForbiddenException('Only the panel owner can create organizations');
         return { action: 'create organization', name: payload.name, slug: payload.slug };
       case 'create_payment': {
         const user = await this.prisma.user.findFirst({
@@ -367,7 +375,7 @@ export class McpPlanService {
         return { action: 'create payment', user: user.email, amount: payload.amount, currency: payload.currency ?? 'RUB', status: payload.status ?? 'PENDING' };
       }
       case 'plugin_set_status':
-        if (actor.role !== Role.ADMIN) throw new ForbiddenException('Only an admin can change plugin status');
+        if (!isOwnerActor(actor)) throw new ForbiddenException('Only the panel owner can change plugin status');
         return { action: 'set plugin status', pluginId: payload.pluginId, status: payload.status };
       case 'panel_settings':
         return {
@@ -424,26 +432,33 @@ export class McpPlanService {
     if (!ownerOverride && (plan.actor.userId !== actor.userId || plan.actorRole !== actor.role)) {
       throw new ForbiddenException('Plan belongs to a different MCP actor');
     }
-    if (ownerOverride && actor.role !== Role.ADMIN) {
-      throw new ForbiddenException('Only an admin can approve another actor’s plan');
+    if (ownerOverride && !isOwnerActor(actor)) {
+      throw new ForbiddenException('Only the panel owner can approve another actor’s plan');
     }
     this.assertOrganization(actor, plan.payload);
 
-    // Snapshot before any change; a failed snapshot blocks the operation.
-    const snapshot = await this.snapshots.create({
-      label: `MCP plan ${plan.kind}`,
-      reason: `Remote assistant plan ${plan.id}`,
-      actorId: actor.userId,
-    });
-
-    const result = await this.executeWrite(plan);
+    // Mark used synchronously before any await: concurrent approvals must not execute twice.
     plan.status = 'used';
+    let snapshot: unknown;
+    let result: Record<string, unknown>;
+    try {
+      // Snapshot before any change; a failed snapshot blocks the operation.
+      snapshot = await this.snapshots.create({
+        label: `MCP plan ${plan.kind}`,
+        reason: `Remote assistant plan ${plan.id}`,
+        actorId: isSyntheticActor(actor) ? null : actor.userId,
+      });
+      result = await this.executeWrite(plan);
+    } catch (error) {
+      plan.status = 'pending';
+      throw error;
+    }
     if (plan.idempotencyKey) {
       this.idempotency.set(`${actor.userId}:${plan.idempotencyKey}`, { result: plan, at: Date.now() });
     }
     await this.prisma.auditLog.create({
       data: {
-        userId: actor.userId,
+        userId: isSyntheticActor(actor) ? null : actor.userId,
         action: `MCP_APPROVE_${plan.kind.toUpperCase()}`,
         entity: plan.kind.split('_')[1] || 'Panel',
         entityId: String(result.id || plan.id),
@@ -608,7 +623,7 @@ export class McpPlanService {
         return payment;
       }
       case 'plugin_set_status': {
-        if (plan.actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can change plugin status');
+        if (!plan.isOwner) throw new ForbiddenException('Only the panel owner can change plugin status');
         const plugin = await this.prisma.plugin.update({
           where: { id: String(payload.pluginId) },
           data: { status: String(payload.status) as any },

@@ -2279,8 +2279,8 @@ export type Dict = typeof dict.en;
 export function useLang() {
   const [lang, setLang] = useState<Lang>('ru');
   useEffect(() => {
-    const stored = (localStorage.getItem('xss_lang') as Lang) || 'ru';
-    setLang(stored);
+    const stored = localStorage.getItem('xss_lang');
+    setLang(stored === 'en' || stored === 'ru' ? stored : 'ru');
   }, []);
   const toggle = () => {
     const next: Lang = lang === 'ru' ? 'en' : 'ru';

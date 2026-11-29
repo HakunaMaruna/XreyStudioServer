@@ -294,6 +294,8 @@ export class BalancersService {
       const address = String(parsed.settings?.vnext?.[0]?.address || parsed.settings?.address || '');
       const port = Number(parsed.settings?.vnext?.[0]?.port || parsed.settings?.port || 0);
       if (!address || !port) return { id: member.id, ok: true, latencyMs: 0, note: 'freedom' };
+      const privateTarget = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|fc|fd|fe80)/i.test(address);
+      if (privateTarget) return { id: member.id, address, port, ok: false, error: 'private address is not probeable from the panel' };
       return new Promise<any>((resolve) => {
         const started = Date.now();
         const socket = net.connect({ host: address, port, timeout: 3000 }, () => {
@@ -444,15 +446,24 @@ export class BalancersService {
       : { disconnect: true };
 
     if (dto.members !== undefined) {
-      // Полная замена списка участников: проще и предсказуемее для UI.
-      await this.prisma.balancerMember.deleteMany({ where: { balancerId: id } });
-      data.members = {
-        create: dto.members.map((member) => ({
-          protocol: member.protocol,
-          config: encryptSecret(JSON.stringify(this.memberConfig(member))),
-          enabled: member.enabled ?? true,
-        })),
-      };
+      // Atomic replacement: a failed insert must not leave the balancer without members.
+      return this.prisma.$transaction(async (tx) => {
+        await tx.balancerMember.deleteMany({ where: { balancerId: id } });
+        return tx.balancer.update({
+          where: { id: existing.id },
+          data: {
+            ...data,
+            members: {
+              create: dto.members!.map((member) => ({
+                protocol: member.protocol,
+                config: encryptSecret(JSON.stringify(this.memberConfig(member))),
+                enabled: member.enabled ?? true,
+              })),
+            },
+          },
+          include: { members: true },
+        });
+      });
     }
 
     return this.prisma.balancer.update({ where: { id: existing.id }, data, include: { members: true } });

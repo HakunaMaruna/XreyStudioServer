@@ -67,7 +67,8 @@ export class RemoteAssistController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN)
   @Get('plans')
-  plans() {
+  plans(@CurrentUser() user: AuthUser) {
+    this.service.assertMasterAdmin(user);
     return this.planService.listPlansForOwner();
   }
 
@@ -75,6 +76,7 @@ export class RemoteAssistController {
   @Roles(Role.ADMIN)
   @Post('plans/:id/approve')
   approvePlan(@Param('id') id: string, @Body() body: ApprovePlanDto, @CurrentUser() user: AuthUser) {
+    this.service.assertMasterAdmin(user);
     return this.planService.approvePlanAsOwner(user as any, id, body.approvalToken);
   }
 

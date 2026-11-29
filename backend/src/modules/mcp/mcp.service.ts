@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { PrismaService } from '../../prisma/prisma.service';
 import { APP_VERSION } from '../../version';
 import { McpActor, McpPlanService } from './mcp-plan.service';
+
+const isOwnerActor = (actor: McpActor) => actor.isOwner !== false;
 import { AgentClientService } from '../config/agent-client.service';
 
 const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] });
@@ -41,11 +43,13 @@ export class McpService {
       'panel_status',
       { description: 'Panel version and high-level counts of users, nodes and subscriptions' },
       async () => {
+        const org = isOwnerActor(actor) ? undefined : actor.organizationId || '__none__';
+        const tenantWhere = org ? { organizationId: org } : {};
         const [users, nodes, templates, checks] = await Promise.all([
-          this.prisma.user.count(),
-          this.prisma.node.count(),
-          this.prisma.subscriptionTemplate.count(),
-          this.prisma.healthCheck.count(),
+          this.prisma.user.count({ where: tenantWhere }),
+          this.prisma.node.count({ where: tenantWhere }),
+          this.prisma.subscriptionTemplate.count({ where: tenantWhere }),
+          this.prisma.healthCheck.count({ where: org ? { node: { organizationId: org } } : {} }),
         ]);
         return text({ version: APP_VERSION, users, nodes, templates, healthChecks: checks });
       },
@@ -62,7 +66,10 @@ export class McpService {
       },
       async ({ search, limit }) => {
         const rows = await this.prisma.user.findMany({
-          where: search ? { email: { contains: search, mode: 'insensitive' } } : {},
+          where: {
+            ...(search ? { email: { contains: search, mode: 'insensitive' } } : {}),
+            ...(isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || '__none__' }),
+          },
           select: {
             id: true,
             email: true,
@@ -82,18 +89,6 @@ export class McpService {
     );
 
     tool(
-      'list_nodes',
-      { description: 'List nodes with address, status and last known Xray version' },
-      async () => {
-        const rows = await this.prisma.node.findMany({
-          select: { id: true, name: true, address: true, port: true, status: true, xrayVersion: true },
-          orderBy: { name: 'asc' },
-        });
-        return text(rows);
-      },
-    );
-
-    tool(
       'health_summary',
       {
         description: 'Latest client-eye check per inbound, with success rate and latency',
@@ -101,7 +96,10 @@ export class McpService {
       },
       async ({ nodeId }) => {
         const checks = await this.prisma.healthCheck.findMany({
-          where: nodeId ? { nodeId } : {},
+          where: {
+            ...(nodeId ? { nodeId } : {}),
+            ...(isOwnerActor(actor) ? {} : { node: { organizationId: actor.organizationId || '__none__' } }),
+          },
           orderBy: { checkedAt: 'desc' },
           take: 500,
         });
@@ -138,6 +136,7 @@ export class McpService {
       },
       async ({ limit }) => {
         const rows = await this.prisma.inbound.findMany({
+          where: isOwnerActor(actor) ? {} : { node: { organizationId: actor.organizationId || '__none__' } },
           select: {
             id: true,
             tag: true,
@@ -158,6 +157,7 @@ export class McpService {
       { description: 'List subscription templates and how many users use each one' },
       async () => {
         const rows = await this.prisma.subscriptionTemplate.findMany({
+          where: isOwnerActor(actor) ? {} : { organizationId: actor.organizationId || '__none__' },
           select: {
             id: true,
             name: true,
@@ -315,7 +315,7 @@ export class McpService {
       idempotencyKey: idempotencyField,
     }, 'create_host');
 
-    if (actor.role === Role.ADMIN) {
+    if (isOwnerActor(actor)) {
       planTool('plan_create_organization', 'Prepare a new tenant organization (admin only)', {
         name: z.string().min(1).max(120),
         slug: z.string().min(1).max(120).regex(/^[a-z0-9-]+$/),
@@ -333,7 +333,7 @@ export class McpService {
       idempotencyKey: idempotencyField,
     }, 'create_payment');
 
-    if (actor.role === Role.ADMIN) {
+    if (isOwnerActor(actor)) {
       planTool('plan_plugin_set_status', 'Prepare a plugin status change (admin only)', {
         pluginId: z.string().uuid(),
         status: z.enum(['INSTALLED', 'ENABLED', 'DISABLED', 'QUARANTINED', 'FAILED']),

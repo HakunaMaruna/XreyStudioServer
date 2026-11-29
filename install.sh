@@ -14,6 +14,7 @@ LANG_CODE=""
 YES=0
 DRY_RUN=0
 SKIP_CHECKS="${SKIP_CHECKS:-0}"
+SHOW_PASSWORD=0
 # Онбординг ноды по SSH (issue #95): без этих флагов поведение прежнее.
 SSH_HOST=""
 SSH_USER=""
@@ -30,6 +31,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --skip-checks) SKIP_CHECKS=1; shift ;;
+    --show-password) SHOW_PASSWORD=1; shift ;;
     --ssh-host) [ $# -ge 2 ] || { echo "--ssh-host requires a value" >&2; exit 1; }; SSH_HOST="$2"; shift 2 ;;
     --ssh-user) [ $# -ge 2 ] || { echo "--ssh-user requires a value" >&2; exit 1; }; SSH_USER="$2"; shift 2 ;;
     --ssh-port) [ $# -ge 2 ] || { echo "--ssh-port requires a value" >&2; exit 1; }; SSH_PORT="$2"; shift 2 ;;
@@ -47,6 +49,7 @@ Options:
   --yes, -y                                   Skip confirmations
   --dry-run                                   Print actions without executing
   --skip-checks                               Skip the pre-install server checks
+  --show-password                             Print the generated admin password
   --ssh-host HOST                             Node mode: install the agent on a
                                               remote host over SSH
   --ssh-user USER                             SSH user for --ssh-host (default: root)
@@ -236,6 +239,21 @@ run_sh() {
   if [ "$DRY_RUN" -eq 1 ]; then say "  ${C_YELLOW}[dry-run]${C_RESET} sh -c $1"; else sh -c "$1"; fi
 }
 
+# Safe .env writer: values are never interpolated into shell source or sed scripts.
+set_env() {
+  local key="$1" value="$2" escaped
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  ${C_YELLOW}[dry-run]${C_RESET} set ${key}"
+    return 0
+  fi
+  escaped="$(printf '%s' "$value" | sed -e 's/[\&|]/\\&/g')"
+  if grep -q "^${key}=" .env 2>/dev/null; then
+    sed -i "s|^${key}=.*|${key}=${escaped}|" .env
+  else
+    printf '%s=%s\n' "$key" "$value" >> .env
+  fi
+}
+
 # Агент получает только собственный env-файл: секреты панели (JWT_SECRET,
 # POSTGRES_PASSWORD, STRIPE_*, MCP_*) в него не попадают. Список — белый.
 AGENT_ENV_KEYS="PANEL_URL AGENT_ALLOWED_IPS AGENT_TOKEN AGENT_SECRET NODE_ID NODE_ADDRESS PORT DECOY_HOST DECOY_PORT DECOY_HTTP_PORT DECOY_TLS_DIR ACME_WEBROOT WIZARD_DECOY_PORT
@@ -288,6 +306,10 @@ if [ -z "$MODE" ] && [ -t 0 ]; then
   while ! MODE="$(read_choice)"; do printf '%b' "$(t choice)" >&2; done
 fi
 MODE="${MODE:-all-in-one}"
+case "$MODE" in
+  panel|node|subscription|control|all-in-one) ;;
+  *) echo "Invalid --mode: $MODE" >&2; exit 1 ;;
+esac
 
 if [ -z "$DOMAIN" ]; then
   if [ "$MODE" = "node" ]; then DOMAIN="$(ask "$(t panel_url_prompt)" "http://localhost")"; else DOMAIN="$(ask "$(t domain_prompt)" "localhost")"; fi
@@ -295,7 +317,8 @@ fi
 
 PANEL_URL="${PANEL_URL:-$DOMAIN}"
 case "$PANEL_URL" in http://*|https://*) ;; *) PANEL_URL="https://$PANEL_URL" ;; esac
-LE_EMAIL="${LE_EMAIL:-admin@${DOMAIN#https://}}"
+CLEAN_DOMAIN="${DOMAIN#http://}"; CLEAN_DOMAIN="${CLEAN_DOMAIN#https://}"; CLEAN_DOMAIN="${CLEAN_DOMAIN%%/*}"; CLEAN_DOMAIN="${CLEAN_DOMAIN%%:*}"
+LE_EMAIL="${LE_EMAIL:-admin@${CLEAN_DOMAIN}}"
 NODE_ID="${NODE_ID:-node-$(hostname | tr -cd '[:alnum:]' | cut -c1-12)}"
 AGENT_TOKEN="${AGENT_TOKEN:-}"
 
@@ -445,7 +468,7 @@ else
 fi
 cd "$DIR"
 DIR="$(pwd)"
-run_sh "printf '%s\\n' '$MODE' > .xss-mode"
+if [ "$DRY_RUN" -eq 1 ]; then say "  ${C_YELLOW}[dry-run]${C_RESET} write .xss-mode"; else printf '%s\n' "$MODE" > .xss-mode; fi
 if [ ! -f .env ]; then
   say "${C_BLUE}▸ $(t generating_env)${C_RESET}"
   run cp .env.example .env
@@ -456,26 +479,30 @@ if [ ! -f .env ]; then
   GRAFANA="$(openssl rand -hex 16)"
   if [ "$MODE" = "control" ]; then
     PDNS_KEY="$(openssl rand -hex 24)"; MASTER_KEY="$(openssl rand 32 | base64 -w0)"; STORE_TOKEN="$(openssl rand -hex 24)"
+    set_env PANEL_MODE "control"
     say "  ${C_DIM}PDNS_API_KEY, PANEL_MASTER_KEY, STORE_ADMIN_TOKEN -> .env${C_RESET}"
-    run_sh "printf 'PANEL_MODE=control\\nSTORE_ADMIN_TOKEN=%s\\n' '$STORE_TOKEN' >> .env"
+    set_env STORE_ADMIN_TOKEN "$STORE_TOKEN"
   fi
-  run_sh "sed -i 's|^JWT_SECRET=.*|JWT_SECRET=$JWT|' .env"
-  run_sh "sed -i 's|^JWT_REFRESH_SECRET=.*|JWT_REFRESH_SECRET=$REFRESH|' .env"
-  run_sh "sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$ADMIN|' .env"
-  run_sh "sed -i 's|^AGENT_SECRET=.*|AGENT_SECRET=$AGENT|' .env"
-  run_sh "sed -i 's|^AGENT_TOKEN=.*|AGENT_TOKEN=$AGENT|' .env"
-  run_sh "sed -i 's|^ALERT_WEBHOOK_TOKEN=.*|ALERT_WEBHOOK_TOKEN=$ALERT|' .env"
-  run_sh "sed -i 's|^UPDATER_TOKEN=.*|UPDATER_TOKEN=$UPDATER|' .env"
-  run_sh "sed -i 's|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$POSTGRES|' .env"
-  run_sh "sed -i 's|^GRAFANA_PASSWORD=.*|GRAFANA_PASSWORD=$GRAFANA|' .env"
-  run_sh "sed -i 's|^DOMAIN=.*|DOMAIN=$DOMAIN|' .env"
-  run_sh "sed -i 's|^PANEL_URL=.*|PANEL_URL=$PANEL_URL|' .env"
-  run_sh "sed -i 's|^CORS_ORIGIN=.*|CORS_ORIGIN=$PANEL_URL|' .env"
-  run_sh "sed -i 's|^NODE_DOMAIN_SUFFIX=.*|NODE_DOMAIN_SUFFIX=$DOMAIN|' .env"
-  run_sh "sed -i 's|^LE_EMAIL=.*|LE_EMAIL=$LE_EMAIL|' .env"
-  run_sh "sed -i 's|^NODE_ID=.*|NODE_ID=$NODE_ID|' .env"
+  set_env JWT_SECRET "$JWT"
+  set_env JWT_REFRESH_SECRET "$REFRESH"
+  set_env ADMIN_PASSWORD "$ADMIN"
+  set_env AGENT_SECRET "$AGENT"
+  set_env AGENT_TOKEN "$AGENT"
+  set_env ALERT_WEBHOOK_TOKEN "$ALERT"
+  set_env UPDATER_TOKEN "$UPDATER"
+  set_env POSTGRES_PASSWORD "$POSTGRES"
+  set_env GRAFANA_PASSWORD "$GRAFANA"
+  set_env DOMAIN "$DOMAIN"
+  set_env PANEL_URL "$PANEL_URL"
+  set_env CORS_ORIGIN "$PANEL_URL"
+  set_env NODE_DOMAIN_SUFFIX "$DOMAIN"
+  set_env LE_EMAIL "$LE_EMAIL"
+  set_env NODE_ID "$NODE_ID"
   if [ "$MODE" = "control" ]; then
-    run_sh "printf 'PDNS_API_KEY=%s\\nPANEL_MASTER_KEY=%s\\nNODE_DNS_ZONE=node.h2onetwork.pro\\nNODE_DNS_TTL=60\\n' '$PDNS_KEY' '$MASTER_KEY' >> .env"
+    set_env PDNS_API_KEY "$PDNS_KEY"
+    set_env PANEL_MASTER_KEY "$MASTER_KEY"
+    set_env NODE_DNS_ZONE "node.h2onetwork.pro"
+    set_env NODE_DNS_TTL "60"
   fi
   ADMIN_PASSWORD="$ADMIN"; ADMIN_EMAIL="admin@${DOMAIN#https://}"
 else
@@ -488,10 +515,10 @@ fi
 # Runs after .env generation: earlier it created a bare .env and skipped secret generation.
 if ! grep -q '^UPDATER_TOKEN=' .env 2>/dev/null; then
   UPDATER="$(openssl rand -hex 24)"
-  run_sh "printf 'UPDATER_TOKEN=%s\\n' '$UPDATER' >> .env"
+  set_env UPDATER_TOKEN "$UPDATER"
 fi
 if [ "$MODE" != "node" ] && { ! grep -Eq '^GRAFANA_PASSWORD=.+' .env 2>/dev/null || grep -q '^GRAFANA_PASSWORD=change-me-grafana$' .env; }; then
-  run_sh "sed -i '/^GRAFANA_PASSWORD=/d' .env; printf 'GRAFANA_PASSWORD=%s\\n' '$(openssl rand -hex 16)' >> .env"
+  set_env GRAFANA_PASSWORD "$(openssl rand -hex 16)"
 fi
 [ "$DRY_RUN" -eq 1 ] || chmod 600 .env 2>/dev/null || true
 
@@ -543,6 +570,14 @@ say ""
 say "  ${C_BOLD}$(t panel_label):${C_RESET}    $PANEL_URL/login"
 say "  ${C_BOLD}$(t docs_label):${C_RESET}     $PANEL_URL/docs"
 say "  ${C_BOLD}$(t login_label):${C_RESET}    ${ADMIN_EMAIL:-admin@example.com}"
-say "  ${C_BOLD}$(t password_label):${C_RESET} $ADMIN_PASSWORD"
+if [ "$DRY_RUN" -eq 0 ]; then
+  printf '%s\n' "$ADMIN_PASSWORD" > install-credentials.txt
+  chmod 600 install-credentials.txt
+fi
+if [ "$SHOW_PASSWORD" -eq 1 ]; then
+  say "  ${C_BOLD}$(t password_label):${C_RESET} $ADMIN_PASSWORD"
+else
+  say "  ${C_BOLD}$(t password_label):${C_RESET} $(pwd)/install-credentials.txt (0600)"
+fi
 say ""
 say "${C_DIM}$(t secure_note)${C_RESET}"

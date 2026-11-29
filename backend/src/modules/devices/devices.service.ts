@@ -67,6 +67,16 @@ export class DevicesService {
     return { success: true };
   }
 
+  /** Update a device only when it belongs to the subscription owner. */
+  async touchForUser(userId: string, rawHwid: string, ipAddress?: string) {
+    const hwid = normalizeHwid(rawHwid);
+    if (!hwid) return;
+    await this.prisma.device.updateMany({
+      where: { hwid, userId },
+      data: { lastSeenAt: new Date(), ...(ipAddress ? { ipAddress } : {}) },
+    });
+  }
+
   async touch(hwid: string, ipAddress?: string) {
     await this.prisma.device.updateMany({
       where: { hwid },

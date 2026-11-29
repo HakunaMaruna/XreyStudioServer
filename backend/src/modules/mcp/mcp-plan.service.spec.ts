@@ -169,7 +169,7 @@ describe('McpPlanService', () => {
   });
 
   it('rejects a write plan outside the actor organization', async () => {
-    const operator: McpActor = { userId: 'op', role: Role.OPERATOR, organizationId: 'org-1' };
+    const operator: McpActor = { userId: 'op', role: Role.OPERATOR, organizationId: 'org-1', isOwner: false };
     await expect(service.createWritePlan(operator, {
       kind: 'create_user', payload: { email: 'x@example.com', organizationId: 'org-2' },
     })).rejects.toThrow(/outside the actor organization/);

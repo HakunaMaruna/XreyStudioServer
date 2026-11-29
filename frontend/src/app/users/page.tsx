@@ -202,8 +202,14 @@ export default function UsersPage() {
 
   const remove = async (id: string) => {
     if (!confirm(t.confirmDelete)) return;
-    await api.delete(`/api/users/${id}`);
-    await load();
+    try {
+      await api.delete(`/api/users/${id}`);
+      setNotice(t.saved);
+    } catch (e: any) {
+      setError(e.message || String(e));
+    } finally {
+      await load();
+    }
   };
 
   const startEdit = (user: UserRow) => {

@@ -16,7 +16,7 @@ export class SubscriptionsController {
     if (user.deviceLimit > 0 && status.deviceCount >= user.deviceLimit && !status.deviceIds.includes(hwid)) {
       throw new ForbiddenException('Device limit reached');
     }
-    await this.devices.touch(hwid, ipAddress);
+    await this.devices.touchForUser(user.id, hwid, ipAddress);
   }
 
   private send(res: any, type: string, body: any, headers?: Record<string, string>) {
