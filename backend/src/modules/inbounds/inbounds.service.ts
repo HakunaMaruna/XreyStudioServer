@@ -129,13 +129,14 @@ export class InboundsService {
   async update(id: string, dto: UpdateInboundDto, user?: AuthUser) {
     const current = await this.findOne(id, user);
     await this.assertOwner(dto, user);
-    if (dto.nodeId !== undefined || dto.port !== undefined || dto.listen !== undefined) {
-      await this.assertPortFree(
-        dto.nodeId !== undefined ? dto.nodeId : current.nodeId,
-        dto.port ?? current.port,
-        dto.listen !== undefined ? dto.listen : current.listen,
-        id,
-      );
+    const nextNodeId = dto.nodeId !== undefined ? dto.nodeId : current.nodeId;
+    const nextPort = dto.port ?? current.port;
+    const nextListen = dto.listen !== undefined ? dto.listen : current.listen;
+    // A chain inbound shares its port with the proxy-chain hop on the same node.
+    // Editing only the name must not re-check that port — the hop is not the
+    // inbound itself, so it would be reported as a false collision.
+    if (nextNodeId !== current.nodeId || nextPort !== current.port || nextListen !== current.listen) {
+      await this.assertPortFree(nextNodeId, nextPort, nextListen, id);
     }
     const ops: any[] = [];
     if (dto.clients !== undefined) {

@@ -30,6 +30,28 @@ describe('InboundsService update', () => {
     expect(prisma.inboundFallback.deleteMany).toHaveBeenCalledWith({ where: { masterId: 'i1' } });
   });
 
+  it('allows renaming a chain inbound whose port is shared with its hop', async () => {
+    const prisma: any = {
+      inbound: {
+        findFirst: jest.fn(async () => ({
+          id: 'c1', tag: 'chain-abcd-1234', nodeId: 'n1', port: 5050, listen: '0.0.0.0',
+          settings: { chainId: 'chain-abcd', hopId: 'hop-1234' },
+        })),
+        update: jest.fn(async ({ data }: any) => data),
+      },
+      inboundClient: { deleteMany: jest.fn(async () => ({ count: 0 })), createMany: jest.fn() },
+      inboundFallback: { deleteMany: jest.fn(async () => ({ count: 0 })), createMany: jest.fn() },
+      proxyChainHop: { findMany: jest.fn(async () => [{ port: 5050 }]) },
+      $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
+    };
+    const service = new InboundsService(prisma, { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) } as any);
+    await expect(service.update('c1', {
+      tag: 'chain-renamed', nodeId: 'n1', port: 5050, listen: '0.0.0.0',
+    } as any)).resolves.toBeDefined();
+    // The hop owns the same port by design; no collision check should run.
+    expect(prisma.proxyChainHop.findMany).not.toHaveBeenCalled();
+  });
+
   it('rejects a second inbound on a taken node port', async () => {
     const prisma: any = {
       inbound: {
