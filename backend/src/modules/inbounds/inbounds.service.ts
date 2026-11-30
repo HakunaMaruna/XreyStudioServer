@@ -95,7 +95,11 @@ export class InboundsService {
 
   async create(dto: CreateInboundDto, user?: AuthUser) {
     await this.assertOwner(dto, user);
-    await this.assertPortFree(dto.nodeId, dto.port, dto.listen);
+    // New connections get a random free port when the caller does not pin one
+    // (3x-ui-style default port out of the agent-published relay range), so
+    // many different connections can coexist on different ports on one node.
+    const port = dto.port || (await this.pickFreePortFor(dto.nodeId));
+    await this.assertPortFree(dto.nodeId, port, dto.listen);
     return this.prisma.inbound.create({
       data: {
         tag: dto.tag,
@@ -104,7 +108,7 @@ export class InboundsService {
         protocol: dto.protocol,
         transport: dto.transport || 'tcp',
         security: dto.security || 'none',
-        port: dto.port,
+        port,
         listen: dto.listen || '0.0.0.0',
         clientPort: dto.clientPort ?? null,
         flow: dto.flow || null,
@@ -125,6 +129,28 @@ export class InboundsService {
           : {}),
       },
     });
+  }
+
+  /**
+   * Picks a free port for a new inbound when the caller does not pin one:
+   * 3x-ui-style random port out of the agent-published relay range (10000-60000),
+   * avoiding ports already owned by inbounds/hops on the node, with a scan
+   * fallback for dense nodes.
+   */
+  private async pickFreePortFor(nodeId?: string | null): Promise<number> {
+    const used = new Set<number>();
+    if (nodeId) {
+      const owners = await nodeUsedPorts(this.prisma, nodeId);
+      for (const port of owners.keys()) used.add(port);
+    }
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const candidate = 10000 + Math.floor(Math.random() * 5001);
+      if (!used.has(candidate)) return candidate;
+    }
+    for (let candidate = 10000; candidate <= 65000; candidate += 1) {
+      if (!used.has(candidate)) return candidate;
+    }
+    throw new BadRequestException('No free port on the node');
   }
 
   async update(id: string, dto: UpdateInboundDto, user?: AuthUser) {

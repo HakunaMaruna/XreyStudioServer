@@ -87,6 +87,11 @@ const RESETS = ['never', 'hourly', 'daily', 'weekly', 'monthly'];
 
 const emptyClient = (sortIndex = 0): Client => ({ userId: '', trafficLimitGb: 0, expiresAt: '', enabled: true, comment: '', sortIndex });
 
+// New inbound connections get a random port out of the agent-published relay
+// range (10000-60000) — same default 3x-ui applies when an inbound is created —
+// so many different connections can coexist on different ports on one node.
+const randomInboundPort = () => 10000 + Math.floor(Math.random() * 5001);
+
 const normalizeClients = (list: unknown): Client[] =>
   Array.isArray(list)
     ? list.map((c: any) => ({
@@ -207,7 +212,7 @@ export default function InboundsPage() {
   };
 
   const startCreate = () => {
-    setEditing(null); setForm(emptyForm); setRecipeId(''); setPortNote(''); setError(''); setNotice('');
+    setEditing(null); setForm({ ...emptyForm, port: randomInboundPort() }); setRecipeId(''); setPortNote(''); setError(''); setNotice('');
     setShowAdvanced(false); setOpen(true);
     void loadRecipes('');
   };

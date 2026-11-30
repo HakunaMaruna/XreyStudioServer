@@ -45,8 +45,11 @@ export class CreateInboundDto {
   @IsString()
   security?: string;
 
+  @IsOptional()
   @IsInt()
-  port: number;
+  @Min(1)
+  @Max(65535)
+  port?: number;
 
   @IsOptional()
   @IsInt()

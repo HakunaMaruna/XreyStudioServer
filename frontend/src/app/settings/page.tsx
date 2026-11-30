@@ -226,10 +226,6 @@ export default function SettingsPage() {
       }
     }
     setIsAdmin(isLoggedIn());
-    api
-      .get<Record<string, string>>('/api/config')
-      .then(setConfig)
-      .catch(() => setConfig({}));
     fetchUpdateStatus()
       .then(setUpdate)
       .catch(() => setUpdate(null))
