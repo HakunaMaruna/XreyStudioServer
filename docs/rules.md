@@ -62,13 +62,13 @@ Geo-рецепты требуют `geosite.dat`/`geoip.dat` на ноде — о
 ## API
 
 ```bash
-TOKEN=$(curl -sS -X POST https://msc.h2onetwork.pro/api/auth/login \
+TOKEN=$(curl -sS -X POST https://<panel.example.com>/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","password":"..."}' | jq -r .accessToken)
 
-curl -sS https://msc.h2onetwork.pro/api/rules/recipes/list -H "Authorization: Bearer $TOKEN"
+curl -sS https://<panel.example.com>/api/rules/recipes/list -H "Authorization: Bearer $TOKEN"
 
-curl -sS -X POST https://msc.h2onetwork.pro/api/rules/validate \
+curl -sS -X POST https://<panel.example.com>/api/rules/validate \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"payload":{"type":"field","domain":["geosite:category-ads-all"],"outboundTag":"blocked"}}'
 ```

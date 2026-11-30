@@ -4,6 +4,7 @@ import {
   Body, Controller, Get, Headers, Param, Post, Query, Res, UnauthorizedException,
 } from '@nestjs/common';
 import { StorePluginStatus } from '@prisma/client';
+import { Throttle } from '@nestjs/throttler';
 import { StoreService } from './store.service';
 import { StorePublishDto } from './dto/store-publish.dto';
 
@@ -38,14 +39,17 @@ export class StoreController {
   @Post('api/store/check-updates')
   checkUpdates(@Body() body: { versions: Record<string, string> }) { return this.service.checkUpdates(body.versions || {}); }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/publish')
   publish(@Body() body: StorePublishDto, @Headers('x-store-token') token?: string) { return this.service.publish(body, token); }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/status/:slug')
   setStatus(@Param('slug') slug: string, @Body() body: { status: StorePluginStatus }, @Headers('x-store-token') token?: string) {
     return this.service.setStatus(slug, body.status, token);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/revoke/:slug')
   revoke(@Param('slug') slug: string, @Body() body: { version?: string; reason?: string }, @Headers('x-store-token') token?: string) {
     return this.service.revoke(slug, body.version || null, body.reason || null, token);
@@ -56,6 +60,7 @@ export class StoreController {
     return this.service.ratings(slug);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/plugins/:slug/ratings')
   rate(
     @Param('slug') slug: string,
@@ -70,9 +75,11 @@ export class StoreController {
   @Get('api/store/reviews')
   reviews(@Headers('x-store-token') token?: string) { return this.service.reviews(token); }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/reviews')
   createReview(@Body() body: any, @Headers('x-store-token') token?: string) { return this.service.createReview(body, token); }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('api/store/reviews/:id/decide')
   decideReview(@Param('id') id: string, @Body() body: any, @Headers('x-store-token') token?: string) {
     return this.service.decideReview(id, body, token);

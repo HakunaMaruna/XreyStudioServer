@@ -18,7 +18,23 @@ type NodeLoad = { name: string; cpu: number; ram: number };
 type HostMetrics = {
   cpu: number; ram: number; disk: number; networkRxBps: number; networkTxBps: number;
   cores: number; uptimeSec: number; sampledAt: string;
+  panelDomain: string | null; panelIp: string | null; fail2ban: boolean | null;
 };
+type SpeedMetrics = {
+  downloadMbps: number | null; uploadMbps: number | null; measuredAt: string; error?: string;
+};
+type HostSample = {
+  time: number; cpu: number; ram: number; disk: number; rx: number; tx: number;
+};
+
+const toSample = (host: HostMetrics): HostSample => ({
+  time: new Date(host.sampledAt).getTime(),
+  cpu: host.cpu,
+  ram: host.ram,
+  disk: host.disk,
+  rx: Number(((host.networkRxBps * 8) / 1_000_000).toFixed(2)),
+  tx: Number(((host.networkTxBps * 8) / 1_000_000).toFixed(2)),
+});
 
 const CHART_COLORS = ['var(--success)', 'var(--warning)', 'var(--danger)'];
 
@@ -40,6 +56,61 @@ const CartesianGrid = lazyChart('CartesianGrid');
 const XAxis = lazyChart('XAxis');
 const YAxis = lazyChart('YAxis');
 const Tooltip = lazyChart('Tooltip');
+const AreaChart = lazyChart('AreaChart');
+const Area = lazyChart('Area');
+
+function MiniMetric({
+  title,
+  value,
+  data,
+  series,
+  domain,
+  delay,
+}: {
+  title: string;
+  value: string;
+  data: HostSample[];
+  series: Array<{ key: keyof HostSample; color: string }>;
+  domain?: [number | string, number | string];
+  delay?: number;
+}) {
+  return (
+    <Card delay={delay} className="p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-[10px] font-medium uppercase tracking-wide text-subtle" title={title}>{title}</p>
+        <p className="shrink-0 text-xs font-semibold tabular-nums text-fg">{value}</p>
+      </div>
+      <div className="mt-1.5 h-[58px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
+            <defs>
+              {series.map(({ key, color }) => (
+                <linearGradient key={String(key)} id={`xss-grad-${String(key)}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0} />
+                </linearGradient>
+              ))}
+            </defs>
+            <YAxis hide domain={domain} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(item: any) => [`${Number(item).toFixed(1)}`, title]} />
+            {series.map(({ key, color }) => (
+              <Area
+                key={String(key)}
+                type="monotone"
+                dataKey={String(key)}
+                stroke={color}
+                strokeWidth={1.5}
+                fill={`url(#xss-grad-${String(key)})`}
+                dot={false}
+                isAnimationActive={false}
+              />
+            ))}
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
 
 export default function DashboardPage() {
   const { t } = useLang();
@@ -52,13 +123,21 @@ export default function DashboardPage() {
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [host, setHost] = useState<HostMetrics | null>(null);
+  const [history, setHistory] = useState<HostSample[]>([]);
+  const [speed, setSpeed] = useState<SpeedMetrics | null>(null);
+  const [speedLoading, setSpeedLoading] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     await Promise.all([
       api.get<Stats>('/api/users/stats').then(setStats).catch(() => setStats(null)),
       api.get<NodeStats>('/api/nodes/stats').then(setNodeStats).catch(() => setNodeStats(null)),
-      api.get<HostMetrics>('/api/metrics/host').then(setHost).catch(() => setHost(null)),
+      api.get<HostMetrics>('/api/metrics/host')
+        .then((value) => {
+          setHost(value);
+          setHistory((prev) => [...prev, toSample(value)].slice(-30));
+        })
+        .catch(() => setHost(null)),
       api.get<any[]>('/api/inbounds')
         .then((rows) => setInboundCount((Array.isArray(rows) ? rows : (rows as any).data || []).length))
         .catch(() => setInboundCount(null)),
@@ -84,6 +163,22 @@ export default function DashboardPage() {
     setRefreshing(false);
   }, []);
 
+  const measureSpeed = useCallback(async () => {
+    setSpeedLoading(true);
+    try {
+      setSpeed(await api.get<SpeedMetrics>('/api/metrics/speed'));
+    } catch {
+      setSpeed({
+        downloadMbps: null,
+        uploadMbps: null,
+        measuredAt: new Date().toISOString(),
+        error: 'failed',
+      });
+    } finally {
+      setSpeedLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isLoggedIn()) {
       window.location.href = '/login';
@@ -91,6 +186,20 @@ export default function DashboardPage() {
     }
     load();
   }, [load]);
+
+  // Keep a short rolling history so the host charts show a live trend.
+  useEffect(() => {
+    if (!isLoggedIn()) return;
+    const timer = window.setInterval(() => {
+      api.get<HostMetrics>('/api/metrics/host')
+        .then((value) => {
+          setHost(value);
+          setHistory((prev) => [...prev, toSample(value)].slice(-30));
+        })
+        .catch(() => undefined);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const userStatus = [
     { name: t.activeUsers, value: stats?.active || 0 },
@@ -199,11 +308,66 @@ export default function DashboardPage() {
 
       <div className="mt-3">
         <SectionTitle title={t.panelHost} subtitle={t.panelHostSubtitle} />
-        <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 md:grid-cols-4">
-          <StatCard delay={0} label={t.panelCpu} value={`${host?.cpu ?? '—'}${host ? '%' : ''}`} icon="activity" tone="brand" hint={host ? `${host.cores} ${t.cores}` : undefined} />
-          <StatCard delay={60} label={t.panelRam} value={`${host?.ram ?? '—'}${host ? '%' : ''}`} icon="box" tone="cyan" />
-          <StatCard delay={120} label={t.panelDisk} value={`${host?.disk ?? '—'}${host ? '%' : ''}`} icon="server" tone="warning" />
-          <StatCard delay={180} label={t.panelNetwork} value={host ? `${formatBytes(host.networkRxBps)}/s ↓ · ${formatBytes(host.networkTxBps)}/s ↑` : '—'} icon="globe" tone="success" />
+        <Card delay={0} className="mb-2.5 p-2.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
+            <span className="text-subtle">{t.panelIp}</span>
+            <span className="font-medium tabular-nums text-fg">{host?.panelIp ?? '—'}</span>
+            <span className="text-subtle">•</span>
+            <span className="text-subtle">{t.panelDomain}</span>
+            <span className="max-w-[220px] truncate font-medium text-fg">{host?.panelDomain ?? '—'}</span>
+            <span className="text-subtle">•</span>
+            <span className="text-subtle">{t.panelFail2ban}</span>
+            <Badge tone={host?.fail2ban == null ? 'warning' : host.fail2ban ? 'success' : 'danger'}>
+              {host?.fail2ban == null ? '—' : host.fail2ban ? t.enabled : t.disabled}
+            </Badge>
+            <button
+              type="button"
+              onClick={measureSpeed}
+              disabled={speedLoading}
+              title={speedLoading ? t.speedMeasuring : speed?.error ? t.speedTestError : t.speedMeasure}
+              className="ml-auto rounded-md border border-line px-2 py-1 font-medium text-muted transition-colors hover:border-brand/40 hover:text-fg disabled:opacity-60"
+            >
+              {speedLoading
+                ? t.speedMeasuring
+                : `${t.panelInternetSpeed}: ${speed?.downloadMbps ?? '—'} ↓ · ${speed?.uploadMbps ?? '—'} ↑ Mbps`}
+            </button>
+          </div>
+        </Card>
+        <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+          <MiniMetric
+            delay={60}
+            title={t.panelCpu}
+            value={`${host?.cpu ?? '—'}${host ? '%' : ''}`}
+            data={history}
+            series={[{ key: 'cpu', color: 'var(--brand)' }]}
+            domain={[0, 100]}
+          />
+          <MiniMetric
+            delay={120}
+            title={t.panelRam}
+            value={`${host?.ram ?? '—'}${host ? '%' : ''}`}
+            data={history}
+            series={[{ key: 'ram', color: 'var(--cyan)' }]}
+            domain={[0, 100]}
+          />
+          <MiniMetric
+            delay={180}
+            title={t.panelDisk}
+            value={`${host?.disk ?? '—'}${host ? '%' : ''}`}
+            data={history}
+            series={[{ key: 'disk', color: 'var(--warning)' }]}
+            domain={[0, 100]}
+          />
+          <MiniMetric
+            delay={240}
+            title={t.panelNetwork}
+            value={host ? `${(host.networkRxBps * 8 / 1_000_000).toFixed(1)} ↓ · ${(host.networkTxBps * 8 / 1_000_000).toFixed(1)} ↑ Mbps` : '—'}
+            data={history}
+            series={[
+              { key: 'rx', color: 'var(--success)' },
+              { key: 'tx', color: 'var(--cyan)' },
+            ]}
+          />
         </div>
       </div>
 

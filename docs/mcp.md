@@ -40,7 +40,7 @@ Example for an MCP client that supports Streamable HTTP (URL + custom header):
   "mcpServers": {
     "xreystudio": {
       "type": "http",
-      "url": "https://msc.h2onetwork.pro/api/mcp",
+      "url": "https://<panel.example.com>/api/mcp",
       "headers": { "X-MCP-Token": "<MCP_TOKEN>" }
     }
   }
@@ -50,7 +50,7 @@ Example for an MCP client that supports Streamable HTTP (URL + custom header):
 Protocol handshake is the standard MCP one:
 
 ```bash
-curl -sS https://msc.h2onetwork.pro/api/mcp \
+curl -sS https://<panel.example.com>/api/mcp \
   -H 'Content-Type: application/json' \
   -H 'X-MCP-Token: <MCP_TOKEN>' \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"cli","version":"1.0"}}}'

@@ -17,11 +17,10 @@ export class MetricsController {
   async metrics(@Headers('x-metrics-token') token: string, @Res() res: any) {
     const expected = process.env.METRICS_TOKEN;
     if (!expected) {
-      // В проде метрики не должны быть публичными. В dev/test токен можно не задавать.
-      if (process.env.METRICS_PUBLIC !== 'true') {
-        return res.status(503).send('METRICS_TOKEN is not configured');
-      }
-    } else {
+      // Метрики никогда не бывают публичными: без токена отдаём 503.
+      return res.status(503).send('METRICS_TOKEN is not configured');
+    }
+    {
       const a = Buffer.from(token || '');
       const b = Buffer.from(expected);
       if (a.length !== b.length || !timingSafeEqual(a, b)) {
@@ -36,6 +35,14 @@ export class MetricsController {
   @Roles(Role.ADMIN, Role.OPERATOR)
   hostMetrics() {
     return this.host.read();
+  }
+
+  /** On-demand internet speed test (cached for 10 minutes). */
+  @Get('speed')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  speed() {
+    return this.host.speed();
   }
 
   @Get('traffic/nodes')

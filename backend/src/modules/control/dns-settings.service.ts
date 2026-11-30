@@ -8,6 +8,7 @@ const KEYS = [
   'PDNS_API_URL',
   'PDNS_API_KEY',
   'NODE_DNS_ZONE',
+  'PANEL_DNS_ZONE',
   'NODE_DNS_TTL',
   'DNS_NS1',
   'DNS_NS2',
@@ -18,6 +19,7 @@ export type DnsSettingsPatch = Partial<{
   PDNS_API_URL: string;
   PDNS_API_KEY: string;
   NODE_DNS_ZONE: string;
+  PANEL_DNS_ZONE: string;
   NODE_DNS_TTL: number;
   DNS_NS1: string;
   DNS_NS2: string;
@@ -48,6 +50,7 @@ export class DnsSettingsService {
       apiUrl: (await this.value('PDNS_API_URL')) || 'http://powerdns:8081',
       apiKey: (await this.value('PDNS_API_KEY')) || '',
       zone: (await this.value('NODE_DNS_ZONE')) || 'node.h2onetwork.pro',
+      panelZone: (await this.value('PANEL_DNS_ZONE')) || 'panel.h2onetwork.pro',
       ttl: Number(await this.value('NODE_DNS_TTL')) || 60,
       ns1: (await this.value('DNS_NS1')) || 'ns1.h2onetwork.pro.',
       ns2: (await this.value('DNS_NS2')) || 'ns2.h2onetwork.pro.',
@@ -63,6 +66,7 @@ export class DnsSettingsService {
       mode: config.mode,
       apiUrl: config.apiUrl,
       zone: config.zone,
+      panelZone: config.panelZone,
       ttl: config.ttl,
       ns1: config.ns1,
       ns2: config.ns2,
@@ -72,8 +76,12 @@ export class DnsSettingsService {
   }
 
   async update(patch: DnsSettingsPatch) {
-    if (patch.NODE_DNS_ZONE && !/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(patch.NODE_DNS_ZONE)) {
+    const zoneRe = /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    if (patch.NODE_DNS_ZONE && !zoneRe.test(patch.NODE_DNS_ZONE)) {
       throw new BadRequestException('Invalid DNS zone');
+    }
+    if (patch.PANEL_DNS_ZONE && !zoneRe.test(patch.PANEL_DNS_ZONE)) {
+      throw new BadRequestException('Invalid panel DNS zone');
     }
     if (patch.NODE_DNS_TTL !== undefined && (patch.NODE_DNS_TTL < 30 || patch.NODE_DNS_TTL > 86400)) {
       throw new BadRequestException('TTL must be between 30 and 86400');

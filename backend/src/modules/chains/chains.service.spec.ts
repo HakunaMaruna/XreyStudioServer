@@ -90,6 +90,19 @@ describe('ChainsService', () => {
     expect(agent.applyRelays).toHaveBeenCalledTimes(2);
   });
 
+  it('pings chain hops using their explicit agentUrl', async () => {
+    prisma.proxyChain.findFirst.mockResolvedValueOnce({
+      id: 'c1', name: 'Chain', status: 'active', routingMode: 'all',
+      hops: [{ id: 'h0', role: 'entry', nodeId: 'n1', port: 10000,
+        node: { id: 'n1', name: 'n1', address: '10.0.0.1', status: 'ONLINE', agentUrl: 'http://n1.example:9090', agentSecret: 's', jumpNodeId: null } }],
+      bindings: [],
+    });
+    agent.ping.mockResolvedValueOnce({ reachable: true, latencyMs: 12 });
+    const status = await service.status('c1', admin);
+    expect(status.hops[0].reachable).toBe(true);
+    expect(agent.ping).toHaveBeenCalledWith(expect.objectContaining({ agentUrl: 'http://n1.example:9090' }));
+  });
+
   it('returns chain servers for a bound user', async () => {
     prisma.chainBinding.findFirst.mockResolvedValueOnce({
       id: 'b1', chainId: 'c1', userId: 'user-1',

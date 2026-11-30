@@ -21,7 +21,7 @@
 
 ```text
 # На клиентской панели (tenant):
-TELEMETRY_URL=https://msc.h2onetwork.pro/api
+TELEMETRY_URL=https://<panel.example.com>/api
 TELEMETRY_TOKEN=xss_<токен со scope TELEMETRY>
 TELEMETRY_INTERVAL_MS=21600000
 ```

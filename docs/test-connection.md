@@ -1,6 +1,6 @@
 # Тестовое подключение (проверка реального VPN)
 
-Создано на живой панели `https://msc.h2onetwork.pro` после релиза v2.15.0:
+Создано на живой панели `https://<panel.example.com>` после релиза v2.15.0:
 агент теперь запускает настоящий Xray внутри контейнера.
 
 ## Данные для импорта
@@ -8,19 +8,19 @@
 - **Subscription URL** (вставить в приложение как подписку):
 
   ```text
-  https://msc.h2onetwork.pro/sub/2e3897d4-1f8a-4ebc-aba0-3072229d3504
+  https://<panel.example.com>/sub/<subscription-token>
   ```
 
 - **Одиночная ссылка** (если приложение умеет импортировать одну ссылку):
 
   ```text
-  vmess://eyJ2IjoiMiIsInBzIjoidGVzdC12bGVzcy0yMDUzIiwiYWRkIjoiMjEzLjE3MS4zMC4xODYiLCJwb3J0IjoiMjA1MyIsImlkIjoiOWIyZjg3YWMtZTg3ZS00MmM5LTkxYjYtMDFlMzZmYmEzYmRjIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJ0Y3AiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiLyIsInRscyI6IiIsInNuaSI6IiJ9
+  <vmess-link>
   ```
 
 - Альтернативная ссылка (рекомендуемая) — **VLESS + Reality**, TCP, port **2054**:
 
   ```text
-  vless://9b2f87ac-e87e-42c9-91b6-01e36fba3bdc@msc.h2onetwork.pro:2054?type=tcp&security=reality&encryption=none&pbk=lKNDzxUWLIvS_tgG4x4-s6dAzk73jypzDSxHGMwscjw&sid=a1b2c3d4&sni=www.microsoft.com&fp=chrome#test-reality-2054
+  vless://<client-uuid>@<panel.example.com>:2054?type=tcp&security=reality&encryption=none&pbk=<reality-public-key>&sid=a1b2c3d4&sni=www.microsoft.com&fp=chrome#test-reality-2054
   ```
 
 - Протокол тестового узла №1: **VMess**, TCP, port **2053**, без TLS.
@@ -41,8 +41,8 @@
 Реальный тест с отдельной машины через локальный SOCKS-прокси Xray-клиента:
 
 ```text
-Прямой IP:               48.102.183.111
-IP через туннель:        213.171.30.186   (httpbin.org/get → "origin")
+Прямой IP:               <node-2-ip>
+IP через туннель:        <master-ip>   (httpbin.org/get → "origin")
 ```
 
 То есть трафик действительно выходит через сервер, а не напрямую.

@@ -12,7 +12,7 @@ https://github.com/HakunaMaruna/XreyStudioServer/actions/runs/45344646540
    read-only tool set.
 2. Tests for generated Xray config — per-user stats, `api-in` when `XRAY_STATS_ENABLED=true`,
    VLESS Reality and VMess inbounds.
-3. Live smoke against `https://msc.h2onetwork.pro`.
+3. Live smoke against `https://<panel.example.com>`.
 
 ## Tests added
 
@@ -62,7 +62,7 @@ fixtures are required. This file lives in `backend/test/` to stay inside the iss
 - **Auth is enforced consistently.** Both a missing token and an invalid token are rejected before
   any MCP handling.
 
-## Live smoke (`https://msc.h2onetwork.pro`, 2026-11-24)
+## Live smoke (`https://<panel.example.com>`, 2026-11-24)
 
 | Endpoint | Result |
 | --- | --- |

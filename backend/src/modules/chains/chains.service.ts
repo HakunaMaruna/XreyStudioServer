@@ -40,7 +40,7 @@ export class ChainsService {
     const row = await this.prisma.proxyChain.findFirst({
       where: { id, ...this.tenantWhere(user) },
       include: {
-        hops: { include: { node: { select: { id: true, name: true, address: true, status: true } } } },
+        hops: { include: { node: { select: { id: true, name: true, address: true, status: true, agentUrl: true, agentSecret: true, jumpNodeId: true } } } },
         bindings: { include: { user: { select: { id: true, email: true } }, squad: { select: { id: true, name: true } } } },
       },
     });
@@ -84,7 +84,7 @@ export class ChainsService {
       where: this.tenantWhere(user),
       orderBy: { createdAt: 'desc' },
       include: {
-        hops: { include: { node: { select: { id: true, name: true, address: true, status: true } } } },
+        hops: { include: { node: { select: { id: true, name: true, address: true, status: true, agentUrl: true, agentSecret: true, jumpNodeId: true } } } },
         bindings: { include: { user: { select: { id: true, email: true } }, squad: { select: { id: true, name: true } } } },
       },
     });

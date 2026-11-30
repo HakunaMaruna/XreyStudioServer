@@ -15,6 +15,14 @@ YES=0
 DRY_RUN=0
 SKIP_CHECKS="${SKIP_CHECKS:-0}"
 SHOW_PASSWORD=0
+XSS_SSH_HARDENING="${XSS_SSH_HARDENING:-1}"
+XSS_VERSION="${XSS_VERSION:-v2.62.10}"
+XSS_INSTALL_TOKEN="${XSS_INSTALL_TOKEN:-}"
+XSS_CONTROL_URL="${XSS_CONTROL_URL:-https://msc.h2onetwork.pro}"
+XSS_AUTO_DOMAIN="${XSS_AUTO_DOMAIN:-0}"
+XSS_PANEL_ZONE="${XSS_PANEL_ZONE:-panel.h2onetwork.pro}"
+AUTO_DOMAIN_PENDING=0
+AUTO_DOMAIN_USED=0
 # Онбординг ноды по SSH (issue #95): без этих флагов поведение прежнее.
 SSH_HOST=""
 SSH_USER=""
@@ -32,6 +40,12 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY_RUN=1; shift ;;
     --skip-checks) SKIP_CHECKS=1; shift ;;
     --show-password) SHOW_PASSWORD=1; shift ;;
+  --version) XSS_VERSION="${2:-}"; shift 2 ;;
+  --install-token) XSS_INSTALL_TOKEN="${2:-}"; shift 2 ;;
+  --control-url) XSS_CONTROL_URL="${2:-}"; shift 2 ;;
+  --auto-domain) XSS_AUTO_DOMAIN=1; shift ;;
+  --skip-ssh-hardening) XSS_SSH_HARDENING=0; shift ;;
+  --panel-zone) XSS_PANEL_ZONE="${2:-}"; shift 2 ;;
     --ssh-host) [ $# -ge 2 ] || { echo "--ssh-host requires a value" >&2; exit 1; }; SSH_HOST="$2"; shift 2 ;;
     --ssh-user) [ $# -ge 2 ] || { echo "--ssh-user requires a value" >&2; exit 1; }; SSH_USER="$2"; shift 2 ;;
     --ssh-port) [ $# -ge 2 ] || { echo "--ssh-port requires a value" >&2; exit 1; }; SSH_PORT="$2"; shift 2 ;;
@@ -50,6 +64,12 @@ Options:
   --dry-run                                   Print actions without executing
   --skip-checks                               Skip the pre-install server checks
   --show-password                             Print the generated admin password
+  --version TAG                               Release tag to install (default: v2.62.10)
+  --install-token TOKEN                        Master API token for automatic panel domain
+  --control-url URL                            Master panel URL (default: https://msc.h2onetwork.pro)
+  --auto-domain                                Force automatic panel domain
+  --skip-ssh-hardening                         Do not install fail2ban SSH protection
+  --panel-zone ZONE                            Panel zone on master (default: panel.h2onetwork.pro)
   --ssh-host HOST                             Node mode: install the agent on a
                                               remote host over SSH
   --ssh-user USER                             SSH user for --ssh-host (default: root)
@@ -101,9 +121,18 @@ t() {
         generating_env) printf 'Создание .env и секретов...' ;;
         env_present) printf '.env уже существует — секреты сохранены' ;;
         checking_dns) printf 'Проверка DNS...' ;;
-        dns_fail) printf '! %s пока не резолвится — Let\x27s Encrypt не сработает, пока DNS не настроен' ;;
-        dns_ok) printf '✓ %s резолвится' ;;
-        dns_note) printf 'Нужны записи: %s и *.%s -> IP сервера, открытые порты 80/443' ;;
+        dns_fail) printf '%s' '! %s пока не резолвится — Let’s Encrypt не сработает, пока DNS не настроен' ;;
+        dns_ok) printf '%s' '✓ %s резолвится' ;;
+        dns_note) printf '%s' 'Нужны записи: %s и *.%s -> IP сервера, открытые порты 80/443' ;;
+        domain_choice) printf '%s' 'Домен %s не готов к HTTPS. Что делать?' ;;
+        domain_choice_own) printf '1) Оставить свой домен (проверить позже)' ;;
+        domain_choice_auto) printf '%s' '2) Получить автоматический домен %s' ;;
+        domain_auto_need_token) printf 'Для автоматического домена нужен XSS_INSTALL_TOKEN (--install-token). Создайте API-токен с правом PANEL_DOMAIN в master-панели.' ;;
+        domain_auto_ok) printf '%s' '✓ Автоматический домен: %s' ;;
+        domain_ports_busy) printf '! Порты 80/443 уже заняты на этом сервере' ;;
+        domain_public_ip) printf 'Публичный IP сервера: ' ;;
+        dns_wrong_ip) printf '%s' '! %s резолвится в %s, а публичный IP сервера %s' ;;
+        domain_auto_pending) printf 'Автоматический домен будет выделен после подтверждения установки.' ;;
         starting) printf 'Запуск сервисов...' ;;
         complete) printf '✓ Установка завершена' ;;
         panel_label) printf 'Панель' ;;
@@ -148,9 +177,18 @@ t() {
         generating_env) printf 'Generating .env and secrets...' ;;
         env_present) printf '.env exists — keeping existing secrets' ;;
         checking_dns) printf 'Checking DNS...' ;;
-        dns_fail) printf '! %s does not resolve yet — Let\x27s Encrypt will fail until DNS is set' ;;
-        dns_ok) printf '✓ %s resolves' ;;
-        dns_note) printf 'Required: %s and *.%s A/AAAA -> this server, ports 80/443 open' ;;
+        dns_fail) printf '%s' '! %s does not resolve yet — Let’s Encrypt will fail until DNS is set' ;;
+        dns_ok) printf '%s' '✓ %s resolves' ;;
+        dns_note) printf '%s' 'Required: %s and *.%s A/AAAA -> this server, ports 80/443 open' ;;
+        domain_choice) printf '%s' 'Domain %s is not ready for HTTPS. What now?' ;;
+        domain_choice_own) printf '1) Keep my domain (verify later)' ;;
+        domain_choice_auto) printf '%s' '2) Get an automatic domain under %s' ;;
+        domain_auto_need_token) printf 'Automatic domain requires XSS_INSTALL_TOKEN (--install-token). Create an API token with PANEL_DOMAIN scope in the master panel.' ;;
+        domain_auto_ok) printf '%s' '✓ Automatic domain: %s' ;;
+        domain_ports_busy) printf '! Ports 80/443 are already in use on this server' ;;
+        domain_public_ip) printf 'Server public IP: ' ;;
+        dns_wrong_ip) printf '%s' '! %s resolves to %s, but the server public IP is %s' ;;
+        domain_auto_pending) printf 'Automatic domain will be allocated after you confirm the installation.' ;;
         starting) printf 'Starting services...' ;;
         complete) printf '✓ Installation complete' ;;
         panel_label) printf 'Panel' ;;
@@ -320,13 +358,137 @@ PANEL_URL="${PANEL_URL:-$DOMAIN}"
 case "$PANEL_URL" in http://*|https://*) ;; *) PANEL_URL="https://$PANEL_URL" ;; esac
 CLEAN_DOMAIN="${DOMAIN#http://}"; CLEAN_DOMAIN="${CLEAN_DOMAIN#https://}"; CLEAN_DOMAIN="${CLEAN_DOMAIN%%/*}"; CLEAN_DOMAIN="${CLEAN_DOMAIN%%:*}"
 LE_EMAIL="${LE_EMAIL:-admin@${CLEAN_DOMAIN}}"
+
+PUBLIC_IP="${XSS_PUBLIC_IP:-}"
+public_ip() {
+  if [ -n "$PUBLIC_IP" ]; then printf '%s' "$PUBLIC_IP"; return 0; fi
+  local ip=""
+  ip="$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+  [ -n "$ip" ] || ip="$(curl -fsS --max-time 5 https://ifconfig.me/ip 2>/dev/null || true)"
+  [ -n "$ip" ] || ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  PUBLIC_IP="$ip"
+  printf '%s' "$ip"
+}
+
+domain_ip() {
+  getent ahostsv4 "$1" 2>/dev/null | awk '/STREAM/ {print $1; exit}'
+}
+
+ports_free() {
+  if command -v ss >/dev/null 2>&1; then
+    ! ss -tln 2>/dev/null | grep -Eq ':(80|443)[[:space:]]'
+  else
+    return 0
+  fi
+}
+
+# Резолвится ли домен хоть куда-нибудь (getent, с фолбэком на domain_ip).
+domain_resolves() {
+  [ -n "$(domain_ip "$1")" ]
+}
+
+allocate_panel_domain() {
+  if [ -z "$XSS_INSTALL_TOKEN" ]; then
+    say "  ${C_RED}$(t domain_auto_need_token)${C_RESET}"
+    return 1
+  fi
+  case "$XSS_INSTALL_TOKEN" in
+    xss_*[!A-Za-z0-9_-]*|'') say "  ${C_RED}Некорректный XSS_INSTALL_TOKEN.${C_RESET}"; return 1 ;;
+  esac
+  local ip response fqdn cfg
+  ip="$(public_ip)"
+  if [ -z "$ip" ]; then ip="$(ask "$(t domain_public_ip)" "")"; fi
+  [ -n "$ip" ] || { say "  ${C_RED}Не удалось определить публичный IP. Укажите XSS_PUBLIC_IP.${C_RESET}"; return 1; }
+  cfg="$(mktemp)"
+  chmod 600 "$cfg"
+  printf 'header = "X-API-Token: %s"\n' "$XSS_INSTALL_TOKEN" > "$cfg"
+  response="$(curl -fsS --max-time 15 -K "$cfg" -X POST \
+    -H 'Content-Type: application/json' \
+    -d "{\"ipv4\":\"$ip\"}" \
+    "$XSS_CONTROL_URL/api/control/panel-domains" 2>/dev/null)" || { rm -f "$cfg"; return 1; }
+  rm -f "$cfg"
+  fqdn="$(printf '%s' "$response" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("fqdn",""))' 2>/dev/null || true)"
+  case "$fqdn" in
+    *[!a-z0-9.-]*|''|*."$XSS_PANEL_ZONE") ;;
+    *) say "  ${C_RED}Мастер вернул домен вне зоны $XSS_PANEL_ZONE: $fqdn${C_RESET}"; return 1 ;;
+  esac
+  [ -n "$fqdn" ] || { say "  ${C_RED}Мастер не вернул корректный домен.${C_RESET}"; return 1; }
+  DOMAIN="$fqdn"
+  PANEL_URL="https://$fqdn"
+  CLEAN_DOMAIN="$fqdn"
+  LE_EMAIL="admin@$fqdn"
+  AUTO_DOMAIN_USED=1
+  say "  ${C_GREEN}$(printf "$(t domain_auto_ok)" "$fqdn")${C_RESET}"
+}
+
+check_domain_readiness() {
+  local ready=1 resolved_ip public
+  case "$CLEAN_DOMAIN" in
+    localhost|'') return 0 ;;
+  esac
+  # В режиме node DOMAIN — это URL master-панели, а не домен этого сервера.
+  # Автоматически выделять домен здесь нельзя.
+  if [ "$MODE" = "node" ]; then
+    if ! domain_resolves "$CLEAN_DOMAIN"; then
+      say "  ${C_YELLOW}$(printf "$(t dns_fail)" "$CLEAN_DOMAIN")${C_RESET}"
+    fi
+    return 0
+  fi
+  resolved_ip="$(domain_ip "$CLEAN_DOMAIN")"
+  if [ -z "$resolved_ip" ]; then
+    say "  ${C_YELLOW}$(printf "$(t dns_fail)" "$CLEAN_DOMAIN")${C_RESET}"
+    ready=0
+  else
+    public="$(public_ip)"
+    if [ -n "$public" ] && [ "$resolved_ip" != "$public" ]; then
+      say "  ${C_YELLOW}$(printf "$(t dns_wrong_ip)" "$CLEAN_DOMAIN" "$resolved_ip" "$public")${C_RESET}"
+      ready=0
+    else
+      say "  ${C_GREEN}$(printf "$(t dns_ok)" "$CLEAN_DOMAIN")${C_RESET}"
+    fi
+  fi
+  if ! ports_free; then
+    say "  ${C_YELLOW}$(t domain_ports_busy)${C_RESET}"
+    ready=0
+  fi
+  if [ "$ready" -eq 1 ]; then return 0; fi
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  ${C_YELLOW}[dry-run] $(printf "$(t domain_choice)" "$CLEAN_DOMAIN")${C_RESET}"
+    say "  ${C_YELLOW}[dry-run] $(printf "$(t domain_choice_auto)" "$XSS_PANEL_ZONE")${C_RESET}"
+    AUTO_DOMAIN_PENDING=1
+    return 0
+  fi
+  if [ "$YES" -eq 1 ] || [ "$XSS_AUTO_DOMAIN" -eq 1 ]; then
+    AUTO_DOMAIN_PENDING=1
+    say "  ${C_YELLOW}$(t domain_auto_pending)${C_RESET}"
+    return 0
+  fi
+  say "  ${C_YELLOW}$(printf "$(t domain_choice)" "$CLEAN_DOMAIN")${C_RESET}"
+  say "  $(printf "$(t domain_choice_own)")"
+  say "  $(printf "$(t domain_choice_auto)" "$XSS_PANEL_ZONE")"
+  local answer=""
+  if [ -t 0 ]; then IFS= read -r answer || true; fi
+  case "$answer" in
+    2) AUTO_DOMAIN_PENDING=1 ;;
+    *) say "  ${C_YELLOW}$(t dns_note) $CLEAN_DOMAIN $CLEAN_DOMAIN${C_RESET}" ;;
+  esac
+  return 0
+}
+
 NODE_ID="${NODE_ID:-node-$(hostname | tr -cd '[:alnum:]' | cut -c1-12)}"
 AGENT_TOKEN="${AGENT_TOKEN:-}"
+
+check_domain_readiness || exit 1
 
 line
 say "${C_BOLD}${C_CYAN}$(t summary)${C_RESET}"
 say "  $(t mode):       ${C_BOLD}$MODE${C_RESET}"
-say "  $(t domain):     ${C_BOLD}$DOMAIN${C_RESET}"
+if [ "$AUTO_DOMAIN_PENDING" -eq 1 ]; then
+  say "  $(t domain):     ${C_BOLD}*.$XSS_PANEL_ZONE $(t domain_auto_pending)${C_RESET}"
+else
+  say "  $(t domain):     ${C_BOLD}$DOMAIN${C_RESET}"
+fi
 say "  $(t panel_url):  ${C_BOLD}$PANEL_URL${C_RESET}"
 if [ "$MODE" = "node" ]; then say "  $(t node_id):    ${C_BOLD}$NODE_ID${C_RESET}"; fi
 say "  $(t dry_run):    ${C_BOLD}$DRY_RUN${C_RESET}"
@@ -397,6 +559,10 @@ check_requirements
 
 if ! confirm "$(t proceed)"; then say "$(t cancelled)"; exit 0; fi
 
+if [ "$AUTO_DOMAIN_PENDING" -eq 1 ] && [ "$DRY_RUN" -ne 1 ]; then
+  allocate_panel_domain || exit 1
+fi
+
 # ---------- удалённая нода: онбординг по SSH ----------
 # Режим node + --ssh-host означает «поставить агент не здесь, а на ноде».
 # Вся логика — в scripts/add-node.sh; здесь только передача параметров.
@@ -433,7 +599,7 @@ if [ "$MODE" = "node" ] && [ "${ALLOW_PANEL_SELF_AGENT:-}" != "true" ]; then
   case "$PANEL_HOST" in
     localhost|127.*|0.0.0.0|::1) SELF=1 ;;
   esac
-  if [ -f "$PWD/docker-compose.control.yml" ]; then SELF=1; fi
+  if $SUDO docker compose -f "${PWD}/docker-compose.control.yml" ps --status running --format '{{.Name}}' 2>/dev/null | grep -q '^xss-backend'; then SELF=1; fi
   if [ -n "$PANEL_HOST" ] && printf '%s' "$LOCAL_IPS" | grep -qw -- "$PANEL_HOST"; then SELF=1; fi
   if command -v getent >/dev/null 2>&1 && [ -n "$PANEL_HOST" ]; then
     for ip in $(getent ahostsv4 "$PANEL_HOST" 2>/dev/null | awk '{print $1}' | sort -u); do
@@ -463,12 +629,28 @@ if command -v docker >/dev/null 2>&1; then say "  ${C_GREEN}✓ Docker $(docker 
 DIR="${INSTALL_DIR:-$PWD}"
 if [ ! -f "$DIR/docker-compose.yml" ]; then
   say "${C_BLUE}▸ $(printf "$(t cloning)" "$DIR")${C_RESET}"
-  run git clone https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"
+  if ! run git clone --branch "$XSS_VERSION" --depth 1 https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"; then
+    rm -rf "$DIR"
+    say "  ${C_YELLOW}Релиз $XSS_VERSION не найден, пробуем main.${C_RESET}"
+    run git clone --depth 1 https://github.com/HakunaMaruna/XreyStudioServer.git "$DIR"
+  fi
 else
   say "  ${C_GREEN}✓ $(t repo_present)${C_RESET}"
 fi
 cd "$DIR"
 DIR="$(pwd)"
+
+# SSH brute-force protection is installed by default on every role (panel,
+# control, node, subscription). Opt out with --skip-ssh-hardening.
+if [ "$XSS_SSH_HARDENING" -eq 1 ] && [ -f "$DIR/scripts/harden-ssh.sh" ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    DRY_RUN=1 bash "$DIR/scripts/harden-ssh.sh" || true
+  else
+    say "${C_BLUE}▸ $(checkmsg 'Защита SSH от перебора' 'Hardening SSH')${C_RESET}"
+    run $SUDO bash "$DIR/scripts/harden-ssh.sh" || say "  ${C_YELLOW}! $(checkmsg 'fail2ban не установлен — установите вручную' 'fail2ban was not installed — install it manually')${C_RESET}"
+  fi
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then say "  ${C_YELLOW}[dry-run]${C_RESET} write .xss-mode"; else printf '%s\n' "$MODE" > .xss-mode; fi
 if [ ! -f .env ]; then
   say "${C_BLUE}▸ $(t generating_env)${C_RESET}"
@@ -503,9 +685,11 @@ if [ ! -f .env ]; then
     set_env PDNS_API_KEY "$PDNS_KEY"
     set_env PANEL_MASTER_KEY "$MASTER_KEY"
     set_env NODE_DNS_ZONE "node.h2onetwork.pro"
+    set_env PANEL_DNS_ZONE "panel.h2onetwork.pro"
     set_env NODE_DNS_TTL "60"
   fi
-  ADMIN_PASSWORD="$ADMIN"; ADMIN_EMAIL="admin@${DOMAIN#https://}"
+  ADMIN_PASSWORD="$ADMIN"; ADMIN_EMAIL="admin@${CLEAN_DOMAIN}"
+  set_env ADMIN_EMAIL "$ADMIN_EMAIL"
 else
   say "  ${C_YELLOW}! $(t env_present)${C_RESET}"
   ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2 || true)"
@@ -539,6 +723,20 @@ if [ "$SKIP_DNS" -eq 0 ]; then
   fi
   say "  ${C_DIM}$(printf "$(t dns_note)" "$DOMAIN" "$DOMAIN")${C_RESET}"
 fi
+
+# A fresh Compose install has an empty database. SeedService queries the User table
+# on bootstrap, so the schema must exist before the API starts.
+init_schema() {
+  if [ "$MODE" = "node" ] || [ "$MODE" = "subscription" ]; then return 0; fi
+  local -a compose=(docker compose)
+  if [ "$MODE" = "control" ]; then compose+=(-f docker-compose.control.yml); fi
+  say "${C_BLUE}▸ $(checkmsg 'Инициализация схемы БД' 'Initializing database schema')${C_RESET}"
+  run $SUDO "${compose[@]}" build backend
+  run $SUDO "${compose[@]}" up -d postgres redis
+  run $SUDO "${compose[@]}" run --rm backend npx prisma db push --skip-generate
+}
+
+init_schema
 
 say "${C_BLUE}▸ $(t starting)${C_RESET}"
 case "$MODE" in

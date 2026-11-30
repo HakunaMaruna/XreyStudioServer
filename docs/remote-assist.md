@@ -82,7 +82,7 @@ POST /api/remote-assist/requests
 | Поле | Ключ | По умолчанию | Что значит |
 |---|---|---|---|
 | Включить удалённого помощника | `remoteAssistEnabled` | OFF | Разрешить создание сессий. Функция **платная**. |
-| Master endpoint | `remoteAssistMasterUrl` | `https://msc.h2onetwork.pro` | Куда tenant шлёт запрос. `https` only, SSRF-check. |
+| Master endpoint | `remoteAssistMasterUrl` | `https://<panel.example.com>` | Куда tenant шлёт запрос. `https` only, SSRF-check. |
 | Callback / `PANEL_URL` | auto | из окружения | Адрес этой панели для подключения помощника. `https`, не `localhost`, не приватный IP. |
 | **Полный доступ к панели** | `panel` | ON при вызове | `panel=true`. Не отдаёт секреты и не снимает аудит/отзыв. |
 | **Доступ к нодам** | `nodes` | OFF | `nodes=true`: что панель умеет через SSH (агент, конфиг Xray, restart, `doctor_autofix`, сертификаты, `.agent.env`, `docker-compose.node.yml`). Ноды **не** получают токен master. |
@@ -100,7 +100,7 @@ POST /api/remote-assist/requests
 Транспорта «master зовёт пользователя» в панели сейчас нет; строим вместе с сессией. Варианты канала (выбрать в настройках, спросить пользователя):
 
 - **chat сессии** (рекомендуется): приветствие и «Что случилось?» появляются в чате поддержки на стороне master/tenant;
-- **Telegram**: уведомление админу tenant (`telegramId`, бот `@h2onetworkalert_bot` в текущей панели);
+- **Telegram**: уведомление админу tenant (`telegramId`, бот `<support-bot>` в текущей панели);
 - **email**: SMTP панели;
 - **webhook**: пользовательский webhook.
 

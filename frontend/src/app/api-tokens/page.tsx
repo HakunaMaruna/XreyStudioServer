@@ -17,7 +17,7 @@ import {
   Toggle,
 } from '../../components/ui';
 
-type Scope = 'MONITOR' | 'NODE_SYNC' | 'NOTIFICATIONS' | 'USERS_READ' | 'NODE_DOMAIN';
+type Scope = 'MONITOR' | 'NODE_SYNC' | 'NOTIFICATIONS' | 'USERS_READ' | 'NODE_DOMAIN' | 'PANEL_DOMAIN';
 type TokenRow = {
   id: string;
   name: string;
@@ -41,7 +41,7 @@ function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
-const SCOPES: Scope[] = ['MONITOR', 'NODE_SYNC', 'NOTIFICATIONS', 'USERS_READ', 'NODE_DOMAIN'];
+const SCOPES: Scope[] = ['MONITOR', 'NODE_SYNC', 'NOTIFICATIONS', 'USERS_READ', 'NODE_DOMAIN', 'PANEL_DOMAIN'];
 const EVENTS = [
   'NODE_OFFLINE',
   'NODE_ONLINE',
@@ -58,6 +58,7 @@ const scopeKey: Record<Scope, keyof Dict> = {
   NOTIFICATIONS: 'tokenScopeNotifications',
   USERS_READ: 'tokenScopeUsersRead',
   NODE_DOMAIN: 'tokenScopeNodeDomain',
+  PANEL_DOMAIN: 'tokenScopePanelDomain',
 };
 const eventKey: Record<string, keyof Dict> = {
   NODE_OFFLINE: 'eventNodeOffline',

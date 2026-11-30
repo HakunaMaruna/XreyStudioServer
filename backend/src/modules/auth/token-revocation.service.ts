@@ -57,6 +57,10 @@ export class TokenRevocationService implements OnModuleDestroy {
         return true;
       }
     }
+    if (process.env.REDIS_URL) {
+      // Deny rather than accept a possibly unrevoked token during a Redis outage.
+      return true;
+    }
     const until = this.memory.get(jti);
     if (!until) return false;
     if (until <= Date.now()) {

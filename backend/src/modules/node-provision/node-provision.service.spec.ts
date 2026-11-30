@@ -34,4 +34,22 @@ describe('NodeProvisionService', () => {
     expect(fingerprintMatches(key, fp)).toBe(true);
     expect(fingerprintMatches(key, 'SHA256:' + 'A'.repeat(43) + '=')).toBe(false);
   });
+
+  it('refuses to update an agent on the panel host itself', async () => {
+    process.env.SSH_PROVISION_ENABLED = 'true';
+    process.env.PANEL_URL = 'https://203.0.113.99';
+    const service = new NodeProvisionService({} as never);
+    const actor = { role: 'ADMIN' } as never;
+    await expect(service.updateAgent('n1', { host: '203.0.113.99', username: 'root' } as never, actor))
+      .rejects.toThrow('cannot be installed on the panel server itself');
+    delete process.env.PANEL_URL;
+  });
+
+  it('refuses to update an agent on 127.0.0.1', async () => {
+    process.env.SSH_PROVISION_ENABLED = 'true';
+    const service = new NodeProvisionService({} as never);
+    const actor = { role: 'ADMIN' } as never;
+    await expect(service.updateAgent('n1', { host: '127.0.0.1', username: 'root' } as never, actor))
+      .rejects.toThrow('cannot be installed on the panel server itself');
+  });
 });

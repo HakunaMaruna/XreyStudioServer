@@ -2,11 +2,12 @@
 // Copyright (C) 2026 HakunaMaruna
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTokenGuard, ApiTokenUser, RequireScope } from '../api-tokens/api-token.guard';
+import { ApiTokenScope } from '@prisma/client';
 import type { ApiTokenContext } from '../api-tokens/api-tokens.service';
 import { CloudFeatureGuard, RequireFeature } from '../cloud/cloud-feature.guard';
 import { ControlService } from './control.service';
 import { PluginCatalogService } from '../plugins/plugin-catalog.service';
-import { AllocateDomainDto, BindDomainDto, IssueCertificateDto } from './dto/control.dto';
+import { AllocateDomainDto, AllocatePanelDomainDto, BindDomainDto, IssueCertificateDto } from './dto/control.dto';
 
 @Controller('control')
 @UseGuards(ApiTokenGuard)
@@ -51,6 +52,26 @@ export class ControlController {
   @RequireFeature('DOMAINS')
   allocate(@Body() body: AllocateDomainDto, @ApiTokenUser() token: ApiTokenContext) {
     return this.service.allocate(body, token);
+  }
+
+  @Post('panel-domains')
+  @RequireScope(ApiTokenScope.PANEL_DOMAIN)
+  @UseGuards(CloudFeatureGuard)
+  @RequireFeature('DOMAINS')
+  allocatePanelDomain(@Body() body: AllocatePanelDomainDto, @ApiTokenUser() token: ApiTokenContext) {
+    return this.service.allocatePanel(body, token);
+  }
+
+  @Patch('panel-domains/:id/address')
+  @RequireScope(ApiTokenScope.PANEL_DOMAIN)
+  @UseGuards(CloudFeatureGuard)
+  @RequireFeature('DOMAINS')
+  updatePanelDomainAddress(
+    @Param('id') id: string,
+    @Body() body: AllocatePanelDomainDto,
+    @ApiTokenUser() token: ApiTokenContext,
+  ) {
+    return this.service.updatePanelAddress(id, body, token);
   }
 
   @Get('domains')

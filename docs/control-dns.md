@@ -9,7 +9,7 @@
 ```bash
 git clone https://github.com/HakunaMaruna/XreyStudioServer.git
 cd XreyStudioServer
-./install.sh --mode control --domain msc.h2onetwork.pro --lang ru
+./install.sh --mode control --domain <panel.example.com> --lang ru
 ```
 
 Режим `control` поднимает `docker-compose.control.yml`: обычные сервисы панели **плюс**
@@ -97,7 +97,7 @@ _acme-challenge.vpn.example.com.  CNAME  _acme-challenge.xwesyf54fdd.node.h2onet
 На клиентской панели DNS-контейнера нет. В `.env` задаются:
 
 ```text
-CONTROL_API_URL=https://msc.h2onetwork.pro
+CONTROL_API_URL=https://<panel.example.com>
 CONTROL_TENANT_TOKEN=xss_...
 PANEL_MASTER_KEY=<base64-32-bytes>
 SSH_PROVISION_ENABLED=true
@@ -106,3 +106,13 @@ SSH_PROVISION_ENABLED=true
 `PANEL_MASTER_KEY` шифрует сохранённые SSH-пароли/ключи (AES-256-GCM); секреты
 никогда не возвращаются API и не пишутся в логи. При отсутствии токена CONTROL
 мастер работает в локальном режиме (домен не выдаётся).
+
+## Panel fallback zone
+
+To let tenant installers allocate `<random>.panel.h2onetwork.pro`, add the delegated zone on the master:
+
+```bash
+./scripts/bootstrap-dns-zone.sh --zone panel.h2onetwork.pro
+```
+
+Delegate `panel.h2onetwork.pro` to the master's NS servers at the registrar. Set `PANEL_DNS_ZONE` (default `panel.h2onetwork.pro`) on the master; store it in `DnsSetting` via `/api/dns/settings` to override the env value. Installers need an API token with the `PANEL_DOMAIN` scope (ADMIN-only to create).

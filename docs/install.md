@@ -251,3 +251,91 @@ Node agent API (port 9090) is authenticated by a shared secret, but the port mus
 exposed to the internet. Use `AGENT_ALLOWED_IPS` (comma-separated master/jump node IPs) and a
 host firewall that allows 9090 only from those sources. The panel's own ports 3000/3001/3012
 bind to `PANEL_BIND_IP` (127.0.0.1 by default).
+
+## Tenant panel: step-by-step (what actually happens)
+
+1. Prepare a host: Ubuntu 22.04/24.04 or Debian 12, 2 CPU cores, 2 GB RAM (4 GB recommended), 15 GB free disk, a domain pointed at the server.
+2. Run the installer:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/HakunaMaruna/XreyStudioServer/main/install.sh | bash
+   # or non-interactive:
+   ./install.sh --mode panel --domain panel.example.com --yes
+   ```
+
+3. The script checks CPU/RAM/disk/OS/architecture, asks for the mode and domain (unless flags are used), then shows a summary and asks for confirmation.
+4. It clones a **pinned release tag** (`v2.62.6` by default, override with `--version TAG`) into the current directory. If the tag is unavailable, it falls back to `main`.
+5. It creates `.env` with generated secrets: `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ADMIN_PASSWORD`, `AGENT_TOKEN`, `ALERT_WEBHOOK_TOKEN`, `POSTGRES_PASSWORD`, `UPDATER_TOKEN` and others. `.env` is chmod 600.
+6. It starts PostgreSQL and Redis, builds the backend image and runs `npx prisma db push --skip-generate` — this creates the database schema **before** the API starts. Without this step a fresh install would fail because the bootstrap seed reads the `User` table.
+7. It starts the panel containers (`postgres`, `redis`, `backend`, `frontend` via Caddy dependencies, `caddy`) and installs the `xss` CLI symlink.
+8. Check: `curl http://127.0.0.1:3000/api/health` should return `{"status":"ok",...}`, and `https://<domain>/login` should open.
+
+### Credentials
+
+- Login: `admin@<domain>` (written to `.env` as `ADMIN_EMAIL`).
+- Password: generated randomly and written to **`install-credentials.txt`** in the install directory with mode `0600`. The terminal prints only the path to this file, not the password. Add `--show-password` to print it explicitly.
+- If `.env` already exists, the installer reuses the existing `ADMIN_PASSWORD`/`ADMIN_EMAIL` and does not overwrite them.
+- Change the password immediately after the first login in the panel UI.
+
+### Notes
+
+- Use `--dry-run` to see all actions without executing them; it still prints the planned steps.
+- Use `--skip-checks` only if you know why the minimum requirements cannot be met.
+- Mode `control` installs the master panel with PowerDNS/store; mode `node` installs only the agent on a remote VPN node; mode `subscription` installs only the public subscription page.
+
+## TLS behaviour at first install
+
+Caddy provisions the certificate automatically in the background when the domain has A/AAAA
+records pointing to the server and ports 80/443 are reachable. The installer checks DNS and
+warns if it does not resolve, but it does not block startup: Caddy retries with exponential
+backoff (up to 1 day between attempts, up to 30 days total) and falls back from Let's Encrypt
+to ZeroSSL. Certificates are stored in the persistent `caddy_data` volume and renewed
+automatically.
+
+**There is no plain-HTTP fallback.** Caddy redirects HTTP to HTTPS with `308`, and without a
+certificate the HTTPS handshake fails — the panel is unreachable until ACME succeeds. If DNS or
+ports are not ready, set them up before installing. For `localhost`, Caddy issues a local
+self-signed certificate, which browsers will flag as untrusted.
+
+## Domain: own or automatic ("before you confirm" check)
+
+Before showing the installation summary the installer checks the entered domain:
+
+1. The domain must resolve (`getent hosts`) to the **server's public IP**. A mismatch is treated as not ready.
+2. Ports 80 and 443 must be free on the server (Caddy needs them for ACME HTTP-01).
+
+If either check fails, you get a choice:
+
+- **1) Keep my domain** — installation continues with a warning; Caddy will keep retrying ACME in the background. Not recommended.
+- **2) Automatic domain** — the installer reserves `<12-hex>.panel.h2onetwork.pro` pointing at this server via the master CONTROL API. The reservation happens **only after you confirm the installation**; the summary shows the zone from which the domain will be allocated. Caddy then obtains a Let's Encrypt certificate for that FQDN automatically.
+
+For non-interactive installs (`--yes` or `--auto-domain`) an unusable own domain automatically switches to the fallback domain. The check is skipped in `--dry-run` (nothing is allocated). In `--mode node` the domain is only checked as the master panel URL; no domain is allocated.
+
+To use the fallback, pass a master API token with the `PANEL_DOMAIN` scope and the master URL:
+
+```bash
+export XSS_INSTALL_TOKEN='xss_...'
+./install.sh --mode panel --domain panel.example.com --yes
+# optional: --control-url https://<master> --panel-zone panel.h2onetwork.pro --panel-zone ZONE
+# optional: XSS_PUBLIC_IP=203.0.113.10 when the server is behind NAT
+```
+
+Create the token in the master panel: **API tokens → New token → scope `PANEL_DOMAIN`**. It cannot allocate or release node domains — only panel domains owned by its organization. The fallback A record stays with the panel permanently and acts as a backup address; if the server IP changes, re-point it with `PATCH /api/control/panel-domains/:id/address` using the same token.
+
+### Changing the panel domain later
+
+On the panel host, run:
+
+```bash
+xss domain my.domain.example
+```
+
+This rewrites `DOMAIN`, `PANEL_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SITE_URL` and `LE_EMAIL` in `.env`, recreates Caddy/frontend/backend, and Caddy obtains a certificate for the new host. The previously allocated fallback domain continues to point at the panel.
+
+## SSH brute-force protection (installed by default)
+
+Both the panel installer and the node provisioning wizard install and enable **fail2ban** with an `sshd` jail: 3 failed attempts within 1 hour → 24-hour ban, plus a `recidive` jail (7 days for repeat offenders). The configuration is written to `/etc/fail2ban/jail.d/xss-hardening.local` via `scripts/harden-ssh.sh`. Nothing changes in SSH authentication — password/key settings are left as they are.
+
+- Skip on a panel install: `./install.sh --skip-ssh-hardening` or `XSS_SSH_HARDENING=0`.
+- Whitelist trusted management IPs: `XSS_FAIL2BAN_IGNOREIP='203.0.113.10,10.0.0.0/8'`.
+- Node provisioning via the master panel installs the same protection automatically (non-fatal if apt is unavailable).

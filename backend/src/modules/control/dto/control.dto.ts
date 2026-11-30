@@ -28,3 +28,12 @@ export class IssueCertificateDto {
   @IsString()
   domainId: string;
 }
+
+export class AllocatePanelDomainDto {
+  @IsString()
+  ipv4: string;
+
+  @IsOptional()
+  @IsString()
+  ipv6?: string;
+}
