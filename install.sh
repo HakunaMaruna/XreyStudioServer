@@ -15,7 +15,7 @@ YES=0
 DRY_RUN=0
 SKIP_CHECKS="${SKIP_CHECKS:-0}"
 SHOW_PASSWORD=0
-XSS_VERSION="${XSS_VERSION:-v2.62.8}"
+XSS_VERSION="${XSS_VERSION:-v2.62.9}"
 XSS_INSTALL_TOKEN="${XSS_INSTALL_TOKEN:-}"
 XSS_CONTROL_URL="${XSS_CONTROL_URL:-https://msc.h2onetwork.pro}"
 XSS_AUTO_DOMAIN="${XSS_AUTO_DOMAIN:-0}"
@@ -62,7 +62,7 @@ Options:
   --dry-run                                   Print actions without executing
   --skip-checks                               Skip the pre-install server checks
   --show-password                             Print the generated admin password
-  --version TAG                               Release tag to install (default: v2.62.8)
+  --version TAG                               Release tag to install (default: v2.62.9)
   --install-token TOKEN                        Master API token for automatic panel domain
   --control-url URL                            Master panel URL (default: https://msc.h2onetwork.pro)
   --auto-domain                                Force automatic panel domain
@@ -377,6 +377,11 @@ ports_free() {
   else
     return 0
   fi
+}
+
+# Резолвится ли домен хоть куда-нибудь (getent, с фолбэком на domain_ip).
+domain_resolves() {
+  [ -n "$(domain_ip "$1")" ]
 }
 
 allocate_panel_domain() {
