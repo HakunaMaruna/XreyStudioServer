@@ -15,6 +15,10 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 
 ## Актуальное состояние (2026-11-29, v2.62.8)
 
+- `5bf997c` (v2.62.10): защита от перебора SSH по умолчанию. `scripts/harden-ssh.sh` ставит fail2ban (sshd: 3 попытки/час → бан 24ч; recidive 7 суток), вызывается `install.sh` для всех режимов (`--skip-ssh-hardening` / `XSS_SSH_HARDENING=0`) и мастером установки нод (`node-provision.service.ts`, неблокирующе). На master ужесточены jelly: bantime 24ч, maxretry 3, recidive 7д. На всех трёх нодах fail2ban установлен вручную и активен, банятся атакующие IP (62.60.130.148, 77.239.124.68 и др.). Также `1e4c67a` (v2.62.9): цепочки проверяют ноды по их `agentUrl` вместо несуществующего внутреннего хоста `agent`.
+
+
+
 - `4437033` (v2.62.8): автоматический запасной домен панели. Перед подтверждением установки установщик проверяет резолв домена на публичный IP и свободные порты 80/443; при неготовности пользователь выбирает свой домен или получает `<random>.panel.h2onetwork.pro` через master `POST /api/control/panel-domains` (выделение — только после подтверждения). Добавлен scope `PANEL_DOMAIN` (только ADMIN, только панельные домены своей организации; `NODE_DOMAIN`-токен получает 403 на панельном эндпоинте), `PATCH /api/control/panel-domains/:id/address`, настройка `PANEL_DNS_ZONE`, команда `xss domain <домен>` для смены домена и перевыпуска сертификата. 71 suite / 333 tests.
 
 - Прод развёрнут на `4437033`, `prisma db push` выполнен (новый enum), зона `panel.h2onetwork.pro` создана в PowerDNS и ждёт делегирования NS у регистратора. Живой тест: аллокация → A-запись → удаление прошли; токен установщика со scope `PANEL_DOMAIN` сохранён локально в gitignored `reference/install-token.txt`. `/api/health` 200 (внутри и снаружи), HTTP → 308.
