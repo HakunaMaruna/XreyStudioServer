@@ -75,6 +75,9 @@ jobs:
       - run: cd backend && npm run test:e2e:pg
   docker:
     runs-on: ubuntu-latest
+    env:
+      # compose refuses to interpolate without it; the image build does not use the value.
+      POSTGRES_PASSWORD: ci-compose-build
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
