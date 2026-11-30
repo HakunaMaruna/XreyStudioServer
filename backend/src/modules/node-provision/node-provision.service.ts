@@ -343,7 +343,7 @@ export class NodeProvisionService {
         `; (if command -v apt-get >/dev/null 2>&1; then ` +
         `if ! command -v fail2ban-client >/dev/null 2>&1; then ${sudo}apt-get update -qq && ${sudo}env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fail2ban; fi; ` +
         `${sudo}mkdir -p /etc/fail2ban/jail.d; ` +
-        `printf '%s' '${F2B_JAIL_BASE64}' | ${sudo}tee /etc/fail2ban/jail.d/xss-hardening.local >/dev/null; ` +
+        `printf '%s' '${F2B_JAIL_BASE64}' | base64 -d | ${sudo}tee /etc/fail2ban/jail.d/xss-hardening.local >/dev/null; ` +
         `if command -v systemctl >/dev/null 2>&1; then ${sudo}systemctl enable fail2ban >/dev/null 2>&1 || true; ${sudo}systemctl restart fail2ban >/dev/null 2>&1 || true; fi; fi) || true`;
       await this.emit(progress, 'prepare', 'Preparing remote directory and Docker…');
       const setupResult = await this.runRemoteCommand(
