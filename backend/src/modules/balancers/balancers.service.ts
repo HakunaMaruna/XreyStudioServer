@@ -2,6 +2,7 @@
 // Copyright (C) 2026 HakunaMaruna
 import { BadRequestException, ForbiddenException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
+import { randomBytes } from 'crypto';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -220,7 +221,7 @@ export class BalancersService {
           user = await this.prisma.user.create({
             data: {
               email,
-              passwordHash: require('crypto').randomBytes(32).toString('base64url'),
+              passwordHash: randomBytes(32).toString('base64url'),
               role: 'USER', status: 'ACTIVE',
               organizationId: node.organizationId || null, deviceLimit: 0,
             },

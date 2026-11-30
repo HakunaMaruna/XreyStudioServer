@@ -9,10 +9,10 @@ describe('subscription page app icons', () => {
   const dir = mkdtempSync(join(tmpdir(), 'xss-icons-'));
   let service: any;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     process.env.APP_UPLOAD_DIR = dir;
     jest.resetModules();
-    const { SubscriptionPageService } = require('./subscription-page.service');
+    const { SubscriptionPageService } = await import('./subscription-page.service');
     service = new SubscriptionPageService({} as any);
   });
 

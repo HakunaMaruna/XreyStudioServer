@@ -113,8 +113,8 @@ export class NodeHttpService {
         req.end();
       });
     } finally {
-      try { conn.end(); } catch {}
-      if (jump) { try { jump.end(); } catch {} }
+      try { conn.end(); } catch { /* already closed */ }
+      if (jump) { try { jump.end(); } catch { /* already closed */ } }
     }
   }
 }

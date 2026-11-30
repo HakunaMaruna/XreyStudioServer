@@ -149,7 +149,7 @@ export class NotificationsService {
       try {
         const parsed = JSON.parse(res.text || '');
         if (parsed?.description) detail = `: ${String(parsed.description).slice(0, 160)}`;
-      } catch {}
+      } catch { /* response was not JSON */ }
       if (!detail && res.text) detail = `: ${res.text.slice(0, 160)}`;
       return { sent: false, error: `Telegram HTTP ${res.status}${detail}` };
     } catch (e: any) {
@@ -168,7 +168,7 @@ export class NotificationsService {
       try {
         const parsed = JSON.parse(res.text || '');
         if (parsed?.description) description = String(parsed.description).slice(0, 200);
-      } catch {}
+      } catch { /* response was not JSON */ }
       return { ok: res.ok, status: res.status, description: description || null };
     };
     const getMeRaw = await this.outboundRequest(`https://api.telegram.org/bot${token}/getMe`, 'GET', {});
@@ -177,7 +177,7 @@ export class NotificationsService {
       const parsed = JSON.parse(getMeRaw.text || '');
       if (parsed?.result?.id !== undefined) getMe.id = String(parsed.result.id);
       if (parsed?.result?.username) getMe.username = String(parsed.result.username);
-    } catch {}
+    } catch { /* response was not JSON */ }
     const updatesRaw = await this.outboundRequest(`https://api.telegram.org/bot${token}/getUpdates?limit=10`, 'GET', {});
     let firstChatId: string | null = null;
     try {
@@ -185,7 +185,7 @@ export class NotificationsService {
       const update = Array.isArray(parsed?.result) ? parsed.result[0] : null;
       const chat = update?.message?.chat || update?.channel_post?.chat || update?.edited_message?.chat;
       if (chat?.id !== undefined) firstChatId = String(chat.id);
-    } catch {}
+    } catch { /* response was not JSON */ }
     return {
       configured: true,
       chatId: chatId || null,
@@ -309,7 +309,7 @@ export class NotificationsService {
       return { policy: { sent: false, reason: 'quiet hours' } };
     }
     const errorEvents = ['NODE_OFFLINE', 'BACKUP_FAILED', 'CHEBURCHECK_BLOCKED', 'TRAFFIC_ALERT'];
-    let cooldownMinutes = policy.cooldownMinutes;
+    let cooldownMinutes: number;
     if (event === 'CHEBURCHECK_BLOCKED') cooldownMinutes = policy.cheburcheckIntervalMinutes;
     else if (errorEvents.includes(event)) cooldownMinutes = policy.errorRepeatMinutes === 0 ? 10080 : policy.errorRepeatMinutes;
     else cooldownMinutes = policy.infoIntervalMinutes;

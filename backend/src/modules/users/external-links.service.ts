@@ -177,7 +177,7 @@ export class ExternalLinksService {
       try {
         const decoded = Buffer.from(clean, 'base64').toString('utf8');
         if (/^(vless|vmess|trojan|ss|hy2|hysteria2|tuic):\/\//i.test(decoded.trim())) text = decoded;
-      } catch {}
+      } catch { /* input was not base64 */ }
     }
     const links = text.split(/\r?\n/).map((line) => line.trim())
       .filter((line) => line && !line.startsWith('#'))

@@ -125,7 +125,7 @@ export class TelegramLoginService {
 
     // A fresh login token must have been validated recently (shared or local).
     const sharedPending = await this.redis?.get(`xss:tg:pending:${id}`);
-    let fresh = false;
+    let fresh: boolean;
     if (sharedPending) {
       fresh = (await this.redis?.exists(`xss:tg:nonce:${sharedPending}`)) === true;
     } else {

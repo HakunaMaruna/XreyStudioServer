@@ -125,7 +125,7 @@ export class AgentClientService {
           else resolve(stream);
         });
       });
-      return { socket, close: () => { try { ssh.end(); } catch {} } };
+      return { socket, close: () => { try { ssh.end(); } catch { /* already closed */ } } };
     } catch (error) {
       ssh.end();
       throw error;

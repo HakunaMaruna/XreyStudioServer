@@ -218,7 +218,7 @@ export class SubscriptionsService {
         const fragment = decodeURIComponent(url.hash.slice(1));
         url.hash = encodeURIComponent(`${fragment} · IPv6`);
         ipv6Links.push({ ...link, id: `${link.id}-ipv6`, tag: `${link.tag} · IPv6`, link: url.toString() });
-      } catch {}
+      } catch { /* malformed link address */ }
     }
     // UDP-first: TSPU/operator DPI stalls TCP sessions on some destination
     // subnets while UDP keeps working. Hysteria2 therefore goes first in the
