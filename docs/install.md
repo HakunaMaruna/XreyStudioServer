@@ -331,3 +331,11 @@ xss domain my.domain.example
 ```
 
 This rewrites `DOMAIN`, `PANEL_URL`, `CORS_ORIGIN`, `NEXT_PUBLIC_SITE_URL` and `LE_EMAIL` in `.env`, recreates Caddy/frontend/backend, and Caddy obtains a certificate for the new host. The previously allocated fallback domain continues to point at the panel.
+
+## SSH brute-force protection (installed by default)
+
+Both the panel installer and the node provisioning wizard install and enable **fail2ban** with an `sshd` jail: 3 failed attempts within 1 hour → 24-hour ban, plus a `recidive` jail (7 days for repeat offenders). The configuration is written to `/etc/fail2ban/jail.d/xss-hardening.local` via `scripts/harden-ssh.sh`. Nothing changes in SSH authentication — password/key settings are left as they are.
+
+- Skip on a panel install: `./install.sh --skip-ssh-hardening` or `XSS_SSH_HARDENING=0`.
+- Whitelist trusted management IPs: `XSS_FAIL2BAN_IGNOREIP='203.0.113.10,10.0.0.0/8'`.
+- Node provisioning via the master panel installs the same protection automatically (non-fatal if apt is unavailable).

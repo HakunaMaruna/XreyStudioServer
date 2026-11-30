@@ -28,6 +28,8 @@ const VERSION_PATTERN = /^v?\d+(?:\.\d+){1,3}(?:-[0-9A-Za-z.-]+)?$/;
 const REPO_DIR_PATTERN = /^\/[A-Za-z0-9._/-]+$/;
 
 const shellQuote = (value: string) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+// fail2ban jail written on every provisioned node (see scripts/harden-ssh.sh).
+const F2B_JAIL_BASE64 = 'W3NzaGRdCmVuYWJsZWQgID0gdHJ1ZQpiYW50aW1lICA9IDI0aApmaW5kdGltZSA9IDFoCm1heHJldHJ5ID0gMwoKW3JlY2lkaXZlXQplbmFibGVkICA9IHRydWUKbG9ncGF0aCAgPSAvdmFyL2xvZy9mYWlsMmJhbi5sb2cKYmFudGltZSAgPSA3ZApmaW5kdGltZSA9IDFkCm1heHJldHJ5ID0gMwpiYWNrZW5kICA9IHBvbGxpbmcK';
 
 function assertTargetVersion(value?: string): string | undefined {
   if (!value) return undefined;
@@ -335,7 +337,14 @@ export class NodeProvisionService {
         `if ! command -v git >/dev/null 2>&1; then ${sudo}apt-get update -qq && ${sudo}apt-get install -y -qq git ca-certificates; fi; ` +
         `if [ ! -d ${REMOTE_DIR}/.git ]; then ${sudo}git clone --depth 1 ${repo} ${REMOTE_DIR}; fi; ` +
         `${sudo}chmod 700 ${REMOTE_DIR}; ` +
-        `if ! command -v docker >/dev/null 2>&1; then curl -fsSL https://get.docker.com | ${sudo}sh; fi`;
+        `if ! command -v docker >/dev/null 2>&1; then curl -fsSL https://get.docker.com | ${sudo}sh; fi` +
+        // SSH brute-force protection is installed on every node by default.
+        // Non-fatal: a missing apt repo must not block agent provisioning.
+        `; (if command -v apt-get >/dev/null 2>&1; then ` +
+        `if ! command -v fail2ban-client >/dev/null 2>&1; then ${sudo}apt-get update -qq && ${sudo}env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fail2ban; fi; ` +
+        `${sudo}mkdir -p /etc/fail2ban/jail.d; ` +
+        `printf '%s' '${F2B_JAIL_BASE64}' | ${sudo}tee /etc/fail2ban/jail.d/xss-hardening.local >/dev/null; ` +
+        `if command -v systemctl >/dev/null 2>&1; then ${sudo}systemctl enable fail2ban >/dev/null 2>&1 || true; ${sudo}systemctl restart fail2ban >/dev/null 2>&1 || true; fi; fi) || true`;
       await this.emit(progress, 'prepare', 'Preparing remote directory and Docker…');
       const setupResult = await this.runRemoteCommand(
         conn, setup,
@@ -425,6 +434,9 @@ export class NodeProvisionService {
   // (его создаёт provision) и пересобирает только контейнер агента.
   async updateAgent(nodeId: string, dto: UpdateNodeAgentDto, actor: AuthUser) {
     this.enabled();
+    // Агент не должен устанавливаться/обновляться на хосте панели: тот же
+    // запрет, что в provision/register/create.
+    await assertNotPanelHost(dto.host, 'host');
     if (actor.role !== Role.ADMIN && actor.role !== Role.OPERATOR) throw new ForbiddenException('Admin or operator role required');
 
     const node = await this.assertTenantNode(nodeId, actor);

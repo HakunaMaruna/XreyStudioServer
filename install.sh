@@ -15,7 +15,8 @@ YES=0
 DRY_RUN=0
 SKIP_CHECKS="${SKIP_CHECKS:-0}"
 SHOW_PASSWORD=0
-XSS_VERSION="${XSS_VERSION:-v2.62.9}"
+XSS_SSH_HARDENING="${XSS_SSH_HARDENING:-1}"
+XSS_VERSION="${XSS_VERSION:-v2.62.10}"
 XSS_INSTALL_TOKEN="${XSS_INSTALL_TOKEN:-}"
 XSS_CONTROL_URL="${XSS_CONTROL_URL:-https://msc.h2onetwork.pro}"
 XSS_AUTO_DOMAIN="${XSS_AUTO_DOMAIN:-0}"
@@ -43,6 +44,7 @@ while [ $# -gt 0 ]; do
   --install-token) XSS_INSTALL_TOKEN="${2:-}"; shift 2 ;;
   --control-url) XSS_CONTROL_URL="${2:-}"; shift 2 ;;
   --auto-domain) XSS_AUTO_DOMAIN=1; shift ;;
+  --skip-ssh-hardening) XSS_SSH_HARDENING=0; shift ;;
   --panel-zone) XSS_PANEL_ZONE="${2:-}"; shift 2 ;;
     --ssh-host) [ $# -ge 2 ] || { echo "--ssh-host requires a value" >&2; exit 1; }; SSH_HOST="$2"; shift 2 ;;
     --ssh-user) [ $# -ge 2 ] || { echo "--ssh-user requires a value" >&2; exit 1; }; SSH_USER="$2"; shift 2 ;;
@@ -62,10 +64,11 @@ Options:
   --dry-run                                   Print actions without executing
   --skip-checks                               Skip the pre-install server checks
   --show-password                             Print the generated admin password
-  --version TAG                               Release tag to install (default: v2.62.9)
+  --version TAG                               Release tag to install (default: v2.62.10)
   --install-token TOKEN                        Master API token for automatic panel domain
   --control-url URL                            Master panel URL (default: https://msc.h2onetwork.pro)
   --auto-domain                                Force automatic panel domain
+  --skip-ssh-hardening                         Do not install fail2ban SSH protection
   --panel-zone ZONE                            Panel zone on master (default: panel.h2onetwork.pro)
   --ssh-host HOST                             Node mode: install the agent on a
                                               remote host over SSH
@@ -636,6 +639,18 @@ else
 fi
 cd "$DIR"
 DIR="$(pwd)"
+
+# SSH brute-force protection is installed by default on every role (panel,
+# control, node, subscription). Opt out with --skip-ssh-hardening.
+if [ "$XSS_SSH_HARDENING" -eq 1 ] && [ -f "$DIR/scripts/harden-ssh.sh" ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    DRY_RUN=1 bash "$DIR/scripts/harden-ssh.sh" || true
+  else
+    say "${C_BLUE}▸ $(checkmsg 'Защита SSH от перебора' 'Hardening SSH')${C_RESET}"
+    run $SUDO bash "$DIR/scripts/harden-ssh.sh" || say "  ${C_YELLOW}! $(checkmsg 'fail2ban не установлен — установите вручную' 'fail2ban was not installed — install it manually')${C_RESET}"
+  fi
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then say "  ${C_YELLOW}[dry-run]${C_RESET} write .xss-mode"; else printf '%s\n' "$MODE" > .xss-mode; fi
 if [ ! -f .env ]; then
   say "${C_BLUE}▸ $(t generating_env)${C_RESET}"
