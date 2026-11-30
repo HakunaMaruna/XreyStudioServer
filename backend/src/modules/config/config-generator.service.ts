@@ -46,7 +46,7 @@ export class ConfigGeneratorService {
     const settings = (inbound.settings || {}) as any;
     const stream: any = {
       network: inbound.transport || 'tcp',
-      security: inbound.security || 'none',
+      security: (settings.originSecurity as string) || inbound.security || 'none',
     };
     if (inbound.transport === 'ws' || inbound.transport === 'xhttp') {
       stream.wsSettings = { path: inbound.path || settings.wsPath || '/ws', headers: { Host: inbound.sni || '', ...(settings.wsHeaders || {}) } };
@@ -57,6 +57,9 @@ export class ConfigGeneratorService {
     if (inbound.transport === 'http' || inbound.transport === 'h2' || inbound.transport === 'httpupgrade' || inbound.transport === 'xhttp') {
       stream.network = inbound.transport === 'xhttp' ? 'xhttp' : 'http';
       stream.httpSettings = { path: inbound.path || settings.httpPath || '/', host: inbound.sni ? [inbound.sni] : settings.httpHost || [] };
+    }
+    if (inbound.transport === 'xhttp' && settings.xhttpSettings) {
+      stream.xhttpSettings = settings.xhttpSettings;
     }
     if (inbound.transport === 'quic') {
       stream.quicSettings = {

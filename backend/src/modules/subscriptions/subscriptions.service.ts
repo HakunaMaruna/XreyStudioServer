@@ -46,6 +46,13 @@ export class SubscriptionsService {
     }
     if (transport === 'grpc') params.set('serviceName', settings.grpcServiceName || 'xss');
     if (transport === 'http') params.set('path', settings.httpPath || '/');
+    if (transport === 'xhttp') {
+      const xp = settings.xhttpSettings || {};
+      params.set('path', xp.path || settings.httpPath || inbound.path || '/');
+      const h = xp.host || settings.wsHeaders?.Host || settings.publicHost;
+      if (h) params.set('host', h);
+      if (xp.mode) params.set('mode', xp.mode);
+    }
 
     switch (inbound.protocol) {
       case 'vless':

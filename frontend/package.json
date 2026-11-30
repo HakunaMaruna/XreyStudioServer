@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "2.62.10",
+  "version": "2.62.11",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "scripts": {
