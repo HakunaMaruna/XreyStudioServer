@@ -10,6 +10,7 @@ const mockCreate = jest.fn().mockResolvedValue({
   enableCors: jest.fn(),
   useGlobalPipes: jest.fn(),
   setGlobalPrefix: jest.fn(),
+  getHttpAdapter: jest.fn(() => ({ getInstance: jest.fn(() => ({ set: jest.fn() })) })),
   listen: jest.fn().mockResolvedValue(undefined),
 });
 

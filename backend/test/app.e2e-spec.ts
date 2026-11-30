@@ -27,10 +27,11 @@ describe('XSS API (e2e)', () => {
   const prisma: any = {
     $connect: jest.fn().mockResolvedValue(undefined),
     $disconnect: jest.fn().mockResolvedValue(undefined),
+    $transaction: jest.fn(async (operations: Promise<unknown>[]) => Promise.all(operations)),
     user: {
       findUnique: jest.fn(),
       findFirst: jest.fn().mockResolvedValue(admin),
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(1),
       aggregate: jest.fn().mockResolvedValue({ _sum: { trafficUsed: 0n } }),
       create: jest.fn(),
@@ -79,6 +80,7 @@ describe('XSS API (e2e)', () => {
     },
     userTraffic: {
       create: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'traffic-1', ...data })),
+      createMany: jest.fn().mockImplementation(({ data }) => Promise.resolve({ count: data.length })),
       findMany: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
       aggregate: jest.fn().mockResolvedValue({ _sum: { bytesUp: 0n, bytesDown: 0n } }),
@@ -264,15 +266,18 @@ describe('XSS API (e2e)', () => {
       .send({ entries: [{ email: 'u1@example.com', up: 10 }] })
       .expect(403);
 
+    prisma.user.findMany.mockResolvedValueOnce([{
+      id: 'u1', subscriptionToken: null, email: 'u1@example.com', trafficLimit: 0n, trafficUsed: 0n,
+    }]);
     const res = await request(app.getHttpServer())
       .post('/api/nodes/node-1/traffic')
       .set('Authorization', 'Bearer e2e-node-token')
       .send({ entries: [{ email: 'u1@example.com', up: 100, down: 50 }] })
       .expect(201);
     expect(res.body).toMatchObject({ recorded: 1, skipped: 0 });
-    expect(prisma.userTraffic.create).toHaveBeenCalledWith(
+    expect(prisma.userTraffic.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ nodeId: 'node-1', bytesUp: 100n, bytesDown: 50n }),
+        data: [expect.objectContaining({ nodeId: 'node-1', bytesUp: 100n, bytesDown: 50n })],
       }),
     );
     expect(prisma.user.update).toHaveBeenCalledWith(
