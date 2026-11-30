@@ -23,7 +23,7 @@ export class SubscriptionsService {
     const settings = (inbound.settings || {}) as any;
     const node = inbound.node;
     const host = settings.publicHost || node?.address || '127.0.0.1';
-    const port = inbound.port;
+    const port = inbound.clientPort || inbound.port;
     const tag = encodeURIComponent(inbound.tag);
     const security = inbound.security || 'none';
     const transport = inbound.transport || 'tcp';

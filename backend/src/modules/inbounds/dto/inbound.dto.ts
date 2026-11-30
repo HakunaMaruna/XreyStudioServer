@@ -49,6 +49,12 @@ export class CreateInboundDto {
   port: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  clientPort?: number;
+
+  @IsOptional()
   @IsString()
   listen?: string;
 
@@ -137,6 +143,12 @@ export class UpdateInboundDto {
   @IsOptional()
   @IsInt()
   port?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  clientPort?: number;
 
   @IsOptional()
   @IsString()
