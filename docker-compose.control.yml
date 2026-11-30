@@ -115,6 +115,8 @@ services:
       - letsencrypt:/etc/letsencrypt
       - certbot_webroot:/var/www/certbot
       - node_certs:/app/certs
+      # Read-only host fail2ban config, used by the dashboard health card.
+      - /etc/fail2ban:/host/fail2ban:ro
     depends_on:
       postgres:
         condition: service_healthy

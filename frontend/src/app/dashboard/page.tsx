@@ -18,6 +18,10 @@ type NodeLoad = { name: string; cpu: number; ram: number };
 type HostMetrics = {
   cpu: number; ram: number; disk: number; networkRxBps: number; networkTxBps: number;
   cores: number; uptimeSec: number; sampledAt: string;
+  panelDomain: string | null; panelIp: string | null; fail2ban: boolean | null;
+};
+type SpeedMetrics = {
+  downloadMbps: number | null; uploadMbps: number | null; measuredAt: string; error?: string;
 };
 
 const CHART_COLORS = ['var(--success)', 'var(--warning)', 'var(--danger)'];
@@ -52,6 +56,8 @@ export default function DashboardPage() {
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [host, setHost] = useState<HostMetrics | null>(null);
+  const [speed, setSpeed] = useState<SpeedMetrics | null>(null);
+  const [speedLoading, setSpeedLoading] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -82,6 +88,22 @@ export default function DashboardPage() {
         .catch(() => setLoads([])),
     ]);
     setRefreshing(false);
+  }, []);
+
+  const measureSpeed = useCallback(async () => {
+    setSpeedLoading(true);
+    try {
+      setSpeed(await api.get<SpeedMetrics>('/api/metrics/speed'));
+    } catch {
+      setSpeed({
+        downloadMbps: null,
+        uploadMbps: null,
+        measuredAt: new Date().toISOString(),
+        error: 'failed',
+      });
+    } finally {
+      setSpeedLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -204,6 +226,31 @@ export default function DashboardPage() {
           <StatCard delay={60} label={t.panelRam} value={`${host?.ram ?? '—'}${host ? '%' : ''}`} icon="box" tone="cyan" />
           <StatCard delay={120} label={t.panelDisk} value={`${host?.disk ?? '—'}${host ? '%' : ''}`} icon="server" tone="warning" />
           <StatCard delay={180} label={t.panelNetwork} value={host ? `${formatBytes(host.networkRxBps)}/s ↓ · ${formatBytes(host.networkTxBps)}/s ↑` : '—'} icon="globe" tone="success" />
+        </div>
+        <div className="mt-2.5 grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:gap-3 md:grid-cols-4">
+          <StatCard delay={240} label={t.panelIp} value={host?.panelIp ?? '—'} icon="globe" tone="brand" hint={host?.panelDomain ?? undefined} />
+          <StatCard delay={300} label={t.panelDomain} value={host?.panelDomain ?? '—'} icon="link" tone="cyan" />
+          <StatCard
+            delay={360}
+            label={t.panelFail2ban}
+            value={host?.fail2ban == null ? '—' : host.fail2ban ? t.enabled : t.disabled}
+            icon="shield"
+            tone={host?.fail2ban == null ? 'warning' : host.fail2ban ? 'success' : 'danger'}
+          />
+          <button type="button" onClick={measureSpeed} disabled={speedLoading} className="block w-full min-w-0 text-left">
+            <StatCard
+              delay={420}
+              label={t.panelInternetSpeed}
+              value={
+                speed?.downloadMbps != null || speed?.uploadMbps != null
+                  ? `${speed?.downloadMbps ?? '—'} ↓ · ${speed?.uploadMbps ?? '—'} ↑ Mbps`
+                  : '—'
+              }
+              icon="gauge"
+              tone="brand"
+              hint={speedLoading ? t.speedMeasuring : speed?.error ? t.speedTestError : t.speedMeasure}
+            />
+          </button>
         </div>
       </div>
 

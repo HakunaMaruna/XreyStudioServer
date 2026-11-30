@@ -37,6 +37,14 @@ export class MetricsController {
     return this.host.read();
   }
 
+  /** On-demand internet speed test (cached for 10 minutes). */
+  @Get('speed')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  speed() {
+    return this.host.speed();
+  }
+
   @Get('traffic/nodes')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN)
