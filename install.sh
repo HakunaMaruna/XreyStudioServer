@@ -599,7 +599,7 @@ if [ "$MODE" = "node" ] && [ "${ALLOW_PANEL_SELF_AGENT:-}" != "true" ]; then
   case "$PANEL_HOST" in
     localhost|127.*|0.0.0.0|::1) SELF=1 ;;
   esac
-  if [ -f "$PWD/docker-compose.control.yml" ]; then SELF=1; fi
+  if docker compose -f "${PWD}/docker-compose.control.yml" ps --status running --format '{{.Name}}' 2>/dev/null | grep -q '^xss-backend'; then SELF=1; fi
   if [ -n "$PANEL_HOST" ] && printf '%s' "$LOCAL_IPS" | grep -qw -- "$PANEL_HOST"; then SELF=1; fi
   if command -v getent >/dev/null 2>&1 && [ -n "$PANEL_HOST" ]; then
     for ip in $(getent ahostsv4 "$PANEL_HOST" 2>/dev/null | awk '{print $1}' | sort -u); do
