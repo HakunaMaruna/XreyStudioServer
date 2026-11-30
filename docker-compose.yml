@@ -59,7 +59,14 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${PANEL_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SITE_URL: ${PANEL_URL:-http://localhost:3000}
+        NEXT_PUBLIC_CLOUD_URL: ${NEXT_PUBLIC_CLOUD_URL:-}
+        NEXT_PUBLIC_ICON_SET: ${NEXT_PUBLIC_ICON_SET:-tabler}
+        NEXT_PUBLIC_DNS_PRO_GATING: ${NEXT_PUBLIC_DNS_PRO_GATING:-}
     # Фронтенду не нужны секреты панели (JWT/DB/Stripe/MCP): только явный
     # список публичных ключей. Полный .env в контейнер не монтируется.
     environment:

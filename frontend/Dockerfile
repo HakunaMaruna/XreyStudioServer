@@ -3,6 +3,18 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# NEXT_PUBLIC_* must be present at BUILD time: Next.js inlines them into the
+# client bundle during `npm run build`, runtime env alone does not reach it.
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_CLOUD_URL
+ARG NEXT_PUBLIC_ICON_SET
+ARG NEXT_PUBLIC_DNS_PRO_GATING
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+    NEXT_PUBLIC_CLOUD_URL=$NEXT_PUBLIC_CLOUD_URL \
+    NEXT_PUBLIC_ICON_SET=$NEXT_PUBLIC_ICON_SET \
+    NEXT_PUBLIC_DNS_PRO_GATING=$NEXT_PUBLIC_DNS_PRO_GATING
 RUN npm run build
 EXPOSE 3000
 CMD ["npm", "start"]
