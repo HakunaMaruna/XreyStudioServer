@@ -175,6 +175,7 @@ model Inbound {
   security      String    @default("none")
   port          Int
   listen        String    @default("0.0.0.0")
+  clientPort    Int?
   flow          String?
   path          String?
   sni           String?
