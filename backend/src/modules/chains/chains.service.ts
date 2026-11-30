@@ -345,13 +345,19 @@ export class ChainsService {
   }
 
   private async clearRelaysForChain(node: any, chainId: string) {
-    const current = await this.agent.relayStatus(node);
-    const relays = ((current as any)?.relays || []).filter(
-      (relay: any) => relay.id !== chainId && !String(relay.id).startsWith(`${chainId}:`),
-    );
-    await this.agent.applyRelays(node, relays).catch((error: any) => {
-      this.logger.warn(`Failed to clear relays: ${error.message}`);
-    });
+    // Relay cleanup must never break chain delete/update: agent or network
+    // hiccup here should not turn into a 500 for the whole operation.
+    try {
+      const current = await this.agent.relayStatus(node);
+      const relays = ((current as any)?.relays || []).filter(
+        (relay: any) => relay.id !== chainId && !String(relay.id).startsWith(`${chainId}:`),
+      );
+      await this.agent.applyRelays(node, relays).catch((error: any) => {
+        this.logger.warn(`Failed to clear relays: ${error.message}`);
+      });
+    } catch (error: any) {
+      this.logger.warn(`Failed to clear relays for chain ${chainId}: ${error.message}`);
+    }
   }
 
   async remove(id: string, user: AuthUser) {
