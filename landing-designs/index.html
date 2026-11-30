@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h2onetwork — концепты лендинга</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#06090e;color:#e9eff7;font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  header{max-width:1240px;margin:0 auto;padding:64px 32px 0}
+  .eyebrow{margin:0 0 12px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#2de2a0;font-weight:600}
+  h1{margin:0 0 16px;font-size:40px;line-height:1.1;letter-spacing:-.02em;font-weight:600}
+  .lede{margin:0;max-width:680px;font-size:16px;line-height:1.65;color:#93a5ba}
+  main{max-width:1240px;margin:0 auto;padding:40px 32px 80px;display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:32px}
+  .card{background:#0c131b;border:1px solid #1c2734;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+  .shot{display:block;width:576px;height:360px;max-width:100%;overflow:hidden;background:#04070b;border-bottom:1px solid #1c2734}
+  .shot iframe{width:1440px;height:900px;border:0;transform:scale(.4);transform-origin:0 0;pointer-events:none}
+  .body{padding:20px 24px 24px;display:flex;flex-direction:column;gap:12px;flex:1}
+  .tag{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#7aa2ff;font-weight:600}
+  .body h2{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+  .body p{margin:0;font-size:14px;line-height:1.6;color:#93a5ba}
+  .body ul{margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#93a5ba}
+  .open{margin-top:auto;align-self:flex-start;font-size:13px;font-weight:600;text-decoration:none;color:#04140d;background:#2de2a0;padding:9px 16px;border-radius:8px}
+  footer{max-width:1240px;margin:0 auto;padding:0 32px 64px;font-size:13px;color:#55677a}
+  footer a{color:#93a5ba}
+</style>
+</head>
+<body>
+<header>
+  <p class="eyebrow">Self-hosted · Multi-node · AGPL-3.0</p>
+  <h1>h2onetwork — три концепта лендинга</h1>
+  <p class="lede">Три направления вёрстки одной и той же панели. Каждая страница — статичный HTML без сборки, макет 1440×900. Ниже — превью, «Открыть страницу» — в полном размере.</p>
+</header>
+<main>
+  <article class="card">
+    <a class="shot" href="a-terminal.html" target="_blank" rel="noopener"><iframe src="a-terminal.html" scrolling="no" tabindex="-1" title="Вариант A"></iframe></a>
+    <div class="body">
+      <span class="tag">Вариант A</span>
+      <h2>Терминал в центре</h2>
+      <p>Команда установки — главный объект первого экрана. Сразу видно, что панель ставится одной строкой на свой сервер.</p>
+      <ul>
+        <li>Hero по центру, терминал 900&nbsp;px с кнопкой копирования</li>
+        <li>Три бейджа: свои серверы, много нод, открытый код</li>
+        <li>Тёмная тема, акцент #2de2a0</li>
+      </ul>
+      <a class="open" href="a-terminal.html" target="_blank" rel="noopener">Открыть страницу →</a>
+    </div>
+  </article>
+  <article class="card">
+    <a class="shot" href="b-constellation.html" target="_blank" rel="noopener"><iframe src="b-constellation.html" scrolling="no" tabindex="-1" title="Вариант B"></iframe></a>
+    <div class="body">
+      <span class="tag">Вариант B</span>
+      <h2>Созвездие нод</h2>
+      <p>Сеть как визуальный сюжет: слева текст и команда, справа граф нод вокруг панели.</p>
+      <ul>
+        <li>Сплит-hero: копия 580&nbsp;px + mesh 560&nbsp;px</li>
+        <li>Ноды de-fra-1, nl-ams-2, tr-ist-1, jp-tyo-3</li>
+        <li>Команда в карточке с кнопкой «Установить»</li>
+      </ul>
+      <a class="open" href="b-constellation.html" target="_blank" rel="noopener">Открыть страницу →</a>
+    </div>
+  </article>
+  <article class="card">
+    <a class="shot" href="c-telemetry.html" target="_blank" rel="noopener"><iframe src="c-telemetry.html" scrolling="no" tabindex="-1" title="Вариант C"></iframe></a>
+    <div class="body">
+      <span class="tag">Вариант C</span>
+      <h2>Телеметрия (светлый)</h2>
+      <p>Светлый статус-борд: сначала цифры сети, потом управление. Для тех, кто выбирает панель по метрикам.</p>
+      <ul>
+        <li>Четыре счётчика: ноды, трафик, клиенты, uptime</li>
+        <li>Отдельная карточка установки на белом</li>
+        <li>Палитра #eef2f6 / #0a1119 / #0f7a52</li>
+      </ul>
+      <a class="open" href="c-telemetry.html" target="_blank" rel="noopener">Открыть страницу →</a>
+    </div>
+  </article>
+</main>
+<footer>
+  Ветка <strong>designs/landing-concepts</strong> · репозиторий: <a href="https://github.com/HakunaMaruna/XreyStudioServer">HakunaMaruna/XreyStudioServer</a> · AGPL-3.0
+</footer>
+</body>
+</html>
