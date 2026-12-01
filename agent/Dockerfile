@@ -16,9 +16,9 @@ RUN apk add --no-cache curl unzip ca-certificates certbot \
  && rm -f /tmp/xray.zip \
  && xray version | head -1 \
  && case "${TARGETARCH:-amd64}" in       amd64) SARCH=amd64 ;;       arm64) SARCH=arm64 ;;       armv7*) SARCH=armv7 ;;       *) SARCH=amd64 ;;     esac \
- && SBVER=$(curl -fsSL https://api.github.com/repos/SagerNet/sing-box/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1) \
- && curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SBVER}/sing-box-${SBVER}-linux-${SARCH}.tar.gz" -o /tmp/singbox.tar.gz \
- && tar -xzf /tmp/singbox.tar.gz -C /usr/local/bin --strip-components=1 sing-box-${SBVER}-linux-${SARCH}/sing-box \
+ && SBVER=$(curl -fsSL -L https://api.github.com/repos/SagerNet/sing-box/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1) \
+ && curl -fsSL -L "https://github.com/SagerNet/sing-box/releases/download/v${SBVER}/sing-box-${SBVER}-linux-${SARCH}-musl.tar.gz" -o /tmp/singbox.tar.gz \
+ && tar -xzf /tmp/singbox.tar.gz -C /usr/local/bin --strip-components=1 sing-box-${SBVER}-linux-${SARCH}-musl/sing-box \
  && chmod 0755 /usr/local/bin/sing-box \
  && rm -f /tmp/singbox.tar.gz \
  && sing-box version | head -1
