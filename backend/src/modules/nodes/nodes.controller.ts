@@ -195,6 +195,13 @@ export class NodesController {
     return res.type('application/octet-stream').send(text);
   }
 
+  @Post(':id/amneziawg/apply')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  async applyAmnezia(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.applyAmneziaConfig(id, user);
+  }
+
   @Get(':id/logs')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.OPERATOR)

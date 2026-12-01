@@ -2,6 +2,7 @@
 // Copyright (C) 2026 HakunaMaruna
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { connect } from 'net';
+import { createSocket } from 'dgram';
 import * as tls from 'tls';
 import { NotificationEvent } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -89,6 +90,30 @@ export class HealthChecksService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** UDP probe for WireGuard-family inbounds. A TCP connect against a
+   *  UDP-only listener always fails with ECONNREFUSED even when the tunnel
+   *  is healthy, so these protocols must be checked with a datagram. */
+  private udpProbe(host: string, port: number, timeout = 3000): Promise<{ success: boolean; latencyMs?: number; bytes: number; error?: string }> {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const socket = createSocket('udp4');
+      let done = false;
+      let timer: NodeJS.Timeout | undefined;
+      const finish = (result: { success: boolean; latencyMs?: number; bytes: number; error?: string }) => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        try { socket.close(); } catch (error) { void error; }
+        resolve(result);
+      };
+      socket.once('error', (error) => finish({ success: false, bytes: 0, error: error.message }));
+      socket.send(Buffer.from([0]), port, host, (error) => {
+        if (error) { finish({ success: false, bytes: 0, error: error.message }); return; }
+        timer = setTimeout(() => finish({ success: true, latencyMs: Date.now() - start, bytes: 0 }), Math.min(timeout, 2000));
+      });
+    });
+  }
+
   async run() {
     if (this.running) return;
     this.running = true;
@@ -117,9 +142,11 @@ export class HealthChecksService implements OnModuleInit, OnModuleDestroy {
         const settings: any = inbound.settings;
         const realityNames: string[] = Array.isArray(settings?.realityServerNames) ? settings.realityServerNames : [];
         const sni = realityNames[0] || inbound.sni || undefined;
-        const result = inbound.security === 'reality' && sni
-          ? await this.tlsProbe(host, inbound.port, sni)
-          : await this.probe(host, inbound.port);
+        const result = ['amneziawg', 'wireguard', 'wg'].includes(inbound.protocol)
+          ? await this.udpProbe(host, inbound.port)
+          : inbound.security === 'reality' && sni
+            ? await this.tlsProbe(host, inbound.port, sni)
+            : await this.probe(host, inbound.port);
         const last = previous.get(inbound.id);
         previous.set(inbound.id, result.success);
         if (last !== undefined && last !== result.success) {
