@@ -49,6 +49,42 @@ describe('buildBalancers', () => {
     expect(built).toEqual({ outbounds: [], balancers: [], rules: [], observerSelectors: [] });
   });
 
+  it('scopes the rule to the entry inbounds when they are set', () => {
+    const id = 'abcdef12-3456-7890-abcd-ef1234567890';
+    const built = buildBalancers([{
+      id,
+      name: 'entry',
+      strategy: 'leastPing',
+      enabled: true,
+      fallbackTag: 'direct',
+      probeUrl: 'https://www.google.com/generate_204',
+      probeIntervalSec: 30,
+      observatoryMode: 'observatory',
+      rule: { network: 'tcp,udp' },
+      entryTags: ['bal-entry-aaa', 'bal-entry-bbb'],
+      members: [
+        { id: 'm1', protocol: 'vless', enabled: true, config: encryptSecret(JSON.stringify({ settings: { address: 'a.example.com', port: 443, clients: [{ id: '9b2f87ac-e87e-42c9-91b6-01e36fba3bdc' }] } })) },
+      ],
+    } as any]);
+    expect(built.rules[0]).toMatchObject({
+      balancerTag: 'balancer-abcdef12',
+      network: 'tcp,udp',
+      inboundTag: ['bal-entry-aaa', 'bal-entry-bbb'],
+    });
+  });
+
+  it('emits no rule at all when neither the rule nor entry inbounds match anything', () => {
+    const built = buildBalancers([{
+      id: 'bare', name: 'bare', strategy: 'random', enabled: true, fallbackTag: 'direct',
+      probeUrl: '', probeIntervalSec: 30, observatoryMode: 'observatory', rule: {},
+      members: [
+        { id: 'm1', protocol: 'vless', enabled: true, config: encryptSecret(JSON.stringify({ settings: { address: 'a.example.com', port: 443, clients: [{ id: '9b2f87ac-e87e-42c9-91b6-01e36fba3bdc' }] } })) },
+      ],
+    } as any]);
+    expect(built.rules).toEqual([]);
+    expect(built.balancers).toHaveLength(1);
+  });
+
   it('builds a vnext VLESS outbound and skips members Xray would reject', () => {
     const id = '9b2f87ac-e87e-42c9-91b6-01e36fba3bdc';
     expect(memberOutbound('vless', { settings: { address: 'x', port: 443, clients: [{ id }] } })).toEqual({

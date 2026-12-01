@@ -24,6 +24,8 @@ export type BalancerInput = {
   burstSampling?: number;
   burstTimeoutSec?: number;
   rule: unknown;
+  /** Tags of the entry inbounds whose traffic this balancer must pick up. */
+  entryTags?: string[];
   members: BalancerMemberInput[];
 };
 
@@ -130,8 +132,15 @@ export function buildBalancers(list: BalancerInput[], quarantined?: ReadonlySet<
       fallbackTag: balancer.fallbackTag || 'direct',
       strategy: { type: balancer.strategy || 'roundRobin' },
     });
-    const rule = normalizeRule(balancer.rule);
-    if (rule) result.rules.push({ ...rule, balancerTag: tag });
+    const rule = normalizeRule(balancer.rule) || {};
+    // Traffic arriving on the balancer's own entry inbounds is what gets
+    // balanced. Without entry inbounds the stored rule decides on its own.
+    const entryTags = [...new Set([
+      ...(Array.isArray(rule.inboundTag) ? (rule.inboundTag as string[]) : []),
+      ...(balancer.entryTags || []),
+    ])];
+    if (entryTags.length) rule.inboundTag = entryTags;
+    if (MATCHERS.some((key) => rule[key] !== undefined)) result.rules.push({ ...rule, balancerTag: tag });
     result.observerSelectors.push(prefix);
     if (balancer.observatoryMode === 'burstObservatory' && !burstSource) burstSource = balancer;
     if (!result.probeUrl) {

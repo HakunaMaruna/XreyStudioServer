@@ -1139,6 +1139,8 @@ model Balancer {
   burstSampling    Int              @default(10)
   burstTimeoutSec  Int              @default(5)
   rule             Json?
+  // Inbounds whose traffic this balancer routes (client-facing entry points).
+  inboundIds       String[]         @default([])
   organizationId   String?
   organization     Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   members          BalancerMember[]

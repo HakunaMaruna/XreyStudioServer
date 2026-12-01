@@ -75,6 +75,8 @@ type FormState = {
   ips: string;
   port: string;
   network: string;
+  /** inboundTag of an existing rule: kept on edit so it is never dropped. */
+  inboundTag: string[];
   members: MemberForm[];
 };
 
@@ -87,12 +89,12 @@ const emptyMember = (): MemberForm => ({
 });
 
 const emptyForm = (): FormState => ({
-  name: '', strategy: 'roundRobin', enabled: false, fallbackTag: 'direct',
+  name: '', strategy: 'roundRobin', enabled: true, fallbackTag: 'direct',
   probeUrl: 'https://www.google.com/generate_204', probeIntervalSec: '30',
   observatoryMode: 'observatory',
   burstDestination: 'https://connectivitycheck.gstatic.com/generate_204',
   burstIntervalSec: '60', burstSampling: '10', burstTimeoutSec: '5',
-  domains: '', ips: '', port: '', network: '', members: [emptyMember()],
+  domains: '', ips: '', port: '', network: '', inboundTag: [], members: [emptyMember()],
 });
 
 const splitList = (value: string) => value.split(/[,;\n]/).map((item) => item.trim()).filter(Boolean);
@@ -102,6 +104,8 @@ export default function BalancersPage() {
   const [rows, setRows] = useState<BalancerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
+  /** Create wizard: 0 basics, 1 nodes, 2 review. null = editing an existing balancer. */
+  const [step, setStep] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [preview, setPreview] = useState<any>(null);
@@ -245,7 +249,8 @@ export default function BalancersPage() {
   };
 
   const startCreate = () => {
-    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource('');
+    setSelectedNodes([]); setShowAdvanced(false); setStep(0); setOpen(true);
   };
 
   const startEdit = (row: BalancerRow) => {
@@ -266,9 +271,11 @@ export default function BalancersPage() {
       ips: ((row.rule?.ip as string[]) || []).join(', '),
       port: String(row.rule?.port || ''),
       network: String(row.rule?.network || ''),
+      inboundTag: Array.isArray(row.rule?.inboundTag) ? (row.rule?.inboundTag as string[]) : [],
       members: row.members.map(memberToForm),
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]);
+    setStep(null); setOpen(true);
   };
 
   const applyRecipe = (recipe: any) => {
@@ -304,8 +311,11 @@ export default function BalancersPage() {
         flow: String(m.flow || ''),
         enabled: m.enabled !== false,
       })),
+      inboundTag: [],
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]);
+    // A recipe is a complete payload: skip straight to the review step.
+    setShowAdvanced(true); setStep(2); setOpen(true);
   };
 
   const buildPayload = () => ({
@@ -321,6 +331,7 @@ export default function BalancersPage() {
     burstSampling: Number(form.burstSampling) || 10,
     burstTimeoutSec: Number(form.burstTimeoutSec) || 5,
     rule: {
+      ...(form.inboundTag.length ? { inboundTag: form.inboundTag } : {}),
       ...(splitList(form.domains).length ? { domain: splitList(form.domains) } : {}),
       ...(splitList(form.ips).length ? { ip: splitList(form.ips) } : {}),
       ...(form.port ? { port: form.port } : {}),
@@ -344,16 +355,45 @@ export default function BalancersPage() {
     })),
   });
 
+  const describeResult = (created: any, wasEdit: boolean) => {
+    const parts = [wasEdit ? t.saved : t.balancerCreated];
+    const entry = Array.isArray(created?.entry) ? created.entry.length : 0;
+    if (entry) parts.push(t.balancerEntryCreated.replace('{count}', String(entry)));
+    const applied = Array.isArray(created?.applied) ? created.applied.length : 0;
+    const failed = Array.isArray(created?.applyErrors) ? created.applyErrors.length : 0;
+    if (applied) parts.push(`${t.balancerApplied} ${applied}`);
+    if (failed) parts.push(`${t.balancerApplyErrors} ${failed}`);
+    return parts.join(' · ');
+  };
+
+  /** The review step must show real latency numbers, so probe right after creation. */
+  const autoCheck = async (id: string) => {
+    try {
+      const results = await api.post(`/api/balancers/${id}/check`, {});
+      setCheckResults(Array.isArray(results) ? results : (results as any).results || []);
+    } catch {
+      // A failed probe must never hide the balancer that was just created.
+    }
+  };
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Enter on an earlier step just moves the wizard forward.
+    if (step !== null && step < 2) { setStep(step + 1); return; }
     setBusy(true); setModalError(''); setNotice('');
     try {
-      const payload = buildPayload();
-      if (editing) await api.patch(`/api/balancers/${editing}`, payload);
-      else await api.post('/api/balancers', payload);
+      const entryNodeIds = [...new Set(selectedNodes.map((key) => key.split('|')[0]))];
+      const created: any = !editing && entryNodeIds.length
+        // One request: entry inbounds on the chosen nodes plus members imported from them.
+        ? await api.post('/api/balancers/quick', { name: form.name, strategy: form.strategy, nodeIds: entryNodeIds })
+        : editing
+          ? await api.patch(`/api/balancers/${editing}`, buildPayload())
+          : await api.post('/api/balancers', buildPayload());
       setOpen(false);
-      setNotice(t.saved);
+      setStep(null);
+      setNotice(describeResult(created, Boolean(editing)));
       await load();
+      if (!editing && created?.id) void autoCheck(created.id);
     } catch (e: any) { setModalError(e.message); } finally { setBusy(false); }
   };
 
@@ -470,14 +510,43 @@ export default function BalancersPage() {
         icon={<Icon name="zap" size={16} />}
         size="xl"
         footer={
-          <>
-            <Button onClick={() => setOpen(false)}>{t.cancel}</Button>
-            {editing && <Button icon="code" onClick={showPreview} loading={busy}>{t.balancerPreview}</Button>}
-            <Button variant="primary" icon="check" form="balancer-form" loading={busy}>{t.save}</Button>
-          </>
+          step === null ? (
+            <>
+              <Button onClick={() => setOpen(false)}>{t.cancel}</Button>
+              {editing && <Button icon="code" onClick={showPreview} loading={busy}>{t.balancerPreview}</Button>}
+              <Button variant="primary" icon="check" form="balancer-form" loading={busy}>{t.save}</Button>
+            </>
+          ) : (
+            <>
+              <Button icon={step === 0 ? undefined : 'chevronLeft'} onClick={() => (step === 0 ? setOpen(false) : setStep(step - 1))}>
+                {step === 0 ? t.cancel : t.previous}
+              </Button>
+              {step < 2 ? (
+                <Button variant="primary" icon="chevronRight" disabled={!form.name.trim()} onClick={() => setStep(step + 1)}>
+                  {t.next}
+                </Button>
+              ) : (
+                <Button variant="primary" icon="check" form="balancer-form" loading={busy}>{t.create}</Button>
+              )}
+            </>
+          )
         }
       >
         <Alert className="mb-4">{modalError}</Alert>
+        {step !== null && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-3">
+              {[t.balancerStepBasics, t.balancerStepNodes, t.balancerStepReview].map((label, index) => (
+                <span key={label} className={`flex items-center gap-1.5 text-[11px] ${index === step ? 'font-semibold text-fg' : 'text-subtle'}`}>
+                  <span className={`grid h-4 w-4 place-items-center rounded-full text-[9px] ${index === step ? 'bg-brand text-white' : index < step ? 'bg-brand/25 text-brand' : 'border border-line'}`}>{index + 1}</span>
+                  {label}
+                </span>
+              ))}
+            </div>
+            <span className="text-[10px] text-muted">{t.balancerStep.replace('{current}', String(step + 1)).replace('{total}', '3')}</span>
+          </div>
+        )}
+        {(step === null || step === 2) && (
         <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerImport}</p>
           <div className="flex items-start gap-2">
@@ -508,7 +577,8 @@ export default function BalancersPage() {
             </div>
           )}
         </div>
-        {nodeSources.length > 0 && (
+        )}
+        {(step === null || step === 1) && nodeSources.length > 0 && (
           <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerOurNodes}</p>
             <div className="space-y-1">
@@ -527,13 +597,23 @@ export default function BalancersPage() {
                 );
               }))}
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <Button size="sm" variant="primary" icon="plus" disabled={!selectedNodes.length} loading={busy} onClick={() => void importNodes()}>{t.balancerAddSelected}</Button>
-              <span className="text-[10px] text-muted">{t.balancerUseNodes}</span>
-            </div>
+            {step === null ? (
+              <div className="mt-2 flex items-center gap-2">
+                <Button size="sm" variant="primary" icon="plus" disabled={!selectedNodes.length} loading={busy} onClick={() => void importNodes()}>{t.balancerAddSelected}</Button>
+                <span className="text-[10px] text-muted">{t.balancerUseNodes}</span>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-1">
+                <p className="text-[10px] text-muted">{t.balancerEntryHint}</p>
+                {!selectedNodes.length && <p className="text-[10px] text-subtle">{t.balancerEntryOrManual}</p>}
+              </div>
+            )}
           </div>
         )}
-        {recipes.length > 0 && (
+        {step === 1 && nodeSources.length === 0 && (
+          <p className="mb-4 text-center text-xs text-subtle">{t.noData}</p>
+        )}
+        {(step === null || step === 0) && recipes.length > 0 && (
           <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{lang === 'ru' ? 'Готовые рецепты' : 'Ready recipes'}</p>
             <div className="flex flex-wrap gap-2">
@@ -548,33 +628,58 @@ export default function BalancersPage() {
           </div>
         )}
         <form id="balancer-form" onSubmit={save} className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t.name} hint={hint('Имя балансировщика, видно в конфиге Xray','Balancer name shown in the Xray config')}><input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
-            <Field label={t.balancerFallback} hint={hint('Куда направить трафик, если все участники недоступны','Where to send traffic when no member is healthy')}>
-              <select className="field" value={form.fallbackTag} onChange={(e) => setForm({ ...form, fallbackTag: e.target.value })}>
-                <option value="direct">direct</option><option value="blocked">blocked</option>
-              </select>
-            </Field>
-          </div>
+          {(step === 0 || step === null) && (
+            <>
+              <div className={step === 0 ? 'grid gap-4' : 'grid gap-4 sm:grid-cols-2'}>
+                <Field label={t.name} hint={hint('Имя балансировщика, видно в конфиге Xray','Balancer name shown in the Xray config')}><input className="field" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
+                {step === null && (
+                  <Field label={t.balancerFallback} hint={hint('Куда направить трафик, если все участники недоступны','Where to send traffic when no member is healthy')}>
+                    <select className="field" value={form.fallbackTag} onChange={(e) => setForm({ ...form, fallbackTag: e.target.value })}>
+                      <option value="direct">direct</option><option value="blocked">blocked</option>
+                    </select>
+                  </Field>
+                )}
+              </div>
 
-          <div>
-            <span className="text-[11px] font-medium text-subtle">{t.balancerStrategy}</span>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {STRATEGIES.map((strategy) => (
-                <button key={strategy} type="button" aria-pressed={form.strategy === strategy} onClick={() => setForm({ ...form, strategy })}
-                  className={`rounded-lg border px-3 py-2 text-left transition ${form.strategy === strategy ? 'border-brand/50 bg-brand/10' : 'border-line bg-surface-2 hover:border-brand/30'}`}>
-                  <span className="block text-xs font-semibold text-fg">{strategyLabel(strategy)}</span>
-                  <span className="mt-0.5 block text-[10px] text-muted">{strategyHint(strategy)}</span>
-                </button>
-              ))}
+              <div>
+                <span className="text-[11px] font-medium text-subtle">{t.balancerStrategy}</span>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  {STRATEGIES.map((strategy) => (
+                    <button key={strategy} type="button" aria-pressed={form.strategy === strategy} onClick={() => setForm({ ...form, strategy })}
+                      className={`rounded-lg border px-3 py-2 text-left transition ${form.strategy === strategy ? 'border-brand/50 bg-brand/10' : 'border-line bg-surface-2 hover:border-brand/30'}`}>
+                      <span className="block text-xs font-semibold text-fg">{strategyLabel(strategy)}</span>
+                      <span className="mt-0.5 block text-[10px] text-muted">{strategyHint(strategy)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {step === 0 && <p className="text-[10px] text-muted">{t.balancerWizardHint}</p>}
+            </>
+          )}
+
+          {step === 2 && (
+            <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+              <dl className="grid gap-x-4 gap-y-2 text-[11px] sm:grid-cols-2">
+                <div className="flex justify-between gap-2"><dt className="text-subtle">{t.name}</dt><dd className="truncate text-fg">{form.name}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-subtle">{t.balancerStrategy}</dt><dd className="text-fg">{strategyLabel(form.strategy)}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-subtle">{t.balancerEntrySummary}</dt>
+                  <dd className="text-fg">{selectedNodes.length ? [...new Set(selectedNodes.map((key) => key.split('|')[0]))].length : '—'}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-subtle">{t.balancerExitSummary}</dt>
+                  <dd className="text-fg">{selectedNodes.length ? [...new Set(selectedNodes.map((key) => key.split('|')[0]))].length : form.members.filter((member) => member.address).length}</dd></div>
+              </dl>
+              {selectedNodes.length > 0 && <p className="mt-2 text-[10px] text-muted">{t.balancerEntryHint}</p>}
+              {!selectedNodes.length && <p className="mt-2 text-[10px] text-subtle">{t.balancerNoNodes}</p>}
             </div>
-          </div>
+          )}
 
-          <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="flex w-full items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted transition hover:border-brand/30">
-            {t.balancerAdvanced}
-            <Icon name="chevronDown" size={14} className={showAdvanced ? 'rotate-180' : ''} />
-          </button>
-          {showAdvanced && <div className="grid gap-4 sm:grid-cols-2">
+          {(step === null || step === 2) && (
+            <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="flex w-full items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted transition hover:border-brand/30">
+              {t.balancerAdvanced}
+              <Icon name="chevronDown" size={14} className={showAdvanced ? 'rotate-180' : ''} />
+            </button>
+          )}
+          {(step === null || step === 2) && showAdvanced && <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.balancerProbe} hint={hint('URL для проверки доступности участников','URL used to probe member availability')}><input className="field" value={form.probeUrl} onChange={(e) => setForm({ ...form, probeUrl: e.target.value })} /></Field>
             <Field label={t.balancerProbeInterval} hint={hint('Как часто проверять участников, секунды','How often to probe members, seconds')}><input className="field" type="number" min={10} max={3600} value={form.probeIntervalSec} onChange={(e) => setForm({ ...form, probeIntervalSec: e.target.value })} /></Field>
             <Field label={t.balancerObservatoryMode} hint={hint('Обычные пробы или короткие пакетные замеры','Regular probing or short burst measurements')}>
@@ -591,12 +696,32 @@ export default function BalancersPage() {
                 <Field label={t.balancerBurstTimeout} hint={hint('Таймаут одного замера, секунды','Single probe timeout, seconds')}><input className="field" type="number" min={1} max={60} value={form.burstTimeoutSec} onChange={(e) => setForm({ ...form, burstTimeoutSec: e.target.value })} /></Field>
               </>
             )}
-            <Field label="Domains" hint={hint('Домены, которые пойдут через балансировщик; geosite:* поддерживается','Domains routed through the balancer; geosite:* supported')}><input className="field" placeholder="example.com, geosite:google" value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} /></Field>
-            <Field label="IP / CIDR" hint={hint('IP и подсети для правила маршрутизации','IPs and CIDRs for the routing rule')}><input className="field" placeholder="0.0.0.0/0" value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} /></Field>
-            <Field label={t.port} hint={hint('Порты через запятую или диапазон','Comma-separated ports or a range')}><input className="field" placeholder="443,1000-2000" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
-            <Field label="Network" hint={hint('tcp, udp или tcp,udp','tcp, udp or tcp,udp')}><input className="field" placeholder="tcp,udp" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })} /></Field>
+            {step === null && (
+              <>
+                <Field label="Domains" hint={hint('Домены, которые пойдут через балансировщик; geosite:* поддерживается','Domains routed through the balancer; geosite:* supported')}><input className="field" placeholder="example.com, geosite:google" value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} /></Field>
+                <Field label="IP / CIDR" hint={hint('IP и подсети для правила маршрутизации','IPs and CIDRs for the routing rule')}><input className="field" placeholder="0.0.0.0/0" value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} /></Field>
+                <Field label={t.port} hint={hint('Порты через запятую или диапазон','Comma-separated ports or a range')}><input className="field" placeholder="443,1000-2000" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
+                <Field label="Network" hint={hint('tcp, udp или tcp,udp','tcp, udp or tcp,udp')}><input className="field" placeholder="tcp,udp" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })} /></Field>
+              </>
+            )}
           </div>}
 
+          {step === 2 && !selectedNodes.length && (
+            <div className="space-y-4">
+              <SectionTitle title={t.balancerRule} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Domains" hint={hint('Домены, которые пойдут через балансировщик; geosite:* поддерживается','Domains routed through the balancer; geosite:* supported')}><input className="field" placeholder="example.com, geosite:google" value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} /></Field>
+                <Field label="IP / CIDR" hint={hint('IP и подсети для правила маршрутизации','IPs and CIDRs for the routing rule')}><input className="field" placeholder="0.0.0.0/0" value={form.ips} onChange={(e) => setForm({ ...form, ips: e.target.value })} /></Field>
+                <Field label={t.port} hint={hint('Порты через запятую или диапазон','Comma-separated ports or a range')}><input className="field" placeholder="443,1000-2000" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
+                <Field label="Network" hint={hint('tcp, udp или tcp,udp','tcp, udp or tcp,udp')}><input className="field" placeholder="tcp,udp" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })} /></Field>
+              </div>
+              {!form.domains && !form.ips && !form.port && !form.network && !form.inboundTag.length && (
+                <p className="text-[10px] text-muted">{t.balancerNoRule}</p>
+              )}
+            </div>
+          )}
+
+          {(step === null || (step === 2 && !selectedNodes.length)) && (
           <div>
             <SectionTitle
               title={t.balancerMembers}
@@ -659,6 +784,7 @@ export default function BalancersPage() {
               ))}
             </div>
           </div>
+          )}
 
           {preview && <CodeBlock>{String(JSON.stringify(preview, null, 2))}</CodeBlock>}
         </form>

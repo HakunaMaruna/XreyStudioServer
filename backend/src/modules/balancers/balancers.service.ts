@@ -6,10 +6,14 @@ import { randomBytes } from 'crypto';
 import { decryptSecret, encryptSecret } from '../../common/secret-crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { nodeUsedPorts, pickFreePort } from '../../common/node-ports';
 import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers, memberOutbound } from './balancer-builder';
 import { AgentClientService } from '../config/agent-client.service';
 import { ConfigGeneratorService } from '../config/config-generator.service';
-import { BalancerMemberDto, CreateBalancerDto, ImportBalancerNodesDto, UpdateBalancerDto } from './dto/balancer.dto';
+import {
+  BalancerMemberDto, BalancerNodeSelectionDto, CreateBalancerDto,
+  ImportBalancerNodesDto, QuickBalancerDto, UpdateBalancerDto,
+} from './dto/balancer.dto';
 import { parseProxyLinks, ParsedMember } from './link-parser';
 import { assertPublicHttpsUrl } from '../remote-assist/url-guard';
 
@@ -107,12 +111,14 @@ export class BalancersService {
       try { url = new URL(dto.probeUrl); } catch { throw new BadRequestException('Invalid probe URL'); }
       if (!['http:', 'https:'].includes(url.protocol)) throw new BadRequestException('Probe URL must use http or https');
     }
-    if (dto.rule !== undefined) {
-      if (!dto.rule || typeof dto.rule !== 'object' || Array.isArray(dto.rule)) {
+    if (dto.rule !== undefined && dto.rule !== null) {
+      if (typeof dto.rule !== 'object' || Array.isArray(dto.rule)) {
         throw new BadRequestException('Rule must be an object');
       }
       const rule = dto.rule as Record<string, unknown>;
-      if (!MATCHERS.some((key) => rule[key] !== undefined)) {
+      // An empty object means "no rule yet": create() fills in a default so the
+      // balancer is never silently dropped from the generated config.
+      if (Object.keys(rule).length && !MATCHERS.some((key) => rule[key] !== undefined)) {
         throw new BadRequestException('Rule needs at least one matcher');
       }
     }
@@ -160,8 +166,93 @@ export class BalancersService {
     };
   }
 
+  /** Inbounds already used as a balancer entry point — they can never be an exit. */
+  private async entryInboundIds() {
+    const rows = await this.prisma.balancer.findMany({ select: { inboundIds: true } });
+    return new Set(rows.flatMap((row) => row.inboundIds || []));
+  }
+
+  /**
+   * Every node the generated balancer fragments reach: the config is built per
+   * organization, so an unassigned balancer reaches all nodes.
+   */
+  private async nodesForApply(organizationId: string | null, extraNodeIds: string[] = []) {
+    const rows = await this.prisma.node.findMany({
+      where: organizationId ? { organizationId } : {},
+      select: { id: true },
+    });
+    return [...new Set([...rows.map((row) => row.id), ...extraNodeIds])];
+  }
+
+  /**
+   * Pushes the regenerated config to the affected nodes. An offline node is
+   * reported in applyErrors but never fails the request that changed the balancer.
+   */
+  private async applyBalancer(organizationId: string | null, extraNodeIds: string[] = []) {
+    const applied: string[] = [];
+    const applyErrors: string[] = [];
+    for (const nodeId of await this.nodesForApply(organizationId, extraNodeIds)) {
+      try {
+        await this.configGenerator.applyRevision(nodeId);
+        applied.push(nodeId);
+      } catch (error: any) {
+        applyErrors.push(`${nodeId}: ${error?.message || 'apply failed'}`);
+      }
+    }
+    return { applied, applyErrors };
+  }
+
+  /**
+   * Creates the client-facing entry inbound on a node: clients connect to it and
+   * the balancer rule picks their traffic up by inboundTag. The port comes from
+   * the agent-published list, because any other port is unreachable from outside.
+   */
+  private async createEntryInbounds(nodeIds: string[], actor: AuthUser) {
+    const created: Array<{ id: string; nodeId: string; tag: string; port: number; nodeName: string; address: string }> = [];
+    const errors: string[] = [];
+    for (const nodeId of [...new Set(nodeIds)]) {
+      try {
+        const node = await this.prisma.node.findFirst({
+          where: { id: nodeId, ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }) },
+          select: { id: true, name: true, address: true },
+        });
+        if (!node) throw new BadRequestException(`Node ${nodeId} not found`);
+        const owners = await nodeUsedPorts(this.prisma, node.id);
+        const port = pickFreePort(new Set(owners.keys()));
+        if (!port) throw new BadRequestException(`No free published port on node ${node.name}`);
+        const inbound = await this.prisma.inbound.create({
+          data: {
+            tag: `bal-entry-${randomBytes(6).toString('hex')}`,
+            nodeId: node.id,
+            protocol: 'vless',
+            transport: 'tcp',
+            security: 'none',
+            port,
+            listen: '0.0.0.0',
+            settings: {},
+            enabled: true,
+          },
+          select: { id: true, tag: true, port: true },
+        });
+        created.push({
+          id: inbound.id, nodeId: node.id, tag: inbound.tag, port: inbound.port,
+          nodeName: node.name, address: node.address,
+        });
+      } catch (error: any) {
+        errors.push(`${nodeId}: ${error?.message || 'entry inbound failed'}`);
+      }
+    }
+    return { created, errors };
+  }
+
+  private async dropEntryInbounds(entry: Array<{ id: string }>) {
+    if (!entry.length) return;
+    await this.prisma.inbound.deleteMany({ where: { id: { in: entry.map((item) => item.id) } } }).catch(() => undefined);
+  }
+
   /** Nodes/inbounds that can be used as balancer exits without manual credentials. */
   async nodeSources(actor: AuthUser) {
+    const entryIds = await this.entryInboundIds();
     const nodes = await this.prisma.node.findMany({
       where: actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null },
       select: {
@@ -174,16 +265,16 @@ export class BalancersService {
       },
       orderBy: { name: 'asc' },
     });
-    return nodes.filter((node) => node.inbounds.length > 0);
+    return nodes
+      .map((node) => ({ ...node, inbounds: node.inbounds.filter((inbound) => !entryIds.has(inbound.id)) }))
+      .filter((node) => node.inbounds.length > 0);
   }
 
-  /** Create a dedicated panel client for selected nodes and return ready member drafts. */
-  async importNodeMembers(dto: ImportBalancerNodesDto, actor: AuthUser) {
-    if (!Array.isArray(dto.selections) || !dto.selections.length) {
-      throw new BadRequestException('Select at least one node');
-    }
+  /** Ready member drafts for node/inbound selections; entry inbounds never qualify as exits. */
+  private async buildNodeMembers(selections: BalancerNodeSelectionDto[], actor: AuthUser) {
+    const entryIds = await this.entryInboundIds();
     const members: ParsedMember[] = [];
-    for (const selection of dto.selections) {
+    for (const selection of selections) {
       const node = await this.prisma.node.findFirst({
         where: {
           id: selection.nodeId,
@@ -194,7 +285,14 @@ export class BalancersService {
             where: {
               enabled: true,
               protocol: { in: ['vless', 'vmess', 'trojan', 'shadowsocks'] },
-              ...(selection.inboundId ? { id: selection.inboundId } : {}),
+              ...(entryIds.size || selection.inboundId
+                ? {
+                    id: {
+                      ...(selection.inboundId ? { equals: selection.inboundId } : {}),
+                      ...(entryIds.size ? { notIn: [...entryIds] } : {}),
+                    },
+                  }
+                : {}),
             },
             orderBy: { createdAt: 'desc' },
             take: 1,
@@ -256,6 +354,15 @@ export class BalancersService {
         ...(inbound.transport && !['tcp', 'raw'].includes(inbound.transport) ? { transport: inbound.transport } : {}),
       });
     }
+    return members;
+  }
+
+  /** Create a dedicated panel client for selected nodes and return ready member drafts. */
+  async importNodeMembers(dto: ImportBalancerNodesDto, actor: AuthUser) {
+    if (!Array.isArray(dto.selections) || !dto.selections.length) {
+      throw new BadRequestException('Select at least one node');
+    }
+    const members = await this.buildNodeMembers(dto.selections, actor);
     const applied: string[] = [];
     const applyErrors: string[] = [];
     for (const nodeId of new Set(dto.selections.map((item) => item.nodeId))) {
@@ -399,31 +506,68 @@ export class BalancersService {
   async create(dto: CreateBalancerDto, actor: AuthUser) {
     this.assertOrganization(dto, actor);
     this.validate(dto);
-    return this.prisma.balancer.create({
-      data: {
-        name: dto.name,
-        strategy: dto.strategy || 'roundRobin',
-        enabled: dto.enabled ?? false,
-        fallbackTag: dto.fallbackTag || 'direct',
-        probeUrl: dto.probeUrl || 'https://www.google.com/generate_204',
-        probeIntervalSec: dto.probeIntervalSec || 30,
-        observatoryMode: dto.observatoryMode || 'observatory',
-        burstDestination: dto.burstDestination || 'https://connectivitycheck.gstatic.com/generate_204',
-        burstIntervalSec: dto.burstIntervalSec || 60,
-        burstSampling: dto.burstSampling || 10,
-        burstTimeoutSec: dto.burstTimeoutSec || 5,
-        rule: (dto.rule || null) as any,
-        organizationId: dto.organizationId ?? actor.organizationId ?? null,
-        members: {
-          create: (dto.members || []).map((member) => ({
-            protocol: member.protocol,
-            config: encryptSecret(JSON.stringify(this.memberConfig(member))),
-            enabled: member.enabled ?? true,
-          })),
+    const entryNodeIds = dto.entryNodeIds || [];
+    const entry = await this.createEntryInbounds(entryNodeIds, actor);
+    if (entryNodeIds.length && !entry.created.length) {
+      throw new BadRequestException(entry.errors[0] || 'Could not create the entry inbound');
+    }
+    // An empty rule would be dropped by normalizeRule() and the balancer would
+    // silently route nothing, so fall back to "every connection".
+    const rule = dto.rule && Object.keys(dto.rule).length ? dto.rule : { network: 'tcp,udp' };
+    let row;
+    try {
+      row = await this.prisma.balancer.create({
+        data: {
+          name: dto.name,
+          strategy: dto.strategy || 'roundRobin',
+          enabled: dto.enabled ?? true,
+          fallbackTag: dto.fallbackTag || 'direct',
+          probeUrl: dto.probeUrl || 'https://www.google.com/generate_204',
+          probeIntervalSec: dto.probeIntervalSec || 30,
+          observatoryMode: dto.observatoryMode || 'observatory',
+          burstDestination: dto.burstDestination || 'https://connectivitycheck.gstatic.com/generate_204',
+          burstIntervalSec: dto.burstIntervalSec || 60,
+          burstSampling: dto.burstSampling || 10,
+          burstTimeoutSec: dto.burstTimeoutSec || 5,
+          rule: rule as any,
+          inboundIds: entry.created.map((item) => item.id),
+          organizationId: dto.organizationId ?? actor.organizationId ?? null,
+          members: {
+            create: (dto.members || []).map((member) => ({
+              protocol: member.protocol,
+              config: encryptSecret(JSON.stringify(this.memberConfig(member))),
+              enabled: member.enabled ?? true,
+            })),
+          },
         },
-      },
-      include: { members: true },
-    });
+        include: { members: true },
+      });
+    } catch (error) {
+      await this.dropEntryInbounds(entry.created);
+      throw error;
+    }
+    const applied = await this.applyBalancer(row.organizationId, entry.created.map((item) => item.nodeId));
+    return { ...row, entry: entry.created, entryErrors: entry.errors, ...applied };
+  }
+
+  /** Creates entry inbounds on the chosen nodes and members imported from them in one request. */
+  async quick(dto: QuickBalancerDto, actor: AuthUser) {
+    const nodeIds = [...new Set(dto.nodeIds || [])];
+    if (!nodeIds.length) throw new BadRequestException('Select at least one node');
+    const entryNodeIds = [...new Set(dto.entryNodeIds?.length ? dto.entryNodeIds : nodeIds)];
+    // Members are built before the entry inbounds exist, so the fresh entry
+    // ports can never be picked up as an exit.
+    const members = await this.buildNodeMembers(nodeIds.map((nodeId) => ({ nodeId })), actor);
+    if (!members.length) throw new BadRequestException('Selected nodes have no inbound to exit through');
+    return this.create({
+      name: dto.name,
+      strategy: dto.strategy,
+      enabled: true,
+      entryNodeIds,
+      members,
+      rule: { network: 'tcp,udp' },
+      organizationId: dto.organizationId,
+    }, actor);
   }
 
   async update(id: string, dto: UpdateBalancerDto, actor: AuthUser) {
@@ -450,7 +594,7 @@ export class BalancersService {
 
     if (dto.members !== undefined) {
       // Atomic replacement: a failed insert must not leave the balancer without members.
-      return this.prisma.$transaction(async (tx) => {
+      const updated = await this.prisma.$transaction(async (tx) => {
         await tx.balancerMember.deleteMany({ where: { balancerId: id } });
         return tx.balancer.update({
           where: { id: existing.id },
@@ -467,15 +611,30 @@ export class BalancersService {
           include: { members: true },
         });
       });
+      const applied = await this.applyBalancer(updated.organizationId, await this.nodesForApply(existing.organizationId));
+      return { ...updated, ...applied };
     }
 
-    return this.prisma.balancer.update({ where: { id: existing.id }, data, include: { members: true } });
+    const updated = await this.prisma.balancer.update({ where: { id: existing.id }, data, include: { members: true } });
+    const applied = await this.applyBalancer(updated.organizationId, await this.nodesForApply(existing.organizationId));
+    return { ...updated, ...applied };
   }
 
   async remove(id: string, actor: AuthUser) {
-    await this.findOwned(id, actor);
+    const existing = await this.findOwned(id, actor);
     await this.prisma.balancer.delete({ where: { id } });
-    return { removed: true };
+    // Entry inbounds stay: clients are already connected to them and they keep
+    // working as plain direct inbounds once the balancer rule is gone.
+    const applied = await this.applyBalancer(existing.organizationId);
+    return { removed: true, ...applied };
+  }
+
+  /** Resolves the stored entry inbound ids to their tags (deleted inbounds are skipped). */
+  private async entryTagsFor(rows: Array<{ inboundIds?: string[] }>) {
+    const ids = [...new Set(rows.flatMap((row) => row.inboundIds || []))];
+    if (!ids.length) return new Map<string, string>();
+    const found = await this.prisma.inbound.findMany({ where: { id: { in: ids } }, select: { id: true, tag: true } });
+    return new Map(found.map((row) => [row.id, row.tag]));
   }
 
   async buildForConfig(organizationId?: string | null): Promise<BuiltBalancers> {
@@ -492,7 +651,11 @@ export class BalancersService {
       where: { until: { gt: new Date() } },
       select: { address: true },
     });
-    return buildBalancers(rows, new Set(active.map((item) => item.address)));
+    const tags = await this.entryTagsFor(rows);
+    return buildBalancers(
+      rows.map((row) => ({ ...row, entryTags: (row.inboundIds || []).map((id) => tags.get(id)).filter(Boolean) as string[] })),
+      new Set(active.map((item) => item.address)),
+    );
   }
 
   async preview(id: string, actor: AuthUser) {
@@ -501,7 +664,11 @@ export class BalancersService {
       where: { until: { gt: new Date() } },
       select: { address: true },
     });
-    return buildBalancers([{ ...row, enabled: true }], new Set(active.map((item) => item.address)));
+    const tags = await this.entryTagsFor([row]);
+    return buildBalancers(
+      [{ ...row, enabled: true, entryTags: (row.inboundIds || []).map((itemId) => tags.get(itemId)).filter(Boolean) as string[] }],
+      new Set(active.map((item) => item.address)),
+    );
   }
 }
 

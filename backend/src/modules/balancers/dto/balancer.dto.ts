@@ -42,6 +42,22 @@ export class CreateBalancerDto {
   @IsOptional() @IsInt() @Min(10) @Max(3600) probeIntervalSec?: number;
   @IsOptional() @IsObject() rule?: Record<string, unknown>;
   @IsArray() @ArrayMaxSize(32) @ValidateNested({ each: true }) @Type(() => BalancerMemberDto) members: BalancerMemberDto[];
+  /**
+   * Nodes that get a freshly created client-facing entry inbound. Clients
+   * connect to those, the balancer routes their traffic to the members.
+   */
+  @IsOptional() @IsArray() @ArrayMaxSize(16) @IsString({ each: true }) entryNodeIds?: string[];
+  @IsOptional() @IsString() organizationId?: string | null;
+}
+
+/** One-shot creation: entry inbounds plus members imported from the chosen nodes. */
+export class QuickBalancerDto {
+  @IsString() @MaxLength(120) name: string;
+  @IsOptional() @IsIn(['random', 'roundRobin', 'leastPing', 'leastLoad']) strategy?: string;
+  /** Exit nodes: their inbounds become the balancer members. */
+  @IsArray() @ArrayMaxSize(16) @IsString({ each: true }) nodeIds: string[];
+  /** Where clients connect; defaults to every node above. */
+  @IsOptional() @IsArray() @ArrayMaxSize(16) @IsString({ each: true }) entryNodeIds?: string[];
   @IsOptional() @IsString() organizationId?: string | null;
 }
 

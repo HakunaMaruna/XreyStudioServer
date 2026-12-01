@@ -12,13 +12,15 @@ describe('BalancersService', () => {
   beforeEach(() => {
     prisma = {
       balancer: {
-        findFirst: jest.fn(async () => ({ id: 'bal-1', name: 'test', enabled: true, members: [] })),
+        findFirst: jest.fn(async () => ({ id: 'bal-1', name: 'test', enabled: true, inboundIds: [], members: [] })),
         findMany: jest.fn(async () => []),
         create: jest.fn(async ({ data }: any) => ({ id: 'bal-1', ...data })),
         update: jest.fn(async ({ data }: any) => data),
         delete: jest.fn(async () => ({})),
       },
       balancerMember: { deleteMany: jest.fn(async () => ({})) },
+      node: { findMany: jest.fn(async () => [{ id: 'n1' }]) },
+      inbound: { deleteMany: jest.fn(async () => ({ count: 0 })) },
     };
   });
 
@@ -31,9 +33,19 @@ describe('BalancersService', () => {
   it('validates strategy, members and rule matchers', async () => {
     await expect(service().create({ name: 'x', members: [] } as any, admin)).rejects.toThrow(BadRequestException);
     await expect(service().create({ name: 'x', strategy: 'magic', members: [member] } as any, admin)).rejects.toThrow('Unknown balancing strategy');
-    await expect(service().create({ name: 'x', rule: {}, members: [member] } as any, admin)).rejects.toThrow('at least one matcher');
+    await expect(service().create({ name: 'x', rule: { typo: 'domain' }, members: [member] } as any, admin)).rejects.toThrow('at least one matcher');
     await expect(service().create({ name: 'x', observatoryMode: 'magic', members: [member] } as any, admin)).rejects.toThrow('Unknown observatory mode');
     await expect(service().create({ name: 'x', burstIntervalSec: 5, members: [member] } as any, admin)).rejects.toThrow('Burst interval');
+  });
+
+  it('enables new balancers, fills an empty rule and applies the config', async () => {
+    const result: any = await service().create({ name: 'x', members: [member] } as any, admin);
+    const data = prisma.balancer.create.mock.calls[0][0].data;
+    expect(data.enabled).toBe(true);
+    expect(data.rule).toEqual({ network: 'tcp,udp' });
+    expect(data.inboundIds).toEqual([]);
+    expect(result.applied).toEqual(['n1']);
+    expect(result.applyErrors).toEqual([]);
   });
 
   it('encrypts member settings on create and exposes them decrypted to admin', async () => {
