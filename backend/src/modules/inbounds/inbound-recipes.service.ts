@@ -73,7 +73,10 @@ const BUILTIN: InboundRecipe[] = [
     description: 'WireGuard with obfuscation (Amnezia). UDP.',
     nameRu: 'AmneziaWG (UDP, обфускация)', purpose: 'main',
     descriptionRu: 'WireGuard с обфускацией (Amnezia). Устойчив к DPI. Требует AmneziaVPN/AmneziaWG клиент.',
-    protocol: 'amneziawg', transport: 'udp', security: 'none', port: 51820,
+    protocol: 'amneziawg', transport: 'udp', security: 'none', port: 51820, generateKeys: true,
+    settings: {
+      amnezia: { Jc: 4, Jmin: 50, Jmax: 1000, S1: 0, S2: 0, H1: 1, H2: 2, H3: 3, H4: 4 },
+    },
   },
   {
     id: 'anytls', name: 'AnyTLS', source: 'builtin',
@@ -149,14 +152,21 @@ export class InboundRecipesService {
   async prepare(id: string, input: { nodeId?: string; tag?: string }) {
     const recipe = (await this.list()).find((item) => item.id === id);
     if (!recipe) throw new NotFoundException('Inbound recipe not found');
-    if ((recipe.generateKeys || recipe.security === 'reality') && !input.nodeId) {
+    if ((recipe.generateKeys || recipe.security === 'reality') && recipe.protocol !== 'amneziawg' && recipe.protocol !== 'wireguard' && !input.nodeId) {
       throw new BadRequestException('Select a node first: Reality uses the node domain as SNI');
     }
     const domain = await this.nodeDomain(input.nodeId);
     const preferred = Number(recipe.port || 443);
     const { port, autoPort, busyBy } = await this.port(input.nodeId, preferred);
     const settings: Record<string, unknown> = { ...(recipe.settings || {}) };
-    if (recipe.generateKeys || recipe.security === 'reality') {
+    if (recipe.protocol === 'amneziawg' || recipe.protocol === 'wireguard') {
+      const keys = this.keys();
+      settings.privateKey = keys.privateKey;
+      settings.publicKey = keys.publicKey;
+      if (recipe.protocol === 'amneziawg' && !settings.amnezia) {
+        settings.amnezia = { Jc: 4, Jmin: 50, Jmax: 1000, S1: 0, S2: 0, H1: 1, H2: 2, H3: 3, H4: 4 };
+      }
+    } else if (recipe.generateKeys || recipe.security === 'reality') {
       if (!domain) throw new BadRequestException('Assign a domain to the node before applying a Reality recipe');
       const keys = this.keys();
       settings.publicHost = domain;

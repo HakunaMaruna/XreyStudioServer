@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AgentClientService } from './agent-client.service';
 import { BalancersService } from '../balancers/balancers.service';
+import { wgKeyPair } from '../../common/wireguard-key';
 import { DnsProfilesService } from '../dns-profiles/dns-profiles.service';
 
 const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'amneziawg', 'anytls'];
@@ -97,6 +98,14 @@ export class ConfigGeneratorService {
     return stream;
   }
 
+  /** WireGuard peers derived from users, so downloadable .conf files work. */
+  private wgPeers(inbound: any, users: any[]) {
+    return users.map((u: any) => ({
+      public_key: wgKeyPair(inbound.id, u.id, u.email).publicKey,
+      allowed_ips: ['0.0.0.0/0', '::/0'],
+    }));
+  }
+
   private buildSingbox(inbounds: any[], users: any[]) {
     return {
       log: { level: 'warn' },
@@ -155,14 +164,14 @@ export class ConfigGeneratorService {
             ...base,
             type: 'wireguard',
             private_key: settings.privateKey || '',
-            peers: settings.peers || [],
+            peers: [...(settings.peers || []), ...this.wgPeers(inbound, users)],
             ...(settings.amnezia ? { amnezia: settings.amnezia } : {}),
           };
         }
         return {
           ...base,
           private_key: settings.privateKey || '',
-          peers: settings.peers || [],
+          peers: [...(settings.peers || []), ...this.wgPeers(inbound, users)],
         };
       }),
       outbounds: [{ type: 'direct', tag: 'direct' }],
