@@ -40,19 +40,21 @@
 - Добавлены тесты: `agent/src/sidecar.test.js` — 7 тестов, все проходят (`node --test`).
 - Документация: `docs/sidecar-roadmap.md` (этот файл).
 
-### Фаза 2 — AmneziaWG userspace (1–2 недели) ⏳ ЧАСТИЧНО (2026-12-01)
-**Сделано:**
+### Фаза 2 — AmneziaWG userspace (1–2 недели) ✅ ПРОВЕРЕНО END-TO-END (2026-12-01, тест-нода Москва-1)
+**Сделано и проверено:**
 - `amneziawg` в `SUPPORTED_INBOUND_PROTOCOLS`.
-- `DAEMON_PROTOCOLS=['amneziawg']`, `buildAmnezia` (.conf wg-quick + AmneziaWG params), `dualConfig.amneziawg`.
-- Рецепт `amneziawg`, `amnezia-wg://` link, `amneziawg` во frontend PROTOCOLS.
-- Агент: `applyAmneziawgConfig` + супервизия `amneziawg-go` через `sidecar.js` (AMNEZIAWG_MANAGED).
-- `agent/Dockerfile` `ARG INCLUDE_AMNEZIAWG`, env, `docs/amneziawg.md`.
-- backend `tsc` + тесты конфига/subscriptions/inbounds зелёные (3 pre-existing fails в inbound-recipes на чистом main).
-**Не сделано / не верифицировано:**
-- Бинарь `amneziawg-go` (Go-lib у Lucx-ui; у нас Node) — источник/сборка не проверены, лицензия GPL-2.0.
-- `NET_ADMIN` + `/dev/net/tun` в `docker-compose.node.yml` (сейчас нет) — обязательно для TUN.
-- `.conf` download кнопка, `?`-подсказки + docs-content, e2e на ноде.
-**См. `docs/amneziawg.md`.**
+- `DAEMON_PROTOCOLS=['amneziawg']`, `buildAmnezia` (.conf wg-quick + Jc/Jmin/Jmax/S1/S2/H1–H4, `wgKeyPair`, `[Peer]`), `dualConfig.amneziawg`.
+- Рецепт `amneziawg`, `amnezia-wg://` link, `amneziawg` во frontend PROTOCOLS. backend `tsc` + тесты зелёные.
+- Агент `applyAmneziawgConfig` → `amneziawg-quick down` + `up`, `WG_QUICK_USERSPACE_IMPLEMENTATION`, не ломает остальные движки. `node --check` + `sidecar` тесты зелёные.
+- `agent/Dockerfile` `ARG INCLUDE_AMNEZIAWG=1` собирает `amneziawg-go@v3.1.20261116` + `amneziawg-tools` (musl) + bash + iproute2. **`docker build` с `INCLUDE_AMNEZIAWG=1` прошёл на Москва-1.**
+- `docker-compose.node.yml` `cap_add:[NET_ADMIN]`, `devices:[/dev/net/tun]`, `AMNEZIAWG_MANAGED`, `AMNEZIAWG_*`. **Применено на Москва-1.**
+- **e2e внутри моего agent-контейнера:** `POST /config {amneziawg}` → `applied=true reloaded=true`; `awg show awg0` (jc=4/jmin=50/jmax=1000, port 51820); `awg0` 10.7.0.1/24. **Реальный клиент-контейнер:** `ping 10.7.0.1` 3/3, handshake, transfer. `docs/amneziawg.md`.
+- Коммит `feat/amneziawg-userspace-sidecar` `4091cbb`.
+**Осталось (не помечено как «на prod»):**
+- **`amneziawg` inbound через панель** (нет prod-ADMIN; prod-панель не пересобрана с моим кодом; не пушнуто в main).
+- `.conf` download кнопка + `?`-подсказки + `docs-content.ts`.
+- Реальный пользовательский клиент через **панельный** inbound (я тестировал самодостаточный стенд + прямой POST /config).
+- Лицензия **GPL-2.0** AmneziaWG.
 
 ### Фаза 3 — NaiveProxy (1 неделя)
 - Caddy + naive-plugin как сайдкар + Caddyfile, генерируемый бэкендом.

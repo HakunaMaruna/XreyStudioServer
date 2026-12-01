@@ -66,6 +66,14 @@ export class SubscriptionsController {
     return this.send(res, 'application/json', await this.service.json(token), await this.clientHeaders(token));
   }
 
+  @Get(':token/amneziawg')
+  async amneziawg(@Param('token') token: string, @Query('hwid') hwid: string | undefined, @Req() req: any, @Res() res: any) {
+    await this.checkDevice(token, hwid, req.ip);
+    const headers = await this.clientHeaders(token);
+    headers['content-disposition'] = 'attachment; filename="amneziawg.conf"';
+    return this.send(res, 'application/octet-stream', await this.service.amneziaConfig(token), headers);
+  }
+
   @Get(':token')
   async get(
     @Param('token') token: string,
