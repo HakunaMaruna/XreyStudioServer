@@ -99,10 +99,13 @@ export class NodeProvisionService {
         settled = true;
         resolve(conn);
       });
-      conn.once('error', (err) => {
+      conn.once('error', (err: any) => {
         if (!settled) {
           settled = true;
-          reject(new ForbiddenException('SSH connection or host key verification failed'));
+          // Surface the real ssh2 error (auth failure, ECONNREFUSED, host key
+          // mismatch) so the operator can fix the stored credentials.
+          this.logger.warn(`SSH connect failed for ${dto.username}@${dto.host}:${dto.port || 22}: ${err?.message || err}`);
+          reject(new ForbiddenException(`SSH connection failed: ${err?.message || 'host key or authentication rejected'}`));
         }
       });
       conn.connect(config);

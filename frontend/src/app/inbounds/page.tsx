@@ -351,6 +351,13 @@ export default function InboundsPage() {
     }
   };
 
+  const toggleEnabled = async (row: InboundRow, value: boolean) => {
+    try {
+      await api.patch(`/api/inbounds/${row.id}`, { enabled: value });
+      setInbounds((prev) => prev.map((i) => (i.id === row.id ? { ...i, enabled: value } : i)));
+    } catch (e: any) { setError(e.message); await load(); }
+  };
+
   const closeClients = () => { setClientsOpen(false); setClientsInboundId(null); setError(''); };
 
   const openClients = (row: InboundRow, addEmpty = false) => {
@@ -515,12 +522,13 @@ export default function InboundsPage() {
             <IconButton icon="plus" label={t.addClient} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original, true)} />
             <IconButton icon="users" label={t.group} className="!h-7 !w-7 shrink-0" onClick={() => openGroup(row.original)} />
             <IconButton icon="edit" label={t.edit} className="!h-7 !w-7 shrink-0" onClick={() => startEdit(row.original)} />
+            <Toggle checked={row.original.enabled ?? true} onChange={(v) => toggleEnabled(row.original, v)} className="shrink-0" />
             <IconButton icon="trash" label={t.delete} tone="danger" className="!h-7 !w-7 shrink-0" onClick={() => remove(row.original.id)} />
           </div>
         ),
       },
     ],
-    [t, openClients, openGroup, remove],
+    [t, openClients, openGroup, remove, toggleEnabled],
   );
 
   return (
