@@ -66,6 +66,7 @@ let lastNet = null;
 let lastAppliedConfig = null;
 let activeServer = null;
 let xrayProcess = null;
+let singboxProcess = null;
 let decoyServer = null;
 let acmeServer = null;
 let decoyHost = process.env.DECOY_HOST || '';
@@ -80,6 +81,7 @@ const STUB_PAGE = (() => {
   }
 })();
 const XRAY_MANAGED = process.env.XRAY_MANAGED === 'true';
+const SINGBOX_MANAGED = process.env.SINGBOX_MANAGED === 'true' || (XRAY_MANAGED && process.env.SINGBOX_MANAGED !== 'false');
 const TLS_DIR = process.env.AGENT_TLS_DIR || '/etc/xss-agent/tls';
 const lastUserStats = new Map();
 let lastFailedEntries = [];
@@ -190,6 +192,49 @@ function validateSingbox(config) {
   if (!Array.isArray(config.outbounds)) throw new Error('sing-box outbounds must be an array');
 }
 
+// В контейнере нет systemd — sing-box (как и Xray) живёт как дочерний процесс агента.
+function stopManagedSingbox() {
+  if (!singboxProcess) return;
+  try { singboxProcess.kill('SIGTERM'); } catch {}
+  singboxProcess = null;
+}
+
+async function startManagedSingbox() {
+  stopManagedSingbox();
+  const proc = spawn(SINGBOX_BIN, ['run', '-c', SINGBOX_CONFIG_PATH], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: process.env,
+  });
+  singboxProcess = proc;
+  proc.stdout.on('data', (d) => { const line = String(d).trim(); if (line) console.log('[sing-box]', line); });
+  proc.stderr.on('data', (d) => { const line = String(d).trim(); if (line) console.error('[sing-box]', line); });
+  proc.on('exit', (code, signal) => {
+    if (singboxProcess !== proc) return;
+    if (code && code !== 0) singboxStatus = 'error';
+    else if (signal) singboxStatus = 'stopped';
+    singboxProcess = null;
+  });
+  proc.on('error', (error) => {
+    console.error(`sing-box spawn failed: ${error.message}`);
+    if (singboxProcess === proc) { singboxStatus = 'error'; singboxProcess = null; }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const ok = Boolean(singboxProcess === proc && proc.exitCode === null);
+  singboxStatus = ok ? 'running' : 'error';
+  return ok;
+}
+
+async function reloadSingboxService() {
+  if (SINGBOX_MANAGED) {
+    const ok = await startManagedSingbox();
+    return { ok, stage: 'managed', error: ok ? null : 'sing-box exited during startup' };
+  }
+  const reload = await run('systemctl', ['reload-or-restart', SINGBOX_SERVICE], 10000);
+  if (reload.ok) return { ok: true, stage: 'reload' };
+  const restart = await run('systemctl', ['restart', SINGBOX_SERVICE], 10000);
+  return { ok: restart.ok, stage: 'restart', error: restart.ok ? null : restart.stderr };
+}
+
 async function applySingboxConfig(config, version) {
   validateSingbox(config);
   const hash = configHash(config);
@@ -207,10 +252,9 @@ async function applySingboxConfig(config, version) {
   }
   fs.copyFileSync(tmp, SINGBOX_CONFIG_PATH);
   fs.unlinkSync(tmp);
-  const reload = await run('systemctl', ['reload-or-restart', SINGBOX_SERVICE], 10000);
-  singboxStatus = reload.ok ? 'running' : 'error';
+  const reload = await reloadSingboxService();
   lastConfigHash.singbox = reload.ok ? hash : null;
-  return { engine: 'sing-box', applied: true, reloaded: reload.ok, version: version || lastConfigVersion };
+  return { engine: 'sing-box', applied: true, reloaded: reload.ok, stage: reload.stage, error: reload.error || null, version: version || lastConfigVersion };
 }
 
 async function applyConfig(config, version) {
