@@ -9,7 +9,8 @@ import { BalancersService } from '../balancers/balancers.service';
 import { wgKeyPair } from '../../common/wireguard-key';
 import { DnsProfilesService } from '../dns-profiles/dns-profiles.service';
 
-const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'amneziawg', 'anytls'];
+const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'anytls'];
+const DAEMON_PROTOCOLS = ['amneziawg'];
 
 @Injectable()
 export class ConfigGeneratorService {
@@ -302,7 +303,7 @@ export class ConfigGeneratorService {
     }
 
     const externalInbounds = node.inbounds.filter((i) => EXTERNAL_PROTOCOLS.includes(i.protocol));
-    const xrayInbounds = node.inbounds.filter((i) => !EXTERNAL_PROTOCOLS.includes(i.protocol));
+    const xrayInbounds = node.inbounds.filter((i) => !EXTERNAL_PROTOCOLS.includes(i.protocol) && !DAEMON_PROTOCOLS.includes(i.protocol));
 
     const inbounds = xrayInbounds.map((inbound) => {
       const settings = (inbound.settings || {}) as any;
