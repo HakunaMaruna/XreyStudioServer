@@ -65,6 +65,8 @@ let configError = null;
 let lastConfigHash = { xray: null, singbox: null, amneziawg: null };
 let amneziawgProcess = null;
 let amneziawgStatus = 'unknown';
+let naiveProcess = null;
+let naiveStatus = 'unknown';
 let lastNet = null;
 let lastAppliedConfig = null;
 let activeServer = null;
@@ -86,6 +88,9 @@ const STUB_PAGE = (() => {
 const XRAY_MANAGED = process.env.XRAY_MANAGED === 'true';
 const SINGBOX_MANAGED = process.env.SINGBOX_MANAGED === 'true' || (XRAY_MANAGED && process.env.SINGBOX_MANAGED !== 'false');
 const AMNEZIAWG_MANAGED = process.env.AMNEZIAWG_MANAGED === 'true';
+const NAIVE_MANAGED = process.env.NAIVE_MANAGED === 'true';
+const NAIVE_BIN = process.env.NAIVE_BIN || 'caddy-naive';
+const NAIVE_CONFIG_PATH = process.env.NAIVE_CONFIG_PATH || '/etc/xss-agent/naive/Caddyfile';
 const AMNEZIAWG_BIN = process.env.AMNEZIAWG_BIN || 'amneziawg-go';
 const AMNEZIAWG_CONFIG_PATH = process.env.AMNEZIAWG_CONFIG_PATH || '/etc/amneziawg/awg0.conf';
 const AMNEZIAWG_SERVICE = process.env.AMNEZIAWG_SERVICE || 'amneziawg';
@@ -269,11 +274,12 @@ async function applySingboxConfig(config, version) {
 
 async function applyConfig(config, version) {
   lastAppliedConfig = config;
-  if (config && (config.xray || config.singbox || config.amneziawg)) {
+  if (config && (config.xray || config.singbox || config.amneziawg || config.naive)) {
     const results = [];
     if (config.xray) results.push(await applyXrayConfig(config.xray, version));
     if (config.singbox) results.push(await applySingboxConfig(config.singbox, version));
     if (config.amneziawg) results.push(await applyAmneziawgConfig(config.amneziawg, version));
+    if (config.naive) results.push(await applyNaiveConfig(config.naive, version));
     const applied = results.every((r) => r.applied !== false || r.skipped === true);
     return { applied, engines: results, version: version || lastConfigVersion };
   }
@@ -1085,4 +1091,38 @@ try {
   }
 } catch (error) {
   console.error(`relay restore failed: ${error.message}`);
+}
+
+// NaiveProxy sidecar: caddy-naive with forward_proxy. config can be a raw
+// Caddyfile string or {caddyfile}/{content}.
+async function applyNaiveConfig(naive, version) {
+  const caddyfile = typeof naive === 'string' ? naive : (naive && (naive.caddyfile || naive.content)) || '';
+  const hash = sidecar.configHash(caddyfile);
+  try {
+    const dir = require('path').dirname(NAIVE_CONFIG_PATH);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(NAIVE_CONFIG_PATH, caddyfile, { mode: 0o600 });
+    let reload = { ok: true, stage: 'file', error: null };
+    if (NAIVE_MANAGED) {
+      sidecar.stopManaged(naiveProcess);
+      naiveProcess = null;
+      const started = await sidecar.startManaged({
+        bin: NAIVE_BIN,
+        args: ['run', '-c', NAIVE_CONFIG_PATH],
+        env: { ...process.env },
+        onStdout: (l) => console.log('[naive]', l),
+        onStderr: (l) => console.error('[naive]', l),
+        waitMs: 1500,
+      });
+      naiveProcess = started.proc;
+      reload = { ok: started.ok, stage: 'managed', error: started.ok ? null : 'caddy-naive exited during startup' };
+      naiveStatus = started.ok ? 'running' : 'error';
+    } else {
+      naiveStatus = 'ok';
+    }
+    return { applied: true, reloaded: reload.ok, version: version || lastConfigVersion, error: reload.error || null };
+  } catch (e) {
+    naiveStatus = 'error';
+    return { applied: false, reloaded: false, error: String(e && e.message ? e.message : e).slice(0, 300) };
+  }
 }

@@ -10,7 +10,7 @@ import { BulkInboundUsersDto, CreateInboundDto, UpdateInboundDto } from './dto/i
 
 const SUPPORTED_INBOUND_PROTOCOLS = new Set([
   'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'anytls',
-  'socks', 'http', 'mixed', 'dokodemo-door', 'amneziawg',
+  'socks', 'http', 'mixed', 'dokodemo-door', 'amneziawg', 'naive',
 ]);
 
 function assertSupportedProtocol(protocol?: string) {

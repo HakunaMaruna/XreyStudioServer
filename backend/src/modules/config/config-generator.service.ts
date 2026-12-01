@@ -11,7 +11,7 @@ import { DnsProfilesService } from '../dns-profiles/dns-profiles.service';
 
 const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'anytls'];
 // AmneziaWG is a standalone daemon sidecar, not Xray or sing-box.
-const DAEMON_PROTOCOLS = ['amneziawg'];
+const DAEMON_PROTOCOLS = ['amneziawg', 'naive'];
 
 @Injectable()
 export class ConfigGeneratorService {
@@ -106,6 +106,41 @@ export class ConfigGeneratorService {
       public_key: wgKeyPair(inbound.id, u.id, u.email).publicKey,
       allowed_ips: ['0.0.0.0/0', '::/0'],
     }));
+  }
+
+  /** NaiveProxy Caddyfile for the caddy-naive forward_proxy sidecar. */
+  private buildNaive(inbounds: any[], users: any[]): { caddyfile: string } | null {
+    const inbound = inbounds.find((i) => i.protocol === 'naive' && i.enabled);
+    if (!inbound) return null;
+    const settings = (inbound.settings || {}) as any;
+    const port = inbound.port || 443;
+    const listen = inbound.listen || settings.listen || `:${port}`;
+    const listenAddr = String(listen).includes(':') ? listen : `:${port}`;
+    const lines = [
+      '{',
+      '    admin off',
+      '    order forward_proxy before reverse_proxy',
+      '}',
+      `${listenAddr} {`,
+    ];
+    const cert = settings.certPath || settings.tlsCertificate || '';
+    const key = settings.keyPath || settings.tlsKey || '';
+    if (cert && key) lines.push(`    tls ${cert} ${key}`);
+    else lines.push('    tls internal');
+    lines.push('    forward_proxy {');
+    const active = inbound.userId ? users.filter((u: any) => u.id === inbound.userId) : users;
+    if (settings.authUser) {
+      lines.push(`        basic_auth ${settings.authUser} ${settings.authPass || ''}`);
+    } else if (active.length) {
+      for (const u of active) {
+        lines.push(`        basic_auth ${u.email} ${u.subscriptionToken}`);
+      }
+    }
+    lines.push('        hide_ip');
+    lines.push('        hide_via');
+    if (settings.probeResistance !== false) lines.push('        probe_resistance');
+    lines.push('    }', '}');
+    return { caddyfile: lines.join('\n') + '\n' };
   }
 
   /** Server-side AmneziaWG config (.conf, wg-quick format) for the userspace sidecar. */
@@ -539,8 +574,10 @@ export class ConfigGeneratorService {
       xray: config,
       singbox: externalInbounds.length ? this.buildSingbox(externalInbounds, users) : null,
       amneziawg: amneziaConfig,
+      naive: this.buildNaive(node.inbounds.filter((i) => i.protocol === 'naive' && i.enabled), users),
     };
-    const needsDual = externalInbounds.length || amneziaInbounds.length;
+    const needsDual = externalInbounds.length || amneziaInbounds.length
+      || node.inbounds.some((i) => i.protocol === 'naive' && i.enabled);
     this.validateConfig(needsDual ? dualConfig : config);
     return { node, config: needsDual ? dualConfig : config };
   }

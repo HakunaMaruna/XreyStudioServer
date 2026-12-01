@@ -101,6 +101,12 @@ export class SubscriptionsService {
         }
         return `amnezia-wg://${host}:${port}?${external.toString()}#${tag}`;
       }
+      case 'naive': {
+        const authUser = (settings.authUser || '').toString();
+        const authPass = (settings.authPass || '').toString();
+        const creds = authUser ? `${encodeURIComponent(authUser)}:${encodeURIComponent(authPass)}@` : '';
+        return `naive+https://${creds}${host}:${port}#${tag}`;
+      }
       case 'anytls': {
         const external = new URLSearchParams();
         if (settings.sni || settings.serverName) external.set('sni', settings.sni || settings.serverName);
