@@ -29,7 +29,7 @@ const XRAY_BIN = process.env.XRAY_BIN || 'xray';
 const XRAY_SERVICE = process.env.XRAY_SERVICE || 'xray';
 const BACKUP_DIR = process.env.BACKUP_DIR || path.join(path.dirname(CONFIG_PATH), 'backups');
 const SINGBOX_CONFIG_PATH = process.env.SINGBOX_CONFIG_PATH || '/etc/sing-box/config.json';
-const SINGBOX_BIN = process.env.SINGBOX_BIN || 'sing-box';
+const SINGBOX_BIN = process.env.SINGBOX_BIN || '/usr/local/bin/sing-box';
 const SINGBOX_SERVICE = process.env.SINGBOX_SERVICE || 'sing-box';
 const NODE_STUB_PORT = Number(process.env.NODE_STUB_PORT || 18080);
 const NODE_STUB_ENABLED = process.env.NODE_STUB_ENABLED !== 'false';
