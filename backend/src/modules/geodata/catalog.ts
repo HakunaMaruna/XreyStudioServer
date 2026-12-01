@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-export type CatalogEntry = { type: 'geosite' | 'geoip'; code: string; name: string; description: string };
+export type CatalogEntry = { type: 'geosite' | 'geoip'; code: string; name: string; description: string; source?: string };
 
 // Кураторированный каталог категорий для быстрого построения правил роутинга.
 // Это справочник, а не геодата-файлы: Xray подтягивает актуальные списки сам.
@@ -38,6 +38,11 @@ export const GEODATA_CATALOG: CatalogEntry[] = [
   { type: 'geosite', code: 'ru', name: 'Russia (.ru)', description: 'Russian top-level domains' },
   { type: 'geosite', code: 'category-ads-all', name: 'Ads (all)', description: 'Advertising and tracking domains' },
   { type: 'geosite', code: 'private', name: 'Private / internal', description: 'RFC1918 and local domains' },
+
+  // RoscomVPN geo (hydraponique/roscomvpn-geosite, roscomvpn-geoip)
+  { type: 'geosite', code: 'category-geoblock-ru', name: 'RoscomVPN blocked (RU)', description: 'Domains blocked in Russia according to the RoscomVPN list', source: 'roscomvpn' },
+  { type: 'geosite', code: 'category-ru', name: 'RoscomVPN Russia', description: 'Russian domains and services from the RoscomVPN list', source: 'roscomvpn' },
+  { type: 'geosite', code: 'steam', name: 'Steam', description: 'Steam store, community and CDN', source: 'roscomvpn' },
 
   // ── geoip ────────────────────────────────────────────────────────────────
   { type: 'geoip', code: 'ru', name: 'Russia', description: 'Russian IP ranges' },
