@@ -32,24 +32,31 @@ function secret(): Buffer {
   return createHash('sha256').update(raw).digest();
 }
 
-/** 32-byte clamped X25519 private key (base64url). */
+function keyBuffer(value: string): Buffer {
+  const raw = value.trim().replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const padded = raw + '='.repeat((4 - (raw.length % 4)) % 4);
+  const buf = Buffer.from(padded, 'base64');
+  if (buf.length !== 32) throw new Error('Invalid WireGuard private key');
+  return buf;
+}
+
+/** 32-byte clamped X25519 private key (base64). */
 export function wgPrivateKey(inboundId: string, userId: string, email?: string): string {
   const seed = createHash('sha256')
     .update(secret())
     .update(Buffer.from(`${inboundId}\0${userId}\0${email || ''}`, 'utf8'))
     .digest();
-  return clamp(seed).toString('base64url');
+  return clamp(seed).toString('base64');
 }
 
-/** Derive the public key from a base64url private key (base64url). */
-export function wgPublicKey(privateKeyBase64url: string): string {
-  const priv = Buffer.from(privateKeyBase64url, 'base64url');
-  if (priv.length !== 32) throw new Error('Invalid WireGuard private key');
+/** Derive the public key from a base64 private key (base64). Accepts base64url input too. */
+export function wgPublicKey(privateKeyBase64: string): string {
+  const priv = keyBuffer(privateKeyBase64);
   const der = Buffer.concat([PKCS8_X25519_PREFIX, clamp(priv)]);
   const key = createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
   const pub = createPublicKey(key);
   const raw = pub.export({ format: 'der', type: 'spki' }).subarray(-32);
-  return raw.toString('base64url');
+  return raw.toString('base64');
 }
 
 /** Both keys at once. */
@@ -58,9 +65,21 @@ export function wgKeyPair(inboundId: string, userId: string, email?: string) {
   return { privateKey, publicKey: wgPublicKey(privateKey) };
 }
 
-/** Compare two base64url keys in constant time. */
+/** Stable per-user AmneziaWG tunnel IPv4 inside 10.7.0.0/24. Server is 10.7.0.1. */
+export function wgPeerAddress(userIds: string[], userId: string): string {
+  const sorted = [...new Set(userIds)].sort();
+  const index = sorted.indexOf(userId);
+  if (index < 0) return '10.7.0.2';
+  return `10.7.0.${Math.min(index + 2, 254)}`;
+}
+
+/** Compare two keys in constant time. Accepts base64 or base64url. */
 export function wgKeyEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a, 'base64url');
-  const bb = Buffer.from(b, 'base64url');
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
+  try {
+    const ba = keyBuffer(a);
+    const bb = keyBuffer(b);
+    return ba.length === bb.length && timingSafeEqual(ba, bb);
+  } catch {
+    return false;
+  }
 }

@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AgentClientService } from './agent-client.service';
 import { BalancersService } from '../balancers/balancers.service';
-import { wgKeyPair } from '../../common/wireguard-key';
+import { wgKeyPair, wgPeerAddress } from '../../common/wireguard-key';
 import { DnsProfilesService } from '../dns-profiles/dns-profiles.service';
 
 const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'anytls'];
@@ -121,9 +121,13 @@ export class ConfigGeneratorService {
     for (const key of ['Jc', 'Jmin', 'Jmax', 'S1', 'S2', 'H1', 'H2', 'H3', 'H4']) {
       if (amnezia[key] !== undefined) lines.push(`${key} = ${amnezia[key]}`);
     }
+    const peerUserIds = users.map((u: any) => u.id).sort();
     for (const u of users) {
       const { publicKey } = wgKeyPair(inbound.id, u.id, u.email);
-      lines.push('', '[Peer]', `PublicKey = ${publicKey}`, `AllowedIPs = 10.7.0.2/32`);
+      const peerAddress = wgPeerAddress(peerUserIds, u.id);
+      lines.push('', '[Peer]', `PublicKey = ${publicKey}`);
+      if (settings.presharedKey) lines.push(`PresharedKey = ${settings.presharedKey}`);
+      lines.push(`AllowedIPs = ${peerAddress}/32`);
     }
     return { content: lines.join('\n') + '\n' };
   }
@@ -223,6 +227,7 @@ export class ConfigGeneratorService {
         organizationId: node.organizationId || null,
       },
       select: { id: true, email: true, subscriptionToken: true, trafficUsed: true, configProfileId: true },
+      orderBy: { id: 'asc' },
     });
     const inboundTags = new Map<string, string>(
       node.inbounds.filter((i: any) => i.enabled).map((i: any) => [i.id, i.tag]),
