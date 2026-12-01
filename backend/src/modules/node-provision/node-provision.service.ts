@@ -424,7 +424,8 @@ export class NodeProvisionService {
       username: credential.sshUser || 'root',
       useSudo: (credential.sshUser || 'root') !== 'root',
       jumpNodeId: node.jumpNodeId || undefined,
-      targetVersion: APP_VERSION,
+      // Pull latest main instead of checking out a release tag; agent features
+      // (managed sing-box, AmneziaWG) ship on main ahead of versioned releases.
       // The wizard does not persist the host key fingerprint; ssh2 falls back to TOFU.
     };
     if (credential.password) dto.password = decryptSecret(credential.password);
@@ -457,7 +458,7 @@ export class NodeProvisionService {
       // Wizard nodes use docker-compose.node.yml which publishes Reality ports.
       'COMPOSE=$(test -f docker-compose.node.yml && echo "-f docker-compose.node.yml" || true); ' +
       `${sudo}docker compose $COMPOSE build agent; ` +
-      `${sudo}docker compose $COMPOSE up -d --no-deps agent`;
+      `${sudo}docker compose $COMPOSE up -d --no-deps --force-recreate agent`;
 
     const { conn, jump } = await this.openConnection(dto, actor);
     try {
