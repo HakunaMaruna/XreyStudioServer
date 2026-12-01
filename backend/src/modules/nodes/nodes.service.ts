@@ -365,62 +365,6 @@ export class NodesService {
     return awg.content;
   }
 
-  /** Push the server-side AmneziaWG config to the node over SSH and let the
-   *  host-level watcher (awg0-watch.service) apply it. */
-  async applyAmneziaConfig(id: string, actor: AuthUser) {
-    await this.findOne(id, actor);
-    const content = await this.amneziaServerConfig(id, actor);
-    const node = await this.prisma.node.findUnique({ where: { id } });
-    if (!node) throw new NotFoundException('Node not found');
-    const cred = await this.prisma.wizardCredential.findUnique({ where: { nodeId: id } });
-    if (!cred) throw new NotFoundException('No saved SSH credentials for this node');
-    if (process.env.NODE_ENV === 'production' && process.env.SSH_REQUIRE_FINGERPRINT === 'true') {
-      throw new BadRequestException('SSH host key fingerprint is required for applying AmneziaWG config');
-    }
-    const { Client } = await import('ssh2');
-    const conn = new (Client as any)();
-    const target = {
-      host: cred.sshHost || node.address,
-      port: cred.sshPort || 22,
-      username: cred.sshUser || 'root',
-      readyTimeout: 15000,
-    } as any;
-    if (cred.password) {
-      const { decryptSecret } = await import('../../common/secret-crypto');
-      target.password = decryptSecret(cred.password);
-    }
-    if (cred.privateKey) {
-      const { decryptSecret } = await import('../../common/secret-crypto');
-      target.privateKey = decryptSecret(cred.privateKey);
-      if (cred.passphrase) target.passphrase = decryptSecret(cred.passphrase);
-    }
-    await new Promise<void>((resolve, reject) => {
-      conn.on('ready', () => resolve());
-      conn.on('error', (e: any) => reject(new Error(e?.message || 'ssh failed')));
-      conn.connect(target);
-    });
-    const tmp = `/tmp/xss-awg-${Date.now()}.conf`;
-    await new Promise<void>((resolve, reject) => {
-      conn.sftp((err: any, sftp: any) => {
-        if (err) { reject(err); return; }
-        const stream = sftp.createWriteStream(tmp, { flags: 'w', mode: 0o600 });
-        stream.on('error', reject);
-        stream.on('close', () => resolve());
-        stream.end(content, 'utf8');
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      conn.exec(`install -m 600 -o root -g root ${tmp} /etc/amnezia/amneziawg/awg0.conf && rm -f ${tmp}`, (err: any, stream: any) => {
-        if (err) { reject(err); return; }
-        let code = 0;
-        stream.on('close', (c: number) => { code = c; });
-        stream.on('close', () => { if (code !== 0) reject(new Error('install failed')); else resolve(); });
-      });
-    });
-    conn.end();
-    return { success: true, message: 'Config written; awg0-watch.service will apply it within 5s' };
-  }
-
   async health(id: string, actor?: AuthUser) {
     const node = actor ? await this.findOne(id, actor) : await this.prisma.node.findUnique({ where: { id } });
     if (!node) throw new NotFoundException('Node not found');
