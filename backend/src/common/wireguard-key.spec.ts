@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { wgKeyEqual, wgKeyPair } from './wireguard-key';
+import { wgClientAddress, wgKeyEqual, wgKeyPair } from './wireguard-key';
 
 describe('wireguard-key', () => {
   beforeAll(() => {
@@ -13,6 +13,14 @@ describe('wireguard-key', () => {
     expect(publicKey).toMatch(/^[A-Za-z0-9+/]{43}=$/);
     expect(Buffer.from(privateKey, 'base64')).toHaveLength(32);
     expect(Buffer.from(publicKey, 'base64')).toHaveLength(32);
+  });
+
+  it('derives unique tunnel addresses per user', () => {
+    const addresses = new Set(
+      Array.from({ length: 50 }, (_, i) => wgClientAddress('inbound-1', 'user-' + i, 'u' + i + '@example.com')),
+    );
+    expect(addresses.size).toBe(50);
+    for (const address of addresses) expect(address).toMatch(/^10\.7\.\d{1,3}\.\d{1,3}\/32$/);
   });
 
   it('is deterministic and comparable across encodings', () => {

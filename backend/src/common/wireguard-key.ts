@@ -58,6 +58,20 @@ export function wgPublicKey(privateKey: string): string {
   return raw.toString('base64');
 }
 
+/** Deterministic per-client tunnel address inside 10.7.0.0/16. */
+export function wgClientAddress(inboundId: string, userId: string, email?: string): string {
+  const digest = createHash('sha256')
+    .update(secret())
+    .update(Buffer.from(`${inboundId}\0${userId}\0${email || ''}`, 'utf8'))
+    .digest();
+  const third = digest[0];
+  let fourth = digest[1];
+  if (third === 0 && fourth <= 2) fourth = 3;
+  if (fourth === 0) fourth = 1;
+  if (fourth === 255) fourth = 254;
+  return `10.7.${third}.${fourth}/32`;
+}
+
 /** Both keys at once. */
 export function wgKeyPair(inboundId: string, userId: string, email?: string) {
   const privateKey = wgPrivateKey(inboundId, userId, email);

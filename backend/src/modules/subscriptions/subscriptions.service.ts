@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SubscriptionPageService } from '../subscription-page/subscription-page.service';
 import { ChainsService } from '../chains/chains.service';
 import { ExternalLinksService } from '../users/external-links.service';
-import { wgKeyPair, wgPublicKey } from '../../common/wireguard-key';
+import { wgClientAddress, wgKeyPair, wgPublicKey } from '../../common/wireguard-key';
 
 @Injectable()
 export class SubscriptionsService {
@@ -332,7 +332,7 @@ export class SubscriptionsService {
       `# ${inbound.tag}`,
       '[Interface]',
       `PrivateKey = ${privateKey}`,
-      'Address = 10.7.0.2/32',
+      `Address = ${wgClientAddress(inbound.id, user.id, user.email)}`,
       'DNS = 1.1.1.1, 8.8.8.8',
       `MTU = ${settings.mtu || 1420}`,
     ];
