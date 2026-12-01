@@ -8,7 +8,7 @@ import {
 } from 'crypto';
 
 /**
- * Deterministic WireGuard/AmneziaWG key derivation.
+ * Deterministic WireGuard key derivation.
  *
  * We derive a client key pair from (inboundId, userId) instead of storing a
  * separate key table. The same pair is always produced for the same user on
@@ -63,14 +63,6 @@ export function wgPublicKey(privateKeyBase64: string): string {
 export function wgKeyPair(inboundId: string, userId: string, email?: string) {
   const privateKey = wgPrivateKey(inboundId, userId, email);
   return { privateKey, publicKey: wgPublicKey(privateKey) };
-}
-
-/** Stable per-user AmneziaWG tunnel IPv4 inside 10.7.0.0/24. Server is 10.7.0.1. */
-export function wgPeerAddress(userIds: string[], userId: string): string {
-  const sorted = [...new Set(userIds)].sort();
-  const index = sorted.indexOf(userId);
-  if (index < 0) return '10.7.0.2';
-  return `10.7.0.${Math.min(index + 2, 254)}`;
 }
 
 /** Compare two keys in constant time. Accepts base64 or base64url. */

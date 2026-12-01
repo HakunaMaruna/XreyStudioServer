@@ -31,11 +31,6 @@ const BACKUP_DIR = process.env.BACKUP_DIR || path.join(path.dirname(CONFIG_PATH)
 const SINGBOX_CONFIG_PATH = process.env.SINGBOX_CONFIG_PATH || '/etc/sing-box/config.json';
 const SINGBOX_BIN = process.env.SINGBOX_BIN || '/usr/local/bin/sing-box';
 const SINGBOX_SERVICE = process.env.SINGBOX_SERVICE || 'sing-box';
-const AWG_CONFIG_PATH = process.env.AWG_CONFIG_PATH || '/etc/amnezia/amneziawg/awg0.conf';
-const AWG_INTERFACE = process.env.AWG_INTERFACE || 'awg0';
-// AmneziaWG kernel mode is host-level by default; the container agent must not try to create a kernel interface.
-// Opt in explicitly with AWG_MANAGED=true only when the agent itself runs on a privileged Linux host.
-const AWG_MANAGED = process.env.AWG_MANAGED === 'true';
 const NODE_STUB_PORT = Number(process.env.NODE_STUB_PORT || 18080);
 const NODE_STUB_ENABLED = process.env.NODE_STUB_ENABLED !== 'false';
 const DECOY_PORT = Number(process.env.DECOY_PORT || 8443);
@@ -62,7 +57,6 @@ const AGENT_VERSION = (() => {
 
 let xrayStatus = 'unknown';
 let singboxStatus = 'unknown';
-let awgStatus = 'unknown';
 let lastGood = null;
 let lastConfigVersion = 0;
 // Last rejected config (xray -test output) so the panel can show why Xray is not running.
@@ -73,7 +67,6 @@ let lastAppliedConfig = null;
 let activeServer = null;
 let xrayProcess = null;
 let singboxProcess = null;
-let awgProcess = null;
 let decoyServer = null;
 let acmeServer = null;
 let decoyHost = process.env.DECOY_HOST || '';
@@ -242,69 +235,6 @@ async function reloadSingboxService() {
   return { ok: restart.ok, stage: 'restart', error: restart.ok ? null : restart.stderr };
 }
 
-// В контейнере нет systemd — AmneziaWG (как и Xray/sing-box) живёт как дочерний процесс агента.
-function stopManagedAwg() {
-  if (!awgProcess) return;
-  try { awgProcess.kill('SIGTERM'); } catch {}
-  awgProcess = null;
-}
-
-async function startManagedAwg() {
-  stopManagedAwg();
-  // Make sure no stale interface is left from a previous run.
-  try { await run('awg-quick', ['down', AWG_INTERFACE], 10000); } catch {}
-  await new Promise((r) => setTimeout(r, 500));
-  // awg-quick up <iface> reads /etc/amnezia/amneziawg/<iface>.conf.
-  // IMPORTANT: `awg-quick up` is a one-shot command that exits after configuring
-  // the interface; it is NOT a long-running daemon. Await it, then verify `awg0`.
-  const up = await run('awg-quick', ['up', AWG_INTERFACE], 15000);
-  if (!up.ok) {
-    console.error(`awg-quick up failed: ${up.error || up.stderr}`);
-    awgStatus = 'error';
-    return false;
-  }
-  const link = await run('ip', ['link', 'show', AWG_INTERFACE], 5000);
-  const shown = await run('awg', ['show', AWG_INTERFACE], 5000);
-  const ok = link.ok && shown.ok;
-  awgStatus = ok ? 'running' : 'error';
-  return ok;
-}
-
-async function reloadAwgService() {
-  if (AWG_MANAGED) {
-    const ok = await startManagedAwg();
-    return { ok, stage: 'managed', error: ok ? null : 'awg exited during startup' };
-  }
-  return { ok: false, stage: 'none', error: 'awg managed mode disabled' };
-}
-
-async function applyAmneziaConfig(config, version) {
-  if (!config || typeof config !== 'object') throw new Error('AmneziaWG config must be an object');
-  if (typeof config.content !== 'string') throw new Error('AmneziaWG config.content must be a string');
-  const target = AWG_CONFIG_PATH;
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  // Atomic rename prevents awg-quick/awg0-watch from reading a partial config.
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(tmp, config.content, { mode: 0o600 });
-    fs.renameSync(tmp, target);
-  } catch (e) {
-    try { fs.unlinkSync(tmp); } catch {}
-    throw e;
-  }
-
-  // Host-level mode: write persistent host file; host awg0-watch.service applies it.
-  // Do NOT require awg-quick/nft inside an unprivileged container.
-  if (!AWG_MANAGED) {
-    awgStatus = 'unknown';
-    return { engine: 'amneziawg', applied: true, reloaded: null, stage: 'host-watcher', error: null, version: version || lastConfigVersion };
-  }
-
-  const reload = await reloadAwgService();
-  awgStatus = reload.ok ? 'running' : 'error';
-  return { engine: 'amneziawg', applied: reload.ok, reloaded: reload.ok, stage: reload.stage, error: reload.error || null, version: version || lastConfigVersion };
-}
-
 async function applySingboxConfig(config, version) {
   validateSingbox(config);
   const hash = configHash(config);
@@ -329,11 +259,10 @@ async function applySingboxConfig(config, version) {
 
 async function applyConfig(config, version) {
   lastAppliedConfig = config;
-  if (config && (config.xray || config.singbox || config.amneziawg)) {
+  if (config && (config.xray || config.singbox)) {
     const results = [];
     if (config.xray) results.push(await applyXrayConfig(config.xray, version));
     if (config.singbox) results.push(await applySingboxConfig(config.singbox, version));
-    if (config.amneziawg) results.push(await applyAmneziaConfig(config.amneziawg, version));
     const applied = results.every((r) => r.applied !== false || r.skipped === true);
     return { applied, engines: results, version: version || lastConfigVersion };
   }
@@ -813,7 +742,7 @@ app.post('/probe', auth, async (req, res) => {
 });
 
 app.get('/health', (req, res) => {
-  const base = { status: 'ok', nodeId: NODE_ID, xray: xrayStatus, singbox: singboxStatus, amneziawg: awgStatus, version: lastConfigVersion, agentVersion: AGENT_VERSION };
+  const base = { status: 'ok', nodeId: NODE_ID, xray: xrayStatus, singbox: singboxStatus, version: lastConfigVersion, agentVersion: AGENT_VERSION };
   // The error text may include config details, so only the panel sees it.
   if (isAuthorized(req) && configError) base.configError = configError;
   // Relay targets and node addresses are only for the panel.

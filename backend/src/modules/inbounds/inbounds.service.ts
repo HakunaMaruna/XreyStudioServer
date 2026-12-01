@@ -8,6 +8,17 @@ import { ConfigGeneratorService } from '../config/config-generator.service';
 import { isSocket, nodeUsedPorts, pickFreePort } from '../../common/node-ports';
 import { BulkInboundUsersDto, CreateInboundDto, UpdateInboundDto } from './dto/inbound.dto';
 
+const SUPPORTED_INBOUND_PROTOCOLS = new Set([
+  'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'anytls',
+  'socks', 'http', 'mixed', 'dokodemo-door',
+]);
+
+function assertSupportedProtocol(protocol?: string) {
+  if (protocol && !SUPPORTED_INBOUND_PROTOCOLS.has(protocol.toLowerCase())) {
+    throw new BadRequestException(`Unsupported inbound protocol: ${protocol}`);
+  }
+}
+
 @Injectable()
 export class InboundsService {
   constructor(private prisma: PrismaService, private configGenerator: ConfigGeneratorService) {}
@@ -94,6 +105,7 @@ export class InboundsService {
   }
 
   async create(dto: CreateInboundDto, user?: AuthUser) {
+    assertSupportedProtocol(dto.protocol);
     await this.assertOwner(dto, user);
     // New connections get a random free port when the caller does not pin one
     // (3x-ui-style default port out of the agent-published relay range), so
@@ -154,6 +166,7 @@ export class InboundsService {
   }
 
   async update(id: string, dto: UpdateInboundDto, user?: AuthUser) {
+    assertSupportedProtocol(dto.protocol);
     const current = await this.findOne(id, user);
     await this.assertOwner(dto, user);
     const nextNodeId = dto.nodeId !== undefined ? dto.nodeId : current.nodeId;

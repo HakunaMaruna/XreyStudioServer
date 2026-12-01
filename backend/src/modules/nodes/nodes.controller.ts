@@ -185,16 +185,6 @@ export class NodesController {
     return this.service.health(id, user);
   }
 
-  @Get(':id/amneziawg.conf')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.ADMIN, Role.OPERATOR)
-  async amneziaConfig(@Param('id') id: string, @CurrentUser() user: AuthUser, @Res() res: any) {
-    const text = await this.service.amneziaServerConfig(id, user);
-    res.setHeader('Cache-Control', 'no-store, private');
-    res.setHeader('Content-Disposition', 'attachment; filename="amneziawg-server.conf"');
-    return res.type('application/octet-stream').send(text);
-  }
-
   @Get(':id/logs')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.OPERATOR)

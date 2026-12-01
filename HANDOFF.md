@@ -73,7 +73,7 @@ or `trail skeleton <file> /work/XreyStudioServer` (code map already built in `gr
 - Ключи OpenCode уже вынесены в env: `opencode.json` содержит `{env:OPENCODE_OMNI_KEY}`, `{env:OPENCODE_SPIDERSENSE_KEY}`, `{env:OPENCODE_SPIDERSENSE_FREE_KEY}`; секреты лежат в `~/.config/opencode/secrets.env` с режимом `0600`. Соответствующая старая рекомендация неактуальна.
 - Локальное окружение после перезапуска сервера восстановлено: git и Node 20.20.2 установлены в `~/.local/tools` (команды требуют `PATH`/`GIT_EXEC_PATH`), SSH-ключ `<ssh-key-path>` авторизован на проде, GitHub PAT хранится в `<local-git-credentials>` (`0600`) с `credential.helper=store`. Старый битый `.git` сохранён в `.git-broken-*` и исключён через `.git/info/exclude`.
 - Проверки v2.60.11: backend `tsc` 0, 63 suites / 290 tests, `nest build`, mock e2e 11 тестов; frontend `tsc` 0 и `npm run build` зелёные. Прод: health ok, версия в контейнере `2.60.11`, Swagger 404.
-- Открытое: файрвол 9090 на нодах (за пользователем; частично компенсируется `AGENT_ALLOWED_IPS`); AmneziaWG — issue #211; NestJS 12 / zod 4 и магазин плагинов отложены.
+- Открытое: файрвол 9090 на нодах (за пользователем; частично компенсируется `AGENT_ALLOWED_IPS`); NestJS 12 / zod 4 и магазин плагинов отложены.
 - Правило: перед рекомендациями проверять фактическое состояние прода, а не этот файл целиком — разделы ниже исторические.
 
 ## Final UX branch status (2026-11-26, PR #208 merged)
@@ -814,7 +814,7 @@ v2.27.0 — автоматическая выдача доменов нодам 
   hardened (PR #146). Open agent tasks: #145 (agent 2 QA), #148 (agent 4 canary rollouts).
 - Blocked: per-node Let's Encrypt needs a wildcard DNS record `*.<panel.example.com>`
   pointing at `<master-ip>` (user action).
-- Still in the plan: decoy sites, canary rollouts, MCP bridge, tunnel sidecars (AmneziaWG /
+- Still in the plan: decoy sites, canary rollouts, MCP bridge, tunnel sidecars (
   NaiveProxy / mieru).
 
 ## Goal

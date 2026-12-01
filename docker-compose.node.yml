@@ -10,10 +10,6 @@ services:
     environment:
       PANEL_URL: ${PANEL_URL:-http://localhost:3000}
       XRAY_MANAGED: "true"
-      # Kernel AmneziaWG runs on the host; agent only writes persistent host config.
-      AWG_MANAGED: ${AWG_MANAGED:-false}
-      AWG_CONFIG_PATH: /etc/amnezia/amneziawg/awg0.conf
-      AWG_INTERFACE: awg0
       DECOY_PORT: ${DECOY_PORT:-8443}
       DECOY_HTTP_PORT: "80"
       DECOY_TLS_DIR: ${DECOY_TLS_DIR:-/etc/xss-agent/decoy}
@@ -36,8 +32,6 @@ services:
     volumes:
       - xss_agent_decoy:/etc/xss-agent/decoy
       - xss_agent_relays:/etc/xss-agent
-      # Persistent host path watched by awg0-watch.service; not container-only /etc.
-      - /etc/amnezia:/etc/amnezia
     restart: unless-stopped
 
 volumes:

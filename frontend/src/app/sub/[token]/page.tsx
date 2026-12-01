@@ -441,15 +441,6 @@ export default function SubscriptionPage() {
             ))}
           </div>
           {output && <CodeBlock className="mt-4">{output}</CodeBlock>}
-          {!isPreview && (
-            <a
-              href={`${apiBase}/api/subscriptions/${token}/amneziawg`}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand transition hover:brightness-110"
-              download
-            >
-              <Icon name="download" size={14} /> {t.subDownloadAmnezia}
-            </a>
-          )}
         </Card>
 
         <Card>

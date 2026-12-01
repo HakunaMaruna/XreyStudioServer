@@ -763,13 +763,6 @@ export default function UsersPage() {
                 <IconButton icon="copy" label={t.copyLink} tone="brand" onClick={() => copyText(connection.subscriptionUrl)} />
               </div>
             </div>
-            <a
-              href={`${API_BASE}/api/subscriptions/${connection.subscriptionToken}/amneziawg`}
-              className="inline-flex items-center gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs text-brand hover:bg-brand/20"
-              download
-            >
-              <Icon name="download" size={13} /> {t.downloadAmnezia}
-            </a>
             <div>
               <p className="mb-2 text-xs font-semibold text-subtle">{t.connectionKey}</p>
               <div className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 p-3">

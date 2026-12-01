@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 const SHARE_SCHEMES = new Set([
   'vless', 'vmess', 'trojan', 'ss', 'ssr', 'hysteria', 'hysteria2', 'hy2',
-  'tuic', 'wireguard', 'wg', 'amnezia-wg', 'amneziawg', 'anytls', 'socks', 'socks5',
+  'tuic', 'wireguard', 'wg', 'anytls', 'socks', 'socks5',
 ]);
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_LINKS = 1000;

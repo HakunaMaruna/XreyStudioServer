@@ -425,7 +425,7 @@ export class NodeProvisionService {
       useSudo: (credential.sshUser || 'root') !== 'root',
       jumpNodeId: node.jumpNodeId || undefined,
       // Pull latest main instead of checking out a release tag; agent features
-      // (managed sing-box, AmneziaWG) ship on main ahead of versioned releases.
+      // (managed sing-box) ship on main ahead of versioned releases.
       // The wizard does not persist the host key fingerprint; ssh2 falls back to TOFU.
     };
     if (credential.password) dto.password = decryptSecret(credential.password);
