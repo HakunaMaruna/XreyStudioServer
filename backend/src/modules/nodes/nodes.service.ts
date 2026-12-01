@@ -356,6 +356,15 @@ export class NodesService {
     });
   }
 
+  async amneziaServerConfig(id: string, actor: AuthUser) {
+    await this.findOne(id, actor);
+    const { config } = await this.configGenerator.generateConfig(id);
+    const cfg: any = config || {};
+    const awg = cfg.amneziawg || cfg?.amneziawg;
+    if (!awg?.content) throw new NotFoundException('No AmneziaWG inbound is configured on this node');
+    return awg.content;
+  }
+
   async health(id: string, actor?: AuthUser) {
     const node = actor ? await this.findOne(id, actor) : await this.prisma.node.findUnique({ where: { id } });
     if (!node) throw new NotFoundException('Node not found');
