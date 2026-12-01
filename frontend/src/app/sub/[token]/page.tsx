@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useLang } from '../../../lib/i18n';
 import { APP_VERSION } from '../../../lib/version';
-import { getBrowserHwid } from '../../../lib/hwid';
+import { getBrowserHwid, resetBrowserHwid } from '../../../lib/hwid';
 import { applyTheme, getTheme, type Theme } from '../../../lib/theme';
 import { Icon } from '../../../components/icons';
 import { Badge, Card, CodeBlock, IconButton, SectionTitle, cn, formatBytes } from '../../../components/ui';
@@ -93,29 +93,45 @@ export default function SubscriptionPage() {
   }, []);
 
   useEffect(() => {
-    const hwid = isPreview ? '' : getBrowserHwid();
-    const query = hwid ? `&hwid=${encodeURIComponent(hwid)}` : '';
-    const load = () => fetch(`${apiBase}/api/subscriptions/${token}?format=json${query}`)
-      .then((r) => { if (!r.ok) throw new Error('failed'); return r.json(); })
-      .then(setData);
+    const load = (hwid: string) => {
+      const query = hwid ? `&hwid=${encodeURIComponent(hwid)}` : '';
+      return fetch(`${apiBase}/api/subscriptions/${token}?format=json${query}`)
+        .then((r) => { if (!r.ok) throw new Error('failed'); return r.json(); })
+        .then(setData);
+    };
 
-    if (!hwid) {
-      load().catch(() => setError(true));
+    if (isPreview) {
+      load('').catch(() => setError(true));
       return;
     }
-    fetch(`${apiBase}/api/devices/bind`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, hwid, name: 'Browser' }),
-    })
-      .then((r) => {
-        if (r.status === 429 || r.status === 403) {
-          setLimitReached(true);
-          throw new Error('limit');
-        }
-        return r;
-      })
-      .then(load)
+
+    const bind = async (hwid: string, retried = false): Promise<string> => {
+      const r = await fetch(`${apiBase}/api/devices/bind`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, hwid, name: 'Browser' }),
+      });
+      if (r.ok) return hwid;
+      let message = '';
+      try { message = String((await r.json())?.message || ''); } catch { /* ignore */ }
+      // The same browser may have been used for another subscription before.
+      // Its hwid is then owned by that user; drop it and try a fresh one once.
+      if (r.status === 403 && /belongs to another user/i.test(message) && !retried) {
+        return bind(resetBrowserHwid(), true);
+      }
+      if (r.status === 429 || (r.status === 403 && /device limit/i.test(message))) {
+        setLimitReached(true);
+      }
+      throw new Error('bind failed');
+    };
+
+    const hwid = getBrowserHwid();
+    if (!hwid) {
+      load('').catch(() => setError(true));
+      return;
+    }
+    bind(hwid)
+      .then((effective) => load(effective))
       .catch(() => setError(true));
   }, [token, apiBase, isPreview]);
 

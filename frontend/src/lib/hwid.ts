@@ -17,3 +17,12 @@ export function getBrowserHwid(): string {
     return '';
   }
 }
+
+/** Drop the stored hwid and generate a fresh one (e.g. after switching subscriptions). */
+export function resetBrowserHwid(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch { /* ignore */ }
+  return getBrowserHwid();
+}
