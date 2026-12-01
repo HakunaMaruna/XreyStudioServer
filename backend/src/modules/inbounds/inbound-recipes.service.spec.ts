@@ -43,8 +43,8 @@ describe('InboundRecipesService', () => {
       });
       expect(dto.settings.realityDest).toBe('127.0.0.1:8443');
       expect(dto.settings.realityServerNames).toEqual(['abc123.node.h2onetwork.pro']);
-      expect(dto.settings.realityPrivateKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(dto.settings.realityPublicKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(dto.settings.realityPrivateKey).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+      expect(dto.settings.realityPublicKey).toMatch(/^[A-Za-z0-9+/]{43}=$/);
       expect(dto.settings.realityShortIds[0]).toMatch(/^[0-9a-f]{16}$/);
     },
   );
