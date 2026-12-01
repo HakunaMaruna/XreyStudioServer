@@ -91,7 +91,8 @@ export class SubscriptionsService {
         const external = new URLSearchParams();
         // AmneziaWG share link carries client private key + server public key, not server private key.
         const { privateKey } = wgKeyPair(inbound.id, user.id, user.email);
-        const serverPub = settings.publicKey || (settings.privateKey ? wgPublicKey(settings.privateKey) : '');
+        let serverPub = settings.publicKey || '';
+        if (settings.privateKey) { try { serverPub = wgPublicKey(settings.privateKey); } catch { /* keep stored public key fallback */ } }
         external.set('privatekey', privateKey);
         if (serverPub) external.set('peerkey', serverPub);
         if (settings.presharedKey) external.set('presharedkey', settings.presharedKey);
@@ -329,7 +330,8 @@ export class SubscriptionsService {
     const host = settings.publicHost || node?.address || '127.0.0.1';
     const port = inbound.clientPort || inbound.port || 51820;
     const { privateKey } = wgKeyPair(inbound.id, user.id, user.email);
-    const serverPub = settings.publicKey || (settings.privateKey ? wgPublicKey(settings.privateKey) : '');
+    let serverPub = settings.publicKey || '';
+    if (settings.privateKey) { try { serverPub = wgPublicKey(settings.privateKey); } catch { /* keep stored public key fallback */ } }
     const amnezia = settings.amnezia || {};
     const peerUsers = await this.prisma.user.findMany({
       where: {
