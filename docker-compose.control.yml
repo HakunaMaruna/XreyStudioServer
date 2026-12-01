@@ -90,8 +90,10 @@ services:
       PANEL_MODE: control
       SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-false}
       ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-false}
-      # CONTROL has no updater sidecar; avoid probing a nonexistent internal host.
-      UPDATER_URL: ""
+      # Auto-update sidecar is opt-in; without `updater` running apply.mode stays `manual`.
+      # Probe `http://updater:7070` only when the `updater` profile is started; empty disables it.
+      UPDATER_URL: ${UPDATER_URL:-http://updater:7070}
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
       REDIS_URL: redis://redis:6379
       BACKUP_DIR: /app/backups
@@ -214,6 +216,24 @@ services:
       - "127.0.0.1:3002:3000"
     depends_on:
       - prometheus
+    restart: unless-stopped
+
+  # Optional auto-update sidecar (opt-in).
+  #   docker compose -f docker-compose.control.yml --profile updater up -d updater
+  # Panel reaches it on the internal network; docker.sock is NOT given to backend.
+  # `updater` runs `git pull --ff-only` + rebuild and REFUSES if the host working
+  # tree is dirty; it updates backend/frontend/agent (not backend-worker; see docs/cluster-runbook.md).
+  # Requires UPDATER_TOKEN in .env (matches backend UPDATER_TOKEN).
+  updater:
+    build: ./updater
+    profiles: ["updater"]
+    environment:
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
+      WORKSPACE_DIR: /workspace
+      COMPOSE_FILE_PATH: /workspace/docker-compose.control.yml
+    volumes:
+      - .:/workspace
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
 volumes:
