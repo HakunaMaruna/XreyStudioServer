@@ -22,7 +22,7 @@ type Category = {
 const emptyForm = { type: 'geosite', code: '', name: '', description: '', enabled: true };
 
 export default function GeodataPage() {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const [rows, setRows] = useState<Category[]>([]);
   const [filter, setFilter] = useState<'all' | 'geosite' | 'geoip'>('all');
   const [loading, setLoading] = useState(true);
@@ -356,11 +356,7 @@ export default function GeodataPage() {
               </select>
             </Field>
             {applyMode === 'routing' && (
-              <p className="rounded-lg border border-line bg-surface-2 p-3 text-xs text-muted">
-                {lang === 'ru'
-                  ? 'Включённый профиль добавляется в routing.rules конфига Xray всех нод организации. Управлять профилем можно на странице «Маршрутизация».'
-                  : 'An enabled profile is merged into routing.rules of the generated Xray config for the organization’s nodes. Manage it on the Routing page.'}
-              </p>
+              <p className="rounded-lg border border-line bg-surface-2 p-3 text-xs text-muted">{t.applyRoutingHint}</p>
             )}
             <div className="rounded-lg border border-line bg-surface-2 p-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-subtle mb-1">{applyMode === 'rule' ? t.rulePreview : t.routingPreview}</p>
@@ -429,11 +425,7 @@ export default function GeodataPage() {
             {!bundleOptions.length && <p className="p-3 text-xs text-muted">—</p>}
           </div>
           <Toggle checked={bundleEnabled} onChange={setBundleEnabled} label={t.enabled} />
-          <p className="text-xs text-muted">
-            {lang === 'ru'
-              ? 'Включённый профиль добавляется в routing.rules конфига Xray организации. Доменые и IP-категории собираются в два правила.'
-              : 'An enabled profile is merged into routing.rules of the organization’s Xray config. Domain and IP categories become two rules.'}
-          </p>
+          <p className="text-xs text-muted">{t.catalogProfileHint}</p>
           <div className="rounded-lg border border-line bg-surface-2 p-3">
             <p className="text-xs font-semibold uppercase tracking-wider text-subtle mb-1">{t.routingPreview}</p>
             <pre className="mono text-xs text-muted whitespace-pre-wrap">{JSON.stringify({ routingRules: bundleRules }, null, 2)}</pre>
