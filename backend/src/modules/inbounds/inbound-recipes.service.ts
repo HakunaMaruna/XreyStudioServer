@@ -69,6 +69,15 @@ const BUILTIN: InboundRecipe[] = [
     protocol: 'vmess', transport: 'ws', security: 'none', port: 2053, path: '/ws',
   },
   {
+    id: 'telegram-web-proxy', name: 'Telegram Web Proxy', source: 'builtin',
+    description: 'HTTPS CONNECT proxy for Telegram Desktop on port 443.',
+    nameRu: 'Telegram Web Proxy (HTTPS CONNECT)', purpose: 'main',
+    descriptionRu: 'HTTPS CONNECT-прокси для Telegram Desktop на порту 443. Требует домен и TLS-сертификат.',
+    protocol: 'http', transport: 'tcp', security: 'tls', port: 443,
+    sni: 'telegram.example.com', generateKeys: false,
+    settings: { auth: 'noauth', telegramWebProxy: true },
+  },
+  {
     id: 'anytls', name: 'AnyTLS', source: 'builtin',
     description: 'AnyTLS over TLS. TCP.',
     nameRu: 'AnyTLS (TCP, TLS)', purpose: 'spare',

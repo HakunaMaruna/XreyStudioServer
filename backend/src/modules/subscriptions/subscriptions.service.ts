@@ -94,6 +94,12 @@ export class SubscriptionsService {
       case 'socks':
       case 'http':
       case 'mixed': {
+        if (inbound.protocol === 'http' && settings.telegramWebProxy === true) {
+          const external = new URLSearchParams();
+          external.set('server', host);
+          external.set('port', String(port));
+          return 'https://t.me/webproxy?' + external.toString();
+        }
         const scheme = inbound.protocol === 'mixed' ? 'http' : inbound.protocol;
         const creds = this.encodeBase64(`${user.email}:${user.subscriptionToken}`);
         const external = new URLSearchParams();

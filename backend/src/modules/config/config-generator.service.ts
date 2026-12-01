@@ -308,8 +308,9 @@ export class ConfigGeneratorService {
           protocol: inbound.protocol === 'http' ? 'http' : inbound.protocol === 'mixed' ? 'mixed' : inbound.protocol === 'dokodemo-door' ? 'dokodemo-door' : 'socks',
           settings: {
             ...settings,
-            auth: 'password',
-            accounts: selected.map((u) => ({ user: u.email, pass: u.subscriptionToken })),
+            ...(settings.auth === 'noauth'
+              ? { auth: 'noauth' }
+              : { auth: 'password', accounts: selected.map((u) => ({ user: u.email, pass: u.subscriptionToken })) }),
             ...(inbound.protocol === 'mixed' ? { udp: true } : {}),
             ...(inbound.protocol === 'dokodemo-door' ? { address: settings.forwardAddress || '0.0.0.0', port: settings.forwardPort || inbound.port, network: 'tcp,udp' } : {}),
           },
