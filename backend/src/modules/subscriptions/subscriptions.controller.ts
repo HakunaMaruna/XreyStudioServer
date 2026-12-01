@@ -52,7 +52,7 @@ export class SubscriptionsController {
     await this.checkDevice(token, hwid, req.ip);
     const headers = await this.clientHeaders(token);
     headers['content-disposition'] = 'attachment; filename="amneziawg.conf"';
-    return this.send(res, 'text/plain', await this.service.amneziaConfig(token), headers);
+    return this.send(res, 'application/octet-stream', await this.service.amneziaConfig(token), headers);
   }
 
   @Get(':token/clash')
