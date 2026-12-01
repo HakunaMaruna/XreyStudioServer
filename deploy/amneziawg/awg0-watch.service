@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch awg0.conf and restart AmneziaWG on change
+After=awg0.service
+Wants=awg0.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStart=/usr/local/bin/awg0-watch.sh
+
+[Install]
+WantedBy=multi-user.target

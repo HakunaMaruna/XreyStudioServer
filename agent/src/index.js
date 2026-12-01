@@ -33,7 +33,9 @@ const SINGBOX_BIN = process.env.SINGBOX_BIN || '/usr/local/bin/sing-box';
 const SINGBOX_SERVICE = process.env.SINGBOX_SERVICE || 'sing-box';
 const AWG_CONFIG_PATH = process.env.AWG_CONFIG_PATH || '/etc/amnezia/amneziawg/awg0.conf';
 const AWG_INTERFACE = process.env.AWG_INTERFACE || 'awg0';
-const AWG_MANAGED = process.env.AWG_MANAGED === 'true' || (process.env.XRAY_MANAGED === 'true' && process.env.AWG_MANAGED !== 'false');
+// AmneziaWG kernel mode is host-level by default; the container agent must not try to create a kernel interface.
+// Opt in explicitly with AWG_MANAGED=true only when the agent itself runs on a privileged Linux host.
+const AWG_MANAGED = process.env.AWG_MANAGED === 'true';
 const NODE_STUB_PORT = Number(process.env.NODE_STUB_PORT || 18080);
 const NODE_STUB_ENABLED = process.env.NODE_STUB_ENABLED !== 'false';
 const DECOY_PORT = Number(process.env.DECOY_PORT || 8443);
@@ -249,29 +251,21 @@ function stopManagedAwg() {
 
 async function startManagedAwg() {
   stopManagedAwg();
-  // Make sure no stale interface is left from a previous (manual) run.
+  // Make sure no stale interface is left from a previous run.
   try { await run('awg-quick', ['down', AWG_INTERFACE], 10000); } catch {}
   await new Promise((r) => setTimeout(r, 500));
-  // awg-quick up <iface> reads /etc/amnezia/amneziawg/<iface>.conf
-  const proc = spawn('awg-quick', ['up', AWG_INTERFACE], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: process.env,
-  });
-  awgProcess = proc;
-  proc.stdout.on('data', (d) => { const line = String(d).trim(); if (line) console.log('[awg]', line); });
-  proc.stderr.on('data', (d) => { const line = String(d).trim(); if (line) console.error('[awg]', line); });
-  proc.on('exit', (code, signal) => {
-    if (awgProcess !== proc) return;
-    if (code && code !== 0) awgStatus = 'error';
-    else if (signal) awgStatus = 'stopped';
-    awgProcess = null;
-  });
-  proc.on('error', (error) => {
-    console.error(`awg spawn failed: ${error.message}`);
-    if (awgProcess === proc) { awgStatus = 'error'; awgProcess = null; }
-  });
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const ok = Boolean(awgProcess === proc && proc.exitCode === null);
+  // awg-quick up <iface> reads /etc/amnezia/amneziawg/<iface>.conf.
+  // IMPORTANT: `awg-quick up` is a one-shot command that exits after configuring
+  // the interface; it is NOT a long-running daemon. Await it, then verify `awg0`.
+  const up = await run('awg-quick', ['up', AWG_INTERFACE], 15000);
+  if (!up.ok) {
+    console.error(`awg-quick up failed: ${up.error || up.stderr}`);
+    awgStatus = 'error';
+    return false;
+  }
+  const link = await run('ip', ['link', 'show', AWG_INTERFACE], 5000);
+  const shown = await run('awg', ['show', AWG_INTERFACE], 5000);
+  const ok = link.ok && shown.ok;
   awgStatus = ok ? 'running' : 'error';
   return ok;
 }
@@ -287,13 +281,28 @@ async function reloadAwgService() {
 async function applyAmneziaConfig(config, version) {
   if (!config || typeof config !== 'object') throw new Error('AmneziaWG config must be an object');
   if (typeof config.content !== 'string') throw new Error('AmneziaWG config.content must be a string');
-  fs.mkdirSync(path.dirname(AWG_CONFIG_PATH), { recursive: true });
-  fs.writeFileSync(AWG_CONFIG_PATH, config.content, { mode: 0o600 });
-  // Bring interface down first (idempotent), then up.
-  try { await run('awg-quick', ['down', AWG_INTERFACE], 10000); } catch {}
+  const target = AWG_CONFIG_PATH;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  // Atomic rename prevents awg-quick/awg0-watch from reading a partial config.
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, config.content, { mode: 0o600 });
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
+  }
+
+  // Host-level mode: write persistent host file; host awg0-watch.service applies it.
+  // Do NOT require awg-quick/nft inside an unprivileged container.
+  if (!AWG_MANAGED) {
+    awgStatus = 'unknown';
+    return { engine: 'amneziawg', applied: true, reloaded: null, stage: 'host-watcher', error: null, version: version || lastConfigVersion };
+  }
+
   const reload = await reloadAwgService();
   awgStatus = reload.ok ? 'running' : 'error';
-  return { engine: 'amneziawg', applied: true, reloaded: reload.ok, stage: reload.stage, error: reload.error || null, version: version || lastConfigVersion };
+  return { engine: 'amneziawg', applied: reload.ok, reloaded: reload.ok, stage: reload.stage, error: reload.error || null, version: version || lastConfigVersion };
 }
 
 async function applySingboxConfig(config, version) {
@@ -325,7 +334,8 @@ async function applyConfig(config, version) {
     if (config.xray) results.push(await applyXrayConfig(config.xray, version));
     if (config.singbox) results.push(await applySingboxConfig(config.singbox, version));
     if (config.amneziawg) results.push(await applyAmneziaConfig(config.amneziawg, version));
-    return { applied: true, engines: results, version: version || lastConfigVersion };
+    const applied = results.every((r) => r.applied !== false || r.skipped === true);
+    return { applied, engines: results, version: version || lastConfigVersion };
   }
   return applyXrayConfig(config, version);
 }

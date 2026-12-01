@@ -708,8 +708,46 @@ if [ "$MODE" != "node" ] && { ! grep -Eq '^GRAFANA_PASSWORD=.+' .env 2>/dev/null
 fi
 [ "$DRY_RUN" -eq 1 ] || chmod 600 .env 2>/dev/null || true
 
+# AmneziaWG kernel datapath is host-level; agent only writes persistent host config.
+set_env AWG_MANAGED "false"
+set_env AWG_CONFIG_PATH "/etc/amnezia/amneziawg/awg0.conf"
+set_env AWG_INTERFACE "awg0"
+
 # docker-compose.yml монтирует агенту только .agent.env, а не весь .env.
 write_agent_env
+
+# Optional host-level AmneziaWG watcher. Kernel module/tools are separate host packages;
+# do not install manual tools only inside the agent container.
+setup_amneziawg_host() {
+  if [ "$MODE" != "node" ]; then return 0; fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    say "  ${C_YELLOW}[dry-run]${C_RESET} setup host AmneziaWG watcher"
+    return 0
+  fi
+  $SUDO mkdir -p /etc/amnezia/amneziawg
+  if command -v modprobe >/dev/null 2>&1; then
+    if ! $SUDO modprobe amneziawg >/dev/null 2>&1; then
+      say "  ${C_YELLOW}!${C_RESET} amneziawg kernel module not available; install amneziawg-linux-kernel-module for $(uname -r) on host"
+    fi
+  else
+    say "  ${C_YELLOW}!${C_RESET} modprobe not found; load amneziawg on host manually"
+  fi
+  if ! command -v awg >/dev/null 2>&1 || ! command -v awg-quick >/dev/null 2>&1; then
+    say "  ${C_YELLOW}!${C_RESET} awg/awg-quick not found on host; install amneziawg-tools on host, then systemctl restart awg0-watch.service"
+    return 0
+  fi
+  if ! command -v ip >/dev/null 2>&1; then say "  ${C_YELLOW}!${C_RESET} ip not found; install iproute2 on host"; fi
+  if ! command -v nft >/dev/null 2>&1; then say "  ${C_YELLOW}!${C_RESET} nft not found; install nftables on host"; fi
+  if command -v sysctl >/dev/null 2>&1; then $SUDO sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true; fi
+  if ! command -v systemctl >/dev/null 2>&1; then return 0; fi
+  $SUDO install -m 0644 deploy/amneziawg/awg0.service /etc/systemd/system/awg0.service
+  $SUDO install -m 0644 deploy/amneziawg/awg0-watch.service /etc/systemd/system/awg0-watch.service
+  $SUDO install -m 0755 deploy/amneziawg/awg0-watch.sh /usr/local/bin/awg0-watch.sh
+  $SUDO systemctl daemon-reload
+  $SUDO systemctl enable awg0.service >/dev/null 2>&1 || true
+  $SUDO systemctl enable --now awg0-watch.service >/dev/null 2>&1 || say "  ${C_YELLOW}!${C_RESET} could not enable awg0-watch.service; check systemctl status awg0-watch.service"
+}
+setup_amneziawg_host
 
 case "$DOMAIN" in
   localhost|http://localhost|https://localhost) SKIP_DNS=1 ;;
