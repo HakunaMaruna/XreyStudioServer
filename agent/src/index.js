@@ -249,6 +249,9 @@ function stopManagedAwg() {
 
 async function startManagedAwg() {
   stopManagedAwg();
+  // Make sure no stale interface is left from a previous (manual) run.
+  try { await run('awg-quick', ['down', AWG_INTERFACE], 10000); } catch {}
+  await new Promise((r) => setTimeout(r, 500));
   // awg-quick up <iface> reads /etc/amnezia/amneziawg/<iface>.conf
   const proc = spawn('awg-quick', ['up', AWG_INTERFACE], {
     stdio: ['ignore', 'pipe', 'pipe'],
