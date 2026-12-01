@@ -4,8 +4,10 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { decryptSecret } from '../../common/secret-crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Client } from 'ssh2';
+import * as dns from 'dns';
 import * as http from 'http';
 import * as https from 'https';
+import { isIP } from 'net';
 import * as tls from 'tls';
 import { URL } from 'url';
 
@@ -83,22 +85,29 @@ export class NodeHttpService {
     if (!['http:', 'https:'].includes(url.protocol)) throw new BadRequestException('Notification URL must be http(s)');
     const { conn, jump } = await this.connect(nodeId);
     try {
-      const socket = await new Promise<any>((resolve, reject) => {
-        const port = url.port ? Number(url.port) : (url.protocol === 'https:' ? 443 : 80);
-        conn.forwardOut('127.0.0.1', 0, url.hostname, port, (error, stream) => {
-          if (error || !stream) reject(error || new Error('Forwarding failed'));
-          else resolve(stream);
+      const isHttps = url.protocol === 'https:';
+      const port = url.port ? Number(url.port) : (isHttps ? 443 : 80);
+      const targetHost = isIP(url.hostname) ? url.hostname : await new Promise<string>((resolve, reject) => {
+        dns.lookup(url.hostname, { family: 4 }, (error, address) => {
+          if (error) reject(error);
+          else resolve(address);
         });
       });
-      const isHttps = url.protocol === 'https:';
+      const agent: any = isHttps ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+      agent.createConnection = (_options: unknown, callback: (error: Error | null, stream: any) => void) => {
+        conn.forwardOut('127.0.0.1', 0, targetHost, port, (error, stream) => {
+          if (error || !stream) {
+            callback(error || new Error('Forwarding failed'), null);
+            return;
+          }
+          callback(null, isHttps ? tls.connect({ socket: stream, servername: url.hostname }) : stream);
+        });
+      };
       const options: any = {
         method,
         path: `${url.pathname}${url.search}`,
         headers: { ...headers, Host: url.host },
-        // A forwarded SSH socket is raw TCP. HTTPS requests must be wrapped in
-        // TLS explicitly; passing the raw socket to https.request skips the
-        // handshake and sends plaintext to port 443.
-        createConnection: () => isHttps ? tls.connect({ socket, servername: url.hostname }) : socket,
+        agent,
         timeout: 8000,
       };
       return await new Promise<NodeHttpResult>((resolve, reject) => {
