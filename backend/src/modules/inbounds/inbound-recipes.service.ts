@@ -68,6 +68,21 @@ const BUILTIN: InboundRecipe[] = [
     descriptionRu: 'Для проверки транспорта WebSocket и работы через CDN. Не основной вариант для клиентов.',
     protocol: 'vmess', transport: 'ws', security: 'none', port: 2053, path: '/ws',
   },
+  {
+    id: 'amnezia-wg', name: 'AmneziaWG', source: 'builtin',
+    description: 'WireGuard with obfuscation (Amnezia). UDP.',
+    nameRu: 'AmneziaWG (UDP, обфускация)', purpose: 'main',
+    descriptionRu: 'WireGuard с обфускацией (Amnezia). Устойчив к DPI. Требует AmneziaVPN/AmneziaWG клиент.',
+    protocol: 'amneziawg', transport: 'udp', security: 'none', port: 51820,
+  },
+  {
+    id: 'anytls', name: 'AnyTLS', source: 'builtin',
+    description: 'AnyTLS over TLS. TCP.',
+    nameRu: 'AnyTLS (TCP, TLS)', purpose: 'spare',
+    descriptionRu: 'AnyTLS — современный TLS-прокси. Требует sing-box/xray клиент с поддержкой anytls.',
+    protocol: 'anytls', transport: 'tcp', security: 'tls', port: 443,
+    sni: 'anytls.example.com', generateKeys: false,
+  },
 ];
 
 @Injectable()

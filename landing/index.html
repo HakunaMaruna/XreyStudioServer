@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вариант A — Терминал в центре</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#04070b;font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+  .board{width:1440px;height:900px;margin:0 auto;background:#06090e;color:#e9eff7;display:flex;flex-direction:column;overflow:hidden}
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:28px 120px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .mark{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#2de2a0,#7aa2ff)}
+  .brand span{font-size:18px;font-weight:700;letter-spacing:-.01em}
+  .links{display:flex;align-items:center;gap:32px}
+  .links a{font-size:13px;color:#93a5ba;text-decoration:none}
+  .btn{font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:8px 14px;display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;cursor:pointer}
+  .btn-primary{background:#2de2a0;color:#04140d;border-color:#2de2a0}
+  .btn-ghost{background:transparent;color:#e9eff7;border-color:#1c2734}
+  .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:80px 120px}
+  .eyebrow{margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#2de2a0;font-weight:600}
+  h1{margin:0;width:880px;text-align:center;font-size:56px;line-height:1.05;letter-spacing:-.025em;font-weight:600}
+  .lede{margin:0;width:620px;text-align:center;font-size:16px;line-height:1.65;color:#93a5ba}
+  .term{width:900px;border:1px solid #1c2734;border-radius:16px;overflow:hidden;background:linear-gradient(180deg,#0d1723,#070d15);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  .term-bar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid #1c2734}
+  .dots{display:flex;gap:8px}
+  .dot{width:10px;height:10px;border-radius:50%;background:#2b3949}
+  .cap{margin:0;font-size:11px;letter-spacing:.12em;color:#93a5ba}
+  .term-body{display:flex;flex-direction:column;gap:12px;padding:24px 28px}
+  .cmd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.6;color:#e9eff7;word-break:break-all}
+  .note{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:#93a5ba}
+  .term-foot{display:flex;align-items:center;gap:16px}
+  .meta{font-size:13px;color:#93a5ba}
+  .badges{display:flex;align-items:center;gap:32px}
+  .badge{display:flex;align-items:center;gap:8px;font-size:13px;color:#93a5ba}
+  .badge svg{flex-shrink:0}
+  .foot{display:flex;align-items:center;justify-content:space-between;padding:20px 120px;border-top:1px solid #1c2734;font-size:13px;color:#93a5ba}
+</style>
+</head>
+<body>
+<div class="board">
+  <nav class="nav">
+    <div class="brand"><div class="mark"></div><span>h2onetwork</span></div>
+    <div class="links">
+      <a href="#">Возможности</a>
+      <a href="#">Установка</a>
+      <a href="#">Документация</a>
+      <button class="btn btn-ghost">GitHub ↗</button>
+    </div>
+  </nav>
+  <section class="hero">
+    <p class="eyebrow">SELF-HOSTED · MULTI-NODE · AGPL-3.0</p>
+    <h1>Панель, которая держит всю вашу сеть Xray</h1>
+    <p class="lede">Ноды в разных странах, пользователи, подписки, лимиты устройств и метрики — в одном self-hosted контуре. Ставится на свой сервер одной командой.</p>
+    <div class="term">
+      <div class="term-bar">
+        <div class="dots"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        <span class="cap">INSTALL.SH</span>
+        <span class="cap">UTF-8</span>
+      </div>
+      <div class="term-body">
+        <p class="cmd">root@vps:~ $ curl -fsSL https://raw.githubusercontent.com/HakunaMaruna/XreyStudioServer/main/install.sh | bash</p>
+        <p class="note"># панель, нода и страница подписок — за один проход установщика</p>
+        <div class="term-foot">
+          <button class="btn btn-primary">Скопировать</button>
+          <span class="meta">≈ 3 минуты · Ubuntu 22.04 / Debian 12 · Docker</span>
+        </div>
+      </div>
+    </div>
+    <div class="badges">
+      <div class="badge">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#2de2a0" stroke-width="1.4"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.2"/></svg>
+        Свои серверы, без облака
+      </div>
+      <div class="badge">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#2de2a0" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2.2 14 5.5 8 8.8 2 5.5z"/><path d="M2.5 8.6 8 11.6l5.5-3"/><path d="M2.5 11.4 8 14.4l5.5-3"/></svg>
+        Неограниченно нод в одной панели
+      </div>
+      <div class="badge">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#2de2a0" stroke-width="1.4"><circle cx="5.6" cy="10.4" r="2.9"/><path d="M7.8 8.2 13 3M11 5l1.6 1.6M9.3 6.7l1.6 1.6"/></svg>
+        AGPL-3.0, исходники открыты
+      </div>
+    </div>
+  </section>
+  <footer class="foot">
+    <span>© 2026 h2onetwork</span>
+    <span>github.com/HakunaMaruna/XreyStudioServer</span>
+    <span>AGPL-3.0</span>
+  </footer>
+</div>
+</body>
+</html>

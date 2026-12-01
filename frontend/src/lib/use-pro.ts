@@ -44,11 +44,8 @@ export function usePro(): ProStatus {
     load();
   }, [load]);
 
-  const has = (feature: CloudFeature) => {
-    if (!configured) return true;
-    const row = features.find((item) => item.feature === feature);
-    return Boolean(row?.active);
-  };
+  // PRO gating removed: every feature is available in the open-core edition.
+  const has = (_feature: CloudFeature) => true;
 
   return { loading, configured, features, has };
 }

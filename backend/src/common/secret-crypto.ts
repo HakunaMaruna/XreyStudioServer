@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'crypto';
+import { getJwtSecret } from './env';
 
 // Шифрование секретов мастера (SSH-пароли, ключи) в БД.
 // Ключ: PANEL_MASTER_KEY (base64, 32 байта) или дериват JWT_SECRET.
@@ -10,7 +11,7 @@ function masterKey(): Buffer {
     const key = Buffer.from(raw.trim(), 'base64');
     if (key.length === 32) return key;
   }
-  return createHash('sha256').update(process.env.JWT_SECRET || 'xrey-master-key').digest();
+  return createHash('sha256').update(getJwtSecret()).digest();
 }
 
 export function encryptSecret(value: string): string {

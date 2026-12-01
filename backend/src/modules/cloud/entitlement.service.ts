@@ -3,6 +3,7 @@
 import { ForbiddenException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { getJwtSecret } from '../../common/env';
 
 export type CloudFeature = 'BILLING' | 'DNS' | 'DOMAINS' | 'ASSIST' | 'CLUSTER';
 
@@ -42,7 +43,7 @@ export class EntitlementService {
   }
 
   private secret() {
-    return process.env.CLOUD_JWT_SECRET || process.env.JWT_SECRET || 'cloud-dev-secret';
+    return process.env.CLOUD_JWT_SECRET || getJwtSecret();
   }
 
   private async storedToken(): Promise<string | null> {

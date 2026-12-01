@@ -8,7 +8,7 @@ import { AgentClientService } from './agent-client.service';
 import { BalancersService } from '../balancers/balancers.service';
 import { DnsProfilesService } from '../dns-profiles/dns-profiles.service';
 
-const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard'];
+const EXTERNAL_PROTOCOLS = ['hysteria2', 'tuic', 'wireguard', 'amneziawg', 'anytls'];
 
 @Injectable()
 export class ConfigGeneratorService {
@@ -58,8 +58,16 @@ export class ConfigGeneratorService {
       stream.network = inbound.transport === 'xhttp' ? 'xhttp' : 'http';
       stream.httpSettings = { path: inbound.path || settings.httpPath || '/', host: inbound.sni ? [inbound.sni] : settings.httpHost || [] };
     }
-    if (inbound.transport === 'xhttp' && settings.xhttpSettings) {
-      stream.xhttpSettings = settings.xhttpSettings;
+    if (inbound.transport === 'xhttp') {
+      // xhttp transport requires xhttpSettings; fall back to sane defaults so
+      // inbounds created without explicit xhttp settings (e.g. via recipes or
+      // manually) keep working instead of silently failing the REALITY/xhttp
+      // handshake. Mirrors the defaults used by the subscription link builder.
+      stream.xhttpSettings = settings.xhttpSettings || {
+        path: inbound.path || settings.wsPath || settings.httpPath || '/',
+        host: settings.wsHeaders?.Host || settings.publicHost || inbound.sni || '',
+        mode: 'packet-up',
+      };
     }
     if (inbound.transport === 'quic') {
       stream.quicSettings = {
@@ -128,6 +136,27 @@ export class ConfigGeneratorService {
               certificate_path: settings.certPath || '/etc/sing-box/cert.pem',
               key_path: settings.keyPath || '/etc/sing-box/key.pem',
             },
+          };
+        }
+        if (inbound.protocol === 'anytls') {
+          return {
+            ...base,
+            users: selected.map((u) => ({ name: u.email, password: u.subscriptionToken })),
+            tls: {
+              enabled: true,
+              certificate_path: settings.certPath || '/etc/sing-box/cert.pem',
+              key_path: settings.keyPath || '/etc/sing-box/key.pem',
+            },
+          };
+        }
+        // AmneziaWG is WireGuard with obfuscation parameters.
+        if (inbound.protocol === 'amneziawg') {
+          return {
+            ...base,
+            type: 'wireguard',
+            private_key: settings.privateKey || '',
+            peers: settings.peers || [],
+            ...(settings.amnezia ? { amnezia: settings.amnezia } : {}),
           };
         }
         return {

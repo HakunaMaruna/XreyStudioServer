@@ -10,6 +10,7 @@ import { createHmac, randomBytes, randomUUID } from 'crypto';
 import { PasswordService } from '../../common/password.service';
 import { SharedRedisService } from '../../common/shared-redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { getJwtSecret } from '../../common/env';
 import { RollyPayClient } from '../billing/rollypay.client';
 
 export const CLOUD_FEATURES: CloudFeature[] = ['BILLING', 'DNS', 'DOMAINS', 'ASSIST', 'CLUSTER'];
@@ -41,7 +42,7 @@ export class CloudService {
   }
 
   private secret() {
-    return process.env.CLOUD_JWT_SECRET || process.env.JWT_SECRET || 'cloud-dev-secret';
+    return process.env.CLOUD_JWT_SECRET || getJwtSecret();
   }
 
   // --------------------------------------------------------------------- auth

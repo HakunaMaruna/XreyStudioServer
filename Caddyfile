@@ -83,3 +83,12 @@
 # схема с fallback из Xray остаётся основной.
 #
 # ─────────────────────────────────────────────────────────────────────────────
+
+h2onetwork.pro {
+	handle /.well-known/acme-challenge/* {
+		root * /var/www/certbot
+		file_server
+	}
+
+	reverse_proxy landing:80
+}

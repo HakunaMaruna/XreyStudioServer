@@ -51,7 +51,9 @@ export class SubscriptionsService {
       params.set('path', xp.path || settings.httpPath || inbound.path || '/');
       const h = xp.host || settings.wsHeaders?.Host || settings.publicHost;
       if (h) params.set('host', h);
-      if (xp.mode) params.set('mode', xp.mode);
+      // Default to packet-up so clients agree with the server-side default used
+      // by the config generator when xhttpSettings is missing.
+      params.set('mode', xp.mode || 'packet-up');
     }
 
     switch (inbound.protocol) {
@@ -83,6 +85,20 @@ export class SubscriptionsService {
         external.set('privatekey', settings.privateKey || '');
         if (settings.peers?.[0]?.public_key) external.set('peerkey', settings.peers[0].public_key);
         return `wireguard://${host}:${port}?${external.toString()}#${tag}`;
+      }
+      case 'amneziawg': {
+        const external = new URLSearchParams();
+        external.set('privatekey', settings.privateKey || '');
+        if (settings.peers?.[0]?.public_key) external.set('peerkey', settings.peers[0].public_key);
+        if (settings.amnezia) {
+          for (const [k, v] of Object.entries(settings.amnezia)) external.set(k, String(v));
+        }
+        return `amnezia-wg://${host}:${port}?${external.toString()}#${tag}`;
+      }
+      case 'anytls': {
+        const external = new URLSearchParams();
+        if (settings.sni || settings.serverName) external.set('sni', settings.sni || settings.serverName);
+        return `anytls://${encodeURIComponent(user.subscriptionToken)}@${host}:${port}?${external.toString()}#${tag}`;
       }
       case 'socks':
       case 'http':
@@ -218,7 +234,7 @@ export class SubscriptionsService {
       const inbound = allInbounds.find((item) => item.id === link.id);
       const node: any = inbound?.node;
       if (!node?.ipv6Enabled || !node.ipv6Address) continue;
-      if (!['vless', 'hysteria2'].includes(link.protocol)) continue;
+      if (!['vless', 'hysteria2', 'amneziawg'].includes(link.protocol)) continue;
       try {
         const url = new URL(link.link);
         url.host = `[${node.ipv6Address}]:${url.port}`;
@@ -347,7 +363,7 @@ export class SubscriptionsService {
     const data = await this.assertUsable(token);
     const proxies = data.links
       .filter((l: any) =>
-        ['vless', 'trojan', 'ss', 'vmess', 'hysteria2', 'tuic', 'wireguard'].includes(l.protocol),
+        ['vless', 'trojan', 'ss', 'vmess', 'hysteria2', 'tuic', 'wireguard', 'amneziawg', 'anytls'].includes(l.protocol),
       )
       .map((l: any) => {
         const name = l.tag.replace(/[:"']/g, '');

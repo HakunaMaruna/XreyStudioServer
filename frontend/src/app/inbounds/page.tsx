@@ -30,7 +30,8 @@ type InboundRow = {
   resetDay?: number | null;
   enabled?: boolean;
   settings?: Record<string, unknown>;
-  node?: { name: string } | null;
+  node?: { id: string; name: string } | null;
+  nodeId?: string | null;
   clients?: Array<{ userId: string }>;
 };
 
@@ -80,17 +81,12 @@ const emptyForm: InboundForm = {
   enabled: true, settingsText: '{}', fallbacks: [], clients: [],
 };
 
-const PROTOCOLS = ['vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'socks', 'http', 'mixed', 'dokodemo-door'];
+const PROTOCOLS = ['vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'amneziawg', 'anytls', 'socks', 'http', 'mixed', 'dokodemo-door'];
 const TRANSPORTS = ['tcp', 'ws', 'grpc', 'httpupgrade', 'xhttp'];
 const SECURITIES = ['none', 'tls', 'reality'];
 const RESETS = ['never', 'hourly', 'daily', 'weekly', 'monthly'];
 
 const emptyClient = (sortIndex = 0): Client => ({ userId: '', trafficLimitGb: 0, expiresAt: '', enabled: true, comment: '', sortIndex });
-
-// New inbound connections get a random port out of the agent-published relay
-// range (10000-60000) — same default 3x-ui applies when an inbound is created —
-// so many different connections can coexist on different ports on one node.
-const randomInboundPort = () => 10000 + Math.floor(Math.random() * 5001);
 
 const normalizeClients = (list: unknown): Client[] =>
   Array.isArray(list)
@@ -113,7 +109,7 @@ const formFromRow = (row: InboundRow): InboundForm => ({
   tag: row.tag,
   protocol: row.protocol,
   port: row.port,
-  nodeId: '',
+  nodeId: row.nodeId || row.node?.id || '',
   listen: row.listen || '0.0.0.0',
   transport: row.transport || 'tcp',
   security: row.security || 'none',
@@ -212,7 +208,7 @@ export default function InboundsPage() {
   };
 
   const startCreate = () => {
-    setEditing(null); setForm({ ...emptyForm, port: randomInboundPort() }); setRecipeId(''); setPortNote(''); setError(''); setNotice('');
+    setEditing(null); setForm(emptyForm); setRecipeId(''); setPortNote(''); setError(''); setNotice('');
     setShowAdvanced(false); setOpen(true);
     void loadRecipes('');
   };
