@@ -76,6 +76,15 @@ const BUILTIN: InboundRecipe[] = [
     protocol: 'anytls', transport: 'tcp', security: 'tls', port: 443,
     sni: 'anytls.example.com', generateKeys: false,
   },
+  {
+    id: 'amneziawg', name: 'AmneziaWG', source: 'builtin',
+    description: 'AmneziaWG userspace sidecar (UDP). WireGuard with obfuscation.',
+    nameRu: 'AmneziaWG (userspace)', purpose: 'spare',
+    descriptionRu: 'AmneziaWG как отдельный userspace-сайдкар. Требует клиент с поддержкой AmneziaWG и бинарь amneziawg-go на агенте.',
+    protocol: 'amneziawg', transport: 'udp', security: 'none', port: 51820,
+    generateKeys: true,
+    settings: { amnezia: { Jc: 4, Jmin: 50, Jmax: 1000, S1: 0, S2: 0, H1: 1, H2: 2, H3: 3, H4: 4 } },
+  },
 ];
 
 @Injectable()
@@ -142,14 +151,14 @@ export class InboundRecipesService {
   async prepare(id: string, input: { nodeId?: string; tag?: string }) {
     const recipe = (await this.list()).find((item) => item.id === id);
     if (!recipe) throw new NotFoundException('Inbound recipe not found');
-    if ((recipe.generateKeys || recipe.security === 'reality') && recipe.protocol !== 'wireguard' && !input.nodeId) {
+    if ((recipe.generateKeys || recipe.security === 'reality') && recipe.protocol !== 'wireguard' && recipe.protocol !== 'amneziawg' && !input.nodeId) {
       throw new BadRequestException('Select a node first: Reality uses the node domain as SNI');
     }
     const domain = await this.nodeDomain(input.nodeId);
     const preferred = Number(recipe.port || 443);
     const { port, autoPort, busyBy } = await this.port(input.nodeId, preferred);
     const settings: Record<string, unknown> = { ...(recipe.settings || {}) };
-    if (recipe.protocol === 'wireguard') {
+    if (recipe.protocol === 'wireguard' || recipe.protocol === 'amneziawg') {
       const keys = this.keys();
       settings.privateKey = keys.privateKey;
       settings.publicKey = keys.publicKey;

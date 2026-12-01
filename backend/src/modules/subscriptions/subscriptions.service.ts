@@ -2,6 +2,7 @@
 // Copyright (C) 2026 HakunaMaruna
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { wgKeyPair, wgPublicKey } from '../../common/wireguard-key';
 import { SubscriptionPageService } from '../subscription-page/subscription-page.service';
 import { ChainsService } from '../chains/chains.service';
 import { ExternalLinksService } from '../users/external-links.service';
@@ -85,6 +86,20 @@ export class SubscriptionsService {
         external.set('privatekey', settings.privateKey || '');
         if (settings.peers?.[0]?.public_key) external.set('peerkey', settings.peers[0].public_key);
         return `wireguard://${host}:${port}?${external.toString()}#${tag}`;
+      }
+      case 'amneziawg': {
+        const external = new URLSearchParams();
+        // AmneziaWG share link carries client private key + server public key, not server private key.
+        const { privateKey } = wgKeyPair(inbound.id, user.id, user.email);
+        let serverPub = settings.publicKey || '';
+        if (settings.privateKey) { try { serverPub = wgPublicKey(settings.privateKey); } catch { /* keep stored public key fallback */ } }
+        external.set('privatekey', privateKey);
+        if (serverPub) external.set('peerkey', serverPub);
+        if (settings.presharedKey) external.set('presharedkey', settings.presharedKey);
+        if (settings.amnezia) {
+          for (const [k, v] of Object.entries(settings.amnezia)) external.set(k, String(v));
+        }
+        return `amnezia-wg://${host}:${port}?${external.toString()}#${tag}`;
       }
       case 'anytls': {
         const external = new URLSearchParams();

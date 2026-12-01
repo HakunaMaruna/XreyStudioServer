@@ -29,6 +29,31 @@ ENV XRAY_BIN=/usr/local/bin/xray \
     XRAY_MANAGED=true \
     XRAY_STATS_ENABLED=true
 
+
+# AmneziaWG userspace sidecar (Phase 2, optional). Build with
+#   docker compose build agent --build-arg INCLUDE_AMNEZIAWG=1
+# Builds amneziawg-go (GPL-2.0) + amneziawg-tools (awg + amneziawg-quick) for
+# alpine/musl from upstream sources, adds bash + iproute2. Non-amneziawg
+# builds are unaffected. NOTE: this block is not exercised end-to-end in the
+# sandbox; mechanics verified separately on a test node (see docs/amneziawg.md).
+ARG INCLUDE_AMNEZIAWG=false
+RUN if [ "${INCLUDE_AMNEZIAWG}" = "1" ] || [ "${INCLUDE_AMNEZIAWG}" = "true" ]; then \
+      apk add --no-cache go git make gcc musl-dev linux-headers bash iproute2 && \
+      GOBIN=/usr/local/bin GOTOOLCHAIN=local go install github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261116 && \
+      git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools /tmp/amneziawg-tools && \
+      make -C /tmp/amneziawg-tools/src && \
+      cp /tmp/amneziawg-tools/src/wg /usr/local/bin/awg && \
+      cp /tmp/amneziawg-tools/src/wg-quick/linux.bash /usr/local/bin/amneziawg-quick && \
+      chmod +x /usr/local/bin/awg /usr/local/bin/amneziawg-quick /usr/local/bin/amneziawg-go && \
+      rm -rf /tmp/amneziawg-tools; \
+    fi
+ENV AMNEZIAWG_BIN=/usr/local/bin/amneziawg-go \
+    AMNEZIAWG_QUICK_BIN=amneziawg-quick \
+    AMNEZIAWG_TOOLS_BIN=awg \
+    AMNEZIAWG_CONFIG_PATH=/etc/amneziawg/awg0.conf \
+    AMNEZIAWG_SERVICE=amneziawg \
+    AMNEZIAWG_IFACE=awg0
+
 ARG AGENT_VERSION=
 ENV AGENT_VERSION=${AGENT_VERSION}
 

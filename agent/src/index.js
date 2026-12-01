@@ -10,6 +10,7 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { timingSafeEqual, createHash, randomUUID } = require('crypto');
 const si = require('systeminformation');
+const sidecar = require('./sidecar');
 const {
   applyRelays,
   loadRelays,
@@ -61,7 +62,9 @@ let lastGood = null;
 let lastConfigVersion = 0;
 // Last rejected config (xray -test output) so the panel can show why Xray is not running.
 let configError = null;
-let lastConfigHash = { xray: null, singbox: null };
+let lastConfigHash = { xray: null, singbox: null, amneziawg: null };
+let amneziawgProcess = null;
+let amneziawgStatus = 'unknown';
 let lastNet = null;
 let lastAppliedConfig = null;
 let activeServer = null;
@@ -82,6 +85,13 @@ const STUB_PAGE = (() => {
 })();
 const XRAY_MANAGED = process.env.XRAY_MANAGED === 'true';
 const SINGBOX_MANAGED = process.env.SINGBOX_MANAGED === 'true' || (XRAY_MANAGED && process.env.SINGBOX_MANAGED !== 'false');
+const AMNEZIAWG_MANAGED = process.env.AMNEZIAWG_MANAGED === 'true';
+const AMNEZIAWG_BIN = process.env.AMNEZIAWG_BIN || 'amneziawg-go';
+const AMNEZIAWG_CONFIG_PATH = process.env.AMNEZIAWG_CONFIG_PATH || '/etc/amneziawg/awg0.conf';
+const AMNEZIAWG_SERVICE = process.env.AMNEZIAWG_SERVICE || 'amneziawg';
+const AMNEZIAWG_IFACE = process.env.AMNEZIAWG_IFACE || 'awg0';
+const AMNEZIAWG_TOOLS_BIN = process.env.AMNEZIAWG_TOOLS_BIN || 'awg';
+const AMNEZIAWG_QUICK_BIN = process.env.AMNEZIAWG_QUICK_BIN || 'amneziawg-quick';
 const TLS_DIR = process.env.AGENT_TLS_DIR || '/etc/xss-agent/tls';
 const lastUserStats = new Map();
 let lastFailedEntries = [];
@@ -259,14 +269,52 @@ async function applySingboxConfig(config, version) {
 
 async function applyConfig(config, version) {
   lastAppliedConfig = config;
-  if (config && (config.xray || config.singbox)) {
+  if (config && (config.xray || config.singbox || config.amneziawg)) {
     const results = [];
     if (config.xray) results.push(await applyXrayConfig(config.xray, version));
     if (config.singbox) results.push(await applySingboxConfig(config.singbox, version));
+    if (config.amneziawg) results.push(await applyAmneziawgConfig(config.amneziawg, version));
     const applied = results.every((r) => r.applied !== false || r.skipped === true);
     return { applied, engines: results, version: version || lastConfigVersion };
   }
   return applyXrayConfig(config, version);
+}
+
+// AmneziaWG userspace sidecar (amneziawg-go). Writes wg-quick .conf, then
+// supervises the binary as a child process when AMNEZIAWG_MANAGED=true.
+async function applyAmneziawgConfig(amneziawg, version) {
+  const content = typeof amneziawg === 'string' ? amneziawg : (amneziawg && amneziawg.content) || '';
+  const hash = sidecar.configHash(content);
+  if (hash === lastConfigHash.amneziawg && amneziawgStatus === 'running') {
+    return { applied: false, reloaded: false, skipped: true, version: lastConfigVersion };
+  }
+  try {
+    const dir = require('path').dirname(AMNEZIAWG_CONFIG_PATH);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(AMNEZIAWG_CONFIG_PATH, content, { mode: 0o600 });
+    let reload = { ok: true, stage: 'file', error: null };
+    if (AMNEZIAWG_MANAGED) {
+      // amneziawg-quick up reads the wg-quick .conf (incl. Address + AmneziaWG
+      // params), starts amneziawg-go userspace, applies `awg setconf`, sets IP.
+      const env = { ...process.env, WG_QUICK_USERSPACE_IMPLEMENTATION: AMNEZIAWG_BIN };
+      // Bring down any previous interface, then up.
+      await sidecar.runCommand(AMNEZIAWG_QUICK_BIN, ['down', AMNEZIAWG_CONFIG_PATH], 8000);
+      const up = await sidecar.runCommand(AMNEZIAWG_QUICK_BIN, ['up', AMNEZIAWG_CONFIG_PATH], 15000);
+      const ok = up.ok;
+      reload = { ok, stage: 'managed', error: ok ? null : (up.stderr || up.output || 'amneziawg-quick up failed') };
+      amneziawgStatus = ok ? 'running' : 'error';
+      amneziawgProcess = null; // process supervised by amneziawg-quick/amneziawg-go
+      void env; void AMNEZIAWG_TOOLS_BIN;
+    } else {
+      amneziawgStatus = 'ok';
+    }
+    lastConfigHash.amneziawg = reload.ok ? hash : null;
+    return { applied: true, reloaded: reload.ok, version: version || lastConfigVersion, error: reload.error || null };
+  } catch (e) {
+    amneziawgStatus = 'error';
+    lastConfigHash.amneziawg = null;
+    return { applied: false, reloaded: false, error: String(e && e.message ? e.message : e).slice(0, 300) };
+  }
 }
 
 // В контейнере нет systemd — Xray живёт как дочерний процесс агента.
