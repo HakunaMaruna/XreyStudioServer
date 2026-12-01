@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright (C) 2026 HakunaMaruna
-
 # ============================================================================
 # XreyStudioServer — добавление ноды Xray по SSH.
 #
@@ -25,9 +22,8 @@
 #   ./scripts/add-node.sh --host 203.0.113.10 --panel-url https://panel.example.com \
 #     --node-id 6f1c… --token "$AGENT_TOKEN"
 #
-# Требования: bash, ssh (ключ или ssh-agent, вход без пароля), curl, а также
-# jq или python3 (разбор JSON-ответов панели); на удалённом хосте — git,
-# docker + docker compose v2.
+# Требования: bash, ssh (ключ или ssh-agent, вход без пароля), curl; на
+# удалённом хосте — git, docker + docker compose v2.
 # ============================================================================
 set -euo pipefail
 
@@ -135,9 +131,6 @@ case "$WAIT_SECONDS" in ''|*[!0-9]*) die "--wait должен быть числ�
 if [ "$DRY_RUN" -eq 0 ]; then
   command -v ssh >/dev/null 2>&1 || die "не найден ssh"
   command -v curl >/dev/null 2>&1 || die "не найден curl"
-  # Ответы панели разбираются jq или python3 (см. json_field); в dry-run разбора нет.
-  command -v jq >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 \
-    || die "нужен jq или python3 для разбора JSON-ответов панели"
 else
   command -v ssh >/dev/null 2>&1 || warn "ssh не найден — это нормально для --dry-run"
   command -v curl >/dev/null 2>&1 || warn "curl не найден — это нормально для --dry-run"
@@ -159,14 +152,17 @@ show_cmd() {
   printf '  \033[33m[dry-run]\033[0m %s\n' "$1"
 }
 
-# Достаём значение поля из JSON-ответа панели: jq или python3 (проверены при старте).
-# Возвращает пустую строку, если ключа нет или JSON не разобрался.
+# Достаём поле из JSON-ответа панели.
+# Порядок: jq → python3 → node → sed. Первые три разбирают JSON по-настоящему
+# (экранирование, вложенность, пустые значения), sed остаётся подстраховкой
+# для хостов, где нет ничего из перечисленного. Функция не падает и не шумит
+# в stderr: если разобрать не удалось, она вернёт пустую строку.
 json_field() {
-  local json="$1" key="$2"
+  local json="$1" key="$2" out=""
   if command -v jq >/dev/null 2>&1; then
-    printf '%s' "$json" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null || true
+    out="$(printf '%s' "$json" | jq -r --arg k "$key" '.[$k] // empty' 2>/dev/null || true)"
   elif command -v python3 >/dev/null 2>&1; then
-    printf '%s' "$json" | python3 -c '
+    out="$(printf '%s' "$json" | python3 -c '
 import json, sys
 try:
     value = json.load(sys.stdin).get(sys.argv[1])
@@ -174,9 +170,29 @@ except Exception:
     sys.exit(0)
 if value is None:
     sys.exit(0)
-print("true" if value is True else "false" if value is False else value)
-' "$key" 2>/dev/null || true
+if value is True:
+    print("true")
+elif value is False:
+    print("false")
+else:
+    print(value)
+' "$key" 2>/dev/null || true)"
+  elif command -v node >/dev/null 2>&1; then
+    out="$(printf '%s' "$json" | node -e '
+let raw = "";
+process.stdin.on("data", (d) => { raw += d; });
+process.stdin.on("end", () => {
+  try {
+    const v = JSON.parse(raw)[process.argv[1]];
+    if (v !== undefined && v !== null) process.stdout.write(String(v));
+  } catch (e) {}
+});
+' "$key" 2>/dev/null || true)"
+  else
+    # Последнее средство: строковое значение по ключу.
+    out="$(printf '%s' "$json" | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n1)"
   fi
+  printf '%s' "$out"
 }
 
 # ---------- создание ноды в панели ----------
