@@ -33,6 +33,53 @@ export default function GeodataPage() {
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
 
+  // Модалка «Создать правило из категории»
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [applyCategory, setApplyCategory] = useState<Category | null>(null);
+  const [applyOutbound, setApplyOutbound] = useState<'direct' | 'blocked'>('direct');
+  const [applyBusy, setApplyBusy] = useState(false);
+
+  const createRule = (cat: Category) => {
+    setApplyCategory(cat);
+    setApplyOutbound('direct');
+    setApplyOpen(true);
+  };
+
+  const applyRule = async () => {
+    if (!applyCategory) return;
+    setApplyBusy(true);
+    try {
+      const payload: Record<string, unknown> = { type: 'field' };
+      const key = applyCategory.type === 'geoip' ? 'ip' : 'domain';
+      payload[key] = [`${applyCategory.type}:${applyCategory.code}`];
+      payload.outboundTag = applyOutbound;
+      const name = `${applyCategory.type}:${applyCategory.code} → ${applyOutbound}`;
+      await api.post('/api/rules', {
+        name,
+        type: 'field',
+        payload,
+        note: applyCategory.description || undefined,
+        enabled: true,
+      });
+      setApplyOpen(false);
+      setApplyCategory(null);
+      setNotice(`${t.ruleCreated}: ${name}`);
+    } catch (e: any) {
+      setApplyOpen(false);
+      setError(e.message || t.ruleCreateFailed);
+    } finally {
+      setApplyBusy(false);
+    }
+  };
+
+  const applyPreview = applyCategory
+    ? {
+        type: 'field',
+        [applyCategory.type === 'geoip' ? 'ip' : 'domain']: [`${applyCategory.type}:${applyCategory.code}`],
+        outboundTag: applyOutbound,
+      }
+    : null;
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -120,10 +167,11 @@ export default function GeodataPage() {
       },
       { accessorKey: 'enabled', header: t.enabled, size: 90, meta: { noTruncate: true, align: 'center' }, cell: ({ row }) => <Toggle checked={row.original.enabled} onChange={() => toggle(row.original)} ariaLabel={`${t.enabled}: ${row.original.type}:${row.original.code}`} /> },
       {
-        id: 'actions', header: t.actions, enableSorting: false, size: 96, meta: { noTruncate: true, align: 'right' },
+        id: 'actions', header: t.actions, enableSorting: false, size: 132, meta: { noTruncate: true, align: 'right' },
         cell: ({ row }) => (
           <div className="flex items-center gap-1">
             <IconButton icon="copy" label={t.copyRule} onClick={() => copyRule(row.original.type, row.original.code)} />
+            <IconButton icon="route" label={t.createRule} onClick={() => createRule(row.original)} />
             {row.original.source === 'custom' && <IconButton icon="trash" label={t.delete} tone="danger" onClick={() => remove(row.original)} />}
           </div>
         ),
@@ -185,6 +233,44 @@ export default function GeodataPage() {
           <Field label={t.description}><input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="field" /></Field>
           <Toggle checked={form.enabled} onChange={(v) => setForm({ ...form, enabled: v })} label={t.enabled} />
         </form>
+      </Modal>
+
+      <Modal
+        open={applyOpen}
+        onClose={() => { setApplyOpen(false); setApplyCategory(null); }}
+        title={t.createRule}
+        subtitle={applyCategory ? `${applyCategory.type}:${applyCategory.code}` : undefined}
+        icon={<Icon name="route" size={16} />}
+        footer={
+          <>
+            <Button onClick={() => { setApplyOpen(false); setApplyCategory(null); }}>{t.cancel}</Button>
+            <Button variant="primary" icon="check" loading={applyBusy} onClick={applyRule}>{t.save}</Button>
+          </>
+        }
+      >
+        {applyCategory && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-line bg-surface-2 p-3">
+              <p className="text-sm font-medium text-fg">{applyCategory.name}</p>
+              <code className="mono block text-xs text-subtle">{applyCategory.type}:{applyCategory.code}</code>
+              {applyCategory.description && <p className="mt-1 text-xs text-muted">{applyCategory.description}</p>}
+            </div>
+            <Field label={t.outbound}>
+              <select
+                value={applyOutbound}
+                onChange={(e) => setApplyOutbound(e.target.value as 'direct' | 'blocked')}
+                className="field"
+              >
+                <option value="direct">direct — {t.outboundDirectHint}</option>
+                <option value="blocked">blocked — {t.outboundBlockedHint}</option>
+              </select>
+            </Field>
+            <div className="rounded-lg border border-line bg-surface-2 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-subtle mb-1">{t.rulePreview}</p>
+              <pre className="mono text-xs text-muted whitespace-pre-wrap">{JSON.stringify(applyPreview, null, 2)}</pre>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );
