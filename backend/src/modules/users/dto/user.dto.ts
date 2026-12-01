@@ -23,7 +23,10 @@ export class CreateUserDto {
   @Matches(/^[0-9]{5,12}$/, { message: 'telegramId must contain 5-12 digits' })
   telegramId?: string;
 
-  @IsEmail({}, { message: 'Укажите корректный email' })
+  // Email is optional: a plain client name (e.g. "Иван" or "Incy") is also valid.
+  @Matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$|^[A-Za-z0-9А-Яа-яЁё _-]{3,120}$/, {
+    message: 'Укажите email или имя клиента (от 3 символов)',
+  })
   email: string;
 
   // Пароль нужен только для входа в панель; VPN-клиент работает по ссылке подписки.
