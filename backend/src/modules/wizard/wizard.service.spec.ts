@@ -40,7 +40,10 @@ describe('WizardService', () => {
         findUnique: jest.fn(async ({ where }: any) => ({ installId: where.installId, status: 'success', stage: 'done', progress: 100, userId: 'u', logs: [] })),
       },
       nodeInstallLog: { create: jest.fn(async ({ data }: any) => data) },
-      inbound: { create: jest.fn(async ({ data }: any) => ({ id: 'inbound-1', ...data })) },
+      inbound: {
+        create: jest.fn(async ({ data }: any) => ({ id: 'inbound-1', ...data })),
+        findUnique: jest.fn(async () => null),
+      },
       nodeDomain: { findFirst: jest.fn(async () => null) },
       node: {
         findUnique: jest.fn(async () => ({ id: 'node-1', name: 'msk-01', address: '203.0.113.10', organizationId: 'org-1', location: null })),
@@ -144,6 +147,29 @@ describe('WizardService', () => {
     );
     expect(result).toMatchObject({ nodeId: 'node-1', fqdn: 'abc123.node.h2onetwork.pro', revision: 3, certificateIssued: true });
     expect(result).not.toHaveProperty('agentToken');
+  });
+
+  it('names the created connection after the node name, not "wizard"', async () => {
+    await service().create({ ...baseDto, nodeName: 'Хельсинки-1' } as any, user);
+    const data = prisma.inbound.create.mock.calls[0][0].data;
+    expect(data.tag).toBe('Хельсинки-1');
+    expect(data.tag.startsWith('wizard')).toBe(false);
+    expect(provision.provision).toHaveBeenCalledWith(expect.objectContaining({ name: 'Хельсинки-1' }), user, expect.any(Function));
+  });
+
+  it('appends a numeric suffix when the connection name is already taken', async () => {
+    prisma.inbound.findUnique
+      .mockResolvedValueOnce({ id: 'existing' }) // base tag taken
+      .mockResolvedValueOnce(null); // base-2 free
+    await service().create({ ...baseDto, nodeName: 'msk' } as any, user);
+    expect(prisma.inbound.create.mock.calls[0][0].data.tag).toBe('msk-2');
+  });
+
+  it('uses the same location-label fallback for node name and connection name when no name is given', async () => {
+    await service().create({ ...baseDto } as any, user); // no nodeName
+    const data = prisma.inbound.create.mock.calls[0][0].data;
+    expect(data.tag).toBe('ru-abc123');
+    expect(provision.provision).toHaveBeenCalledWith(expect.objectContaining({ name: 'ru-abc123' }), user, expect.any(Function));
   });
 
   it('skips custom-domain verification and certificate when not requested', async () => {

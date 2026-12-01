@@ -39,6 +39,19 @@ export class WizardService {
     };
   }
 
+  /**
+   * Inbound `tag` is the user-facing connection name and is globally unique.
+   * Keep the node's name; on a duplicate append `-2`, `-3`, … instead of failing.
+   */
+  private async uniqueInboundTag(base: string): Promise<string> {
+    const root = (base ?? '').trim() || 'node';
+    let tag = root;
+    for (let n = 2; await this.prisma.inbound.findUnique({ where: { tag }, select: { id: true } }); n += 1) {
+      tag = `${root}-${n}`;
+    }
+    return tag;
+  }
+
   /** Xray x25519 keys are raw 32 bytes encoded as base64url, same as `xray x25519`. */
   private realityKeys() {
     const { publicKey, privateKey } = generateKeyPairSync('x25519');
@@ -223,10 +236,13 @@ export class WizardService {
     }
     let provisioned: any;
     await report('ssh', 'Starting SSH provisioning…', 28);
+    // The created connection inherits the node's name so it is clear which node
+    // a connection belongs to. Same `nodeName` and fallback as for `Node.name`.
+    const nodeName = dto.nodeName || `${dto.location.toLowerCase()}-${domain.label.slice(0, 6)}`;
     try {
       provisioned = await this.provision.provision(
         {
-          name: dto.nodeName || `${dto.location.toLowerCase()}-${domain.label.slice(0, 6)}`,
+          name: nodeName,
           host: dto.host,
           port: dto.sshPort || 22,
           username: dto.sshUser || 'root',
@@ -288,7 +304,7 @@ export class WizardService {
     const decoyPort = Number(process.env.WIZARD_DECOY_PORT || 8443);
     const inbound = await this.prisma.inbound.create({
       data: {
-        tag: `wizard-${domain.label}`,
+        tag: await this.uniqueInboundTag(nodeName),
         nodeId: provisioned.nodeId,
         protocol: 'vless',
         transport: 'tcp',
