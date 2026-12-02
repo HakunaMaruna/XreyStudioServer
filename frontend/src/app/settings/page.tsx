@@ -383,7 +383,7 @@ export default function SettingsPage() {
         intervalHours: backup.intervalHours,
         retention: backup.retention,
       });
-      if (result.cron !== undefined) setBackup((prev) => ({ ...prev, ...result }));
+      if (result.enabled !== undefined) setBackup((prev) => ({ ...prev, ...result }));
       setHubError('');
       setHubSaved(true);
       window.setTimeout(() => setHubSaved(false), 2000);
