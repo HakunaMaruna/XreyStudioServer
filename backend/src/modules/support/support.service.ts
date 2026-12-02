@@ -208,7 +208,8 @@ export class SupportService {
       entityId: grant.id,
       metadata: { ticketId, name: dto.name.trim(), ttlHours, expiresAt: grant.expiresAt.toISOString() },
     });
-    return { grant: { ...grant, tokenHash: undefined, token }, token };
+    const { tokenHash: _th, ...grantSafe } = grant as any;
+    return { grant: { ...grantSafe, token }, token };
   }
 
   async revokeGrant(actor: AuthUser, ticketId: string, grantId: string) {
