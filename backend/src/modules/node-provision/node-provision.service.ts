@@ -269,8 +269,8 @@ export class NodeProvisionService {
             reject(new BadRequestException('Remote SFTP is unavailable'));
             return;
           }
-          const stream = sftp.createWriteStream(`${REMOTE_DIR}/.env`, { flags: 'w', mode: 0o600 });
-          stream.once('error', () => reject(new BadRequestException('Failed to write remote .env')));
+          const stream = sftp.createWriteStream(`${REMOTE_DIR}/.agent.env`, { flags: 'w', mode: 0o600 });
+          stream.once('error', () => reject(new BadRequestException('Failed to write remote .agent.env')));
           stream.once('close', () => resolve());
           stream.end(content, 'utf8');
         });
@@ -282,13 +282,13 @@ export class NodeProvisionService {
       conn.sftp((err, sftp) => {
         if (err) { reject(new BadRequestException('Remote SFTP is unavailable')); return; }
         const stream = sftp.createWriteStream(tmp, { flags: 'w', mode: 0o600 });
-        stream.once('error', () => reject(new BadRequestException('Failed to write remote .env')));
+        stream.once('error', () => reject(new BadRequestException('Failed to write remote .agent.env')));
         stream.once('close', () => resolve());
         stream.end(content, 'utf8');
       });
     });
-    const move = await this.runRemoteCommand(conn, `install -m 600 -o root -g root ${tmp} ${REMOTE_DIR}/.env && rm -f ${tmp}`);
-    if (move.code !== 0) throw new BadRequestException('Failed to install remote .env');
+    const move = await this.runRemoteCommand(conn, `install -m 600 -o root -g root ${tmp} ${REMOTE_DIR}/.agent.env && rm -f ${tmp}`);
+    if (move.code !== 0) throw new BadRequestException('Failed to install remote .agent.env');
   }
 
   private async emit(progress: ProvisionProgress | undefined, stage: string, message: string, level = 'info') {
@@ -363,7 +363,7 @@ export class NodeProvisionService {
 
       const envContent =
         `NODE_ID=${node.id}\nAGENT_TOKEN=${agentToken}\nPANEL_URL=${panelUrl}\nXRAY_MANAGED=true\n`;
-      await this.emit(progress, 'env', 'Writing agent configuration (.env)…');
+      await this.emit(progress, 'env', 'Writing agent configuration (.agent.env)…');
       await this.writeEnv(conn, envContent, dto);
       await this.emit(progress, 'env', 'Agent configuration written');
 
