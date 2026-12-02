@@ -211,7 +211,7 @@ export default function SupportPage() {
                       <div className={cn('max-w-[85%] rounded-lg px-3 py-2 text-xs', mine ? 'bg-brand/15 text-fg' : 'bg-panel-2 text-fg', m.internal && 'border border-warning/40 bg-warning/10')}>
                         <div className="mb-1 flex items-center gap-2 text-[10px] text-muted">
                           <span className="font-medium">{m.authorLabel || m.authorType}</span>
-                          {m.internal && <span className="text-warning">внутренняя</span>}
+                          {m.internal && <span className="text-warning">{t.supportInternal}</span>}
                           <span>{new Date(m.createdAt).toLocaleString()}</span>
                         </div>
                         <div className="whitespace-pre-wrap">{m.body}</div>
