@@ -441,6 +441,9 @@ export class ConfigGeneratorService {
       policy: {
         levels: {
           '0': {
+            // Keep the client handshake window sane (4s) — a widened value
+            // (60s) was applied to generated configs and caused client-side
+            // connection checks to hang/timeout on affected nodes.
             handshake: 4,
             connIdle: 300,
             uplinkOnly: 2,
