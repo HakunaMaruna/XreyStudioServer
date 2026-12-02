@@ -30,6 +30,7 @@ export default function SupportPage() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [text, setText] = useState('');
+  const [internal, setInternal] = useState(false);
   const [subject, setSubject] = useState('');
   const [newMsg, setNewMsg] = useState('');
   const [error, setError] = useState('');
@@ -99,8 +100,9 @@ export default function SupportPage() {
     if (!selected || !text.trim()) return;
     setBusy(true); setError('');
     try {
-      await api.post(`/api/support/tickets/${selected}/messages`, { text: text.trim() });
+      await api.post(`/api/support/tickets/${selected}/messages`, { text: text.trim(), internal: isMaster ? internal : false });
       setText('');
+      setInternal(false);
       await loadThread(selected);
       await loadTickets();
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
@@ -223,7 +225,10 @@ export default function SupportPage() {
                 <div className="border-t border-line p-3">
                   <div className="flex items-end gap-2">
                     <textarea className="field min-h-[72px] flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={`${t.supportMessage}... (Ctrl+Enter)`} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
-                    <Button variant="primary" loading={busy} onClick={() => void send()} disabled={!text.trim()}>{t.supportSend}</Button>
+                    <div className="flex flex-col gap-2">
+                      {isMaster && <label className="flex items-center gap-1 text-[11px] text-muted"><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />{t.supportInternal}</label>}
+                      <Button variant="primary" loading={busy} onClick={() => void send()} disabled={!text.trim()}>{t.supportSend}</Button>
+                    </div>
                   </div>
                 </div>
               )}
