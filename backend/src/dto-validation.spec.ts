@@ -3,6 +3,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import { UpdateBalancerDto } from './modules/balancers/dto/balancer.dto';
 import { AddDeviceDto, BindDeviceDto } from './modules/devices/dto/device.dto';
 import { CreateNodeDto, UpdateNodeDto } from './modules/nodes/dto/node.dto';
 import { CreateSquadDto, SquadMembersDto, UpdateSquadDto } from './modules/squads/dto/squad.dto';
@@ -17,6 +18,12 @@ function errors(dto: new () => object, value: unknown) {
 }
 
 describe('DTO validation for user-supplied payloads', () => {
+  it('allows a balancer toggle without resending members', () => {
+    expect(errors(UpdateBalancerDto, { enabled: false })).toHaveLength(0);
+    expect(errors(UpdateBalancerDto, { members: [{ protocol: 'vless' }] })).toHaveLength(0);
+    expect(errors(UpdateBalancerDto, { members: [{ protocol: 'invalid' }] })).toHaveLength(1);
+  });
+
   it('rejects malformed device bindings', () => {
     expect(errors(AddDeviceDto, { userId: 'not-a-uuid', hwid: 'abc' })).toHaveLength(1);
     expect(errors(AddDeviceDto, { userId: 'eb07edf8-5fdd-450d-8a28-276cf0064ee5', hwid: '  ' })).toHaveLength(1);
