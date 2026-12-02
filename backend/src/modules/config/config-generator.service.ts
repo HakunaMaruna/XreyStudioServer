@@ -610,24 +610,22 @@ export class ConfigGeneratorService {
         data: { lastError: null },
       }),
     ]);
-    try {
-      await this.notifications.emit(
-        NotificationEvent.CONFIG_APPLIED,
-        {
-          text: `🟢 Config revision <b>v${revision.version}</b> applied on <b>${node.name}</b>`,
-          plainText: `Config revision v${revision.version} applied on ${node.name}`,
-          subject: `XSS: config v${revision.version} applied`,
-          webhook: {
-            event: NotificationEvent.CONFIG_APPLIED,
-            node: { id: node.id, name: node.name },
-            revision: { id: revision.id, version: revision.version },
-          },
+    void this.notifications.emit(
+      NotificationEvent.CONFIG_APPLIED,
+      {
+        text: `🟢 Config revision <b>v${revision.version}</b> applied on <b>${node.name}</b>`,
+        plainText: `Config revision v${revision.version} applied on ${node.name}`,
+        subject: `XSS: config v${revision.version} applied`,
+        webhook: {
+          event: NotificationEvent.CONFIG_APPLIED,
+          node: { id: node.id, name: node.name },
+          revision: { id: revision.id, version: revision.version },
         },
-        node.organizationId,
-      );
-    } catch (e) {
+      },
+      node.organizationId,
+    ).catch((e) => {
       this.logger.error(`Failed to emit CONFIG_APPLIED for ${node.id}`, e as Error);
-    }
+    });
     return { applied: true, revisionId: revision.id, version: revision.version, agent: result };
   }
 
