@@ -84,10 +84,10 @@ type NotificationPolicy = {
 
 type BackupSettings = {
   enabled: boolean;
-  cron: string;
-  retentionDays: number;
-  lastRun: string | null;
-  lastStatus: string | null;
+  intervalHours: number;
+  retention: number;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
 };
 
 type ChannelStatus = Record<string, boolean>;
@@ -120,10 +120,10 @@ const DEFAULT_POLICY: NotificationPolicy = {
 
 const DEFAULT_BACKUP: BackupSettings = {
   enabled: false,
-  cron: '0 3 * * *',
-  retentionDays: 14,
-  lastRun: null,
-  lastStatus: null,
+  intervalHours: 24,
+  retention: 7,
+  lastRunAt: null,
+  nextRunAt: null,
 };
 
 const DEFAULT_SNAPSHOT_POLICY: SnapshotPolicy = {
@@ -251,7 +251,7 @@ export default function SettingsPage() {
         }
         setReportIntervalMs(Number(notificationData.values?.TELEGRAM_REPORT_INTERVAL_MS || 86_400_000));
         setNodeDigestMs(Number(notificationData.values?.NODE_DIGEST_INTERVAL_MS || 21_600_000));
-        if (backupData.cron !== undefined) {
+        if (backupData.enabled !== undefined) {
           setBackup({ ...DEFAULT_BACKUP, ...backupData });
         }
         setChannels(channelData || {});
@@ -380,8 +380,8 @@ export default function SettingsPage() {
     try {
       const result = await api.patch<Partial<BackupSettings>>('/api/backups/settings', {
         enabled: backup.enabled,
-        cron: backup.cron,
-        retentionDays: backup.retentionDays,
+        intervalHours: backup.intervalHours,
+        retention: backup.retention,
       });
       if (result.cron !== undefined) setBackup((prev) => ({ ...prev, ...result }));
       setHubError('');
@@ -698,31 +698,39 @@ export default function SettingsPage() {
                   onChange={(value) => setBackup((prev) => ({ ...prev, enabled: value }))}
                   label={t.backupEnabled}
                 />
-                <Field label={t.backupCron} hint="0 3 * * *">
-                  <input
-                    className="field"
-                    value={backup.cron}
-                    onChange={(event) => setBackup((prev) => ({ ...prev, cron: event.target.value }))}
-                  />
-                </Field>
-                <Field label={t.backupRetentionDays}>
+                <Field label={t.intervalHours}>
                   <input
                     className="field"
                     type="number"
                     min={1}
-                    max={365}
-                    value={backup.retentionDays}
+                    max={720}
+                    value={backup.intervalHours}
                     onChange={(event) =>
                       setBackup((prev) => ({
                         ...prev,
-                        retentionDays: Math.max(1, Math.min(365, Number(event.target.value) || 1)),
+                        intervalHours: Math.max(1, Math.min(720, Number(event.target.value) || 1)),
+                      }))
+                    }
+                  />
+                </Field>
+                <Field label={t.retention}>
+                  <input
+                    className="field"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={backup.retention}
+                    onChange={(event) =>
+                      setBackup((prev) => ({
+                        ...prev,
+                        retention: Math.max(1, Math.min(100, Number(event.target.value) || 1)),
                       }))
                     }
                   />
                 </Field>
                 <div className="flex items-center gap-2 text-xs text-muted">
-                  {t.lastBackup}: {backup.lastRun ? new Date(backup.lastRun).toLocaleString() : t.never}
-                  {backup.lastStatus ? ` · ${backup.lastStatus}` : ''}
+                  {t.lastBackup}: {backup.lastRunAt ? new Date(backup.lastRunAt).toLocaleString() : t.never}
+                  {backup.nextRunAt ? ` · ${t.nextRun || 'Next'}: ${new Date(backup.nextRunAt).toLocaleString()}` : ''}
                 </div>
                 <Button onClick={saveBackupSettings} disabled={savingHub} className="w-full sm:w-auto">
                   <Icon name="check" size={14} /> {t.saveSettings}
