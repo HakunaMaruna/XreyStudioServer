@@ -12,7 +12,11 @@ const fs = require('fs');
 const TOKEN = process.env.UPDATER_TOKEN || '';
 const PORT = Number(process.env.PORT || 7070);
 const WORKSPACE = process.env.WORKSPACE_DIR || '/workspace';
-const COMPOSE_FILE = process.env.COMPOSE_FILE_PATH || `${WORKSPACE}/docker-compose.yml`;
+// Single compose file or `:`/`;`-separated list (e.g. control + cluster overlay).
+const COMPOSE_FILES = (process.env.COMPOSE_FILE_PATH || process.env.COMPOSE_FILE || `${WORKSPACE}/docker-compose.yml`)
+  .split(/[;:]/)
+  .map((part) => part.trim())
+  .filter(Boolean);
 const LOG_LIMIT = 64 * 1024;
 
 let project = '';
@@ -86,7 +90,7 @@ async function updateCommand(targetVersion) {
   const name = await composeProject();
   const compose = [...composeCmd];
   if (name) compose.push('-p', name);
-  compose.push('-f', COMPOSE_FILE);
+  for (const file of COMPOSE_FILES) compose.push('-f', file);
   const composeString = compose.map(shellQuote).join(' ');
   return [
     `cd ${shellQuote(WORKSPACE)}`,
@@ -193,8 +197,10 @@ if (!TOKEN) {
   console.error('UPDATER_TOKEN is required');
   process.exit(1);
 }
-if (!fs.existsSync(COMPOSE_FILE)) {
-  console.warn(`compose file not found at ${COMPOSE_FILE}`);
+for (const file of COMPOSE_FILES) {
+  if (!fs.existsSync(file)) {
+    console.warn(`compose file not found at ${file}`);
+  }
 }
 detectCompose().then(() =>
   composeProject().then((name) => {

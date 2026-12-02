@@ -90,8 +90,9 @@ services:
       PANEL_MODE: control
       SSH_PROVISION_ENABLED: ${SSH_PROVISION_ENABLED:-false}
       ALLOW_HTTP_AGENT_URLS: ${ALLOW_HTTP_AGENT_URLS:-false}
-      # CONTROL has no updater sidecar; avoid probing a nonexistent internal host.
-      UPDATER_URL: ""
+      # Updater sidecar (profile "updater"); empty UPDATER_TOKEN keeps apply.mode=manual.
+      UPDATER_URL: ${UPDATER_URL:-http://updater:7070}
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
       DATABASE_URL: postgres://${POSTGRES_USER:-xss}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-xss}
       REDIS_URL: redis://redis:6379
       BACKUP_DIR: /app/backups
@@ -167,6 +168,24 @@ services:
       - "2053:2053/tcp"
       - "2053:2053/udp"
       - "2054:2054/tcp"
+    restart: unless-stopped
+
+  # Optional self-update sidecar. Enable with `--profile updater`. Needs a non-empty
+  # UPDATER_TOKEN in .env; otherwise the panel stays in apply.mode=manual.
+  updater:
+    build: ./updater
+    profiles: ["updater"]
+    environment:
+      UPDATER_TOKEN: ${UPDATER_TOKEN:-}
+      WORKSPACE_DIR: /workspace
+      # Single file or `:`/`;`-separated list. CONTROL + cluster overlay on clustered installs.
+      COMPOSE_FILE_PATH: ${COMPOSE_FILE_PATH:-/workspace/docker-compose.control.yml}
+      GIT_TERMINAL_PROMPT: "0"
+    volumes:
+      - .:/workspace
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Optional read-only git auth for private HTTPS remotes. Host file must exist.
+      - ${GIT_CREDENTIALS_FILE:-${HOME}/.git-credentials}:/root/.git-credentials:ro
     restart: unless-stopped
 
   caddy:

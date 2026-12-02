@@ -122,8 +122,16 @@ make update      # вернуться на ветку, git pull, build, up -d
   дашборда/настроек и по кнопке, результат кэшируется на `UPDATE_CHECK_TTL_SECONDS`.
 - Updater обновляет только backend, frontend и agent. Изменения в `docker-compose.yml`
   (новые сервисы, тома) применяйте вручную через `make update`.
-- В режиме `control` (`docker-compose.control.yml`) сервиса `updater` нет — обновляйте вручную;
-  перед `POST /api/updates/apply` автоматически создаётся снапшот (`autoBeforeUpdates`).
+- В режиме `control` (`docker-compose.control.yml`) сервис `updater` добавлен за профилем `updater`
+  (не запускается по умолчанию): `docker compose --profile updater up -d`, нужен непустой `UPDATER_TOKEN`.
+  При нечистом рабочем дереве `git status --porcelain` updater откажется обновляться.
+  `COMPOSE_FILE_PATH` может содержать список файлов (`:`/`;`); для кластера на `msc`:
+  `/workspace/docker-compose.control.yml:/workspace/docker-compose.cluster.yml`, `WORKSPACE_DIR=/workspace`.
+  Если сайдкар не запущен, `apply.mode = manual`. `UPDATER_URL` по умолчанию `http://updater:7070`.
+  Для приватного HTTPS-репозитория опционально `GIT_CREDENTIALS_FILE` (read-only монтируется в контейнер;
+  секреты не коммитятся). `updater` внутри использует обычный `docker compose up -d`, не rolling-скрипт;
+  на кластере для безопасности лучше rolling-деплой `scripts/deploy-control-rolling.sh`.
+  Перед `POST /api/updates/apply` автоматически создаётся снапшот (`autoBeforeUpdates`).
 - Откат панели — `git checkout <предыдущий тег> && docker compose build && docker compose up -d`
   на сервере (без `git pull`: он вернул бы ветку на последнюю версию) или
   `POST /api/updates/apply` с `{"targetVersion": "<тег>"}`.
