@@ -477,7 +477,7 @@ export class ChainsService {
     };
   }
 
-  async subscriptionServers(userId: string, organizationId?: string | null, squadId?: string | null, name = 'Chain'): Promise<ChainServer[]> {
+  async subscriptionServers(userId: string, organizationId?: string | null, squadId?: string | null, name?: string): Promise<ChainServer[]> {
     const binding = await this.bindingForUser(userId, organizationId, squadId);
     if (!binding) return [];
     const chain = await this.prisma.proxyChain.findUnique({
@@ -495,7 +495,7 @@ export class ChainsService {
         shortId: primary.shortId || '',
         sni: primary.sni || '',
         flow: 'xtls-rprx-vision',
-      name: `${name} · ${primary.node?.name || 'exit'}`,
+      name: name || chain.name || 'Chain',
     }] : [];
   }
 
