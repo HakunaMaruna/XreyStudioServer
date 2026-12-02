@@ -45,7 +45,7 @@ type AgentForm = {
   targetVersion: string;
 };
 type AgentUpdateResult = { updated?: boolean; error?: string; output?: string };
-type RevisionRow = { id: string; version: number; applied: boolean; createdAt: string };
+type RevisionRow = { id: string; version: number; applied: boolean; status?: string | null; error?: string | null; createdAt: string };
 type LogEntry = { timestamp: string; level: string; message: string };
 type NodeLogs = { nodeId: string; logs: LogEntry[] };
 
@@ -688,13 +688,20 @@ export default function NodesPage() {
         ) : (
           <div className="relative space-y-3 pl-6">
             <div className="absolute bottom-3 left-[7px] top-3 w-px bg-line" />
-            {revisions.map((revision) => (
-              <div key={revision.id} className="relative rounded-lg border border-line bg-surface-2/50 p-3.5">
-                <span className="absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand" />
+            {revisions.map((revision) => {
+              const worked = revision.status === 'applied' || revision.applied;
+              const failed = revision.status === 'failed';
+              const dotColor = failed ? 'bg-danger' : worked ? 'bg-success' : 'bg-subtle';
+              const cardBorder = failed ? 'border-danger/40 bg-danger/5' : worked ? 'border-success/30 bg-success/5' : 'border-line bg-surface-2/50';
+              return (
+              <div key={revision.id} className={`relative rounded-lg border p-3.5 ${cardBorder}`}>
+                <span className={`absolute -left-[22px] top-5 h-2.5 w-2.5 rounded-full border-2 border-surface ${dotColor}`} />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <Badge tone="brand">v{revision.version}</Badge>
-                    {revision.applied && <Badge tone="success" dot>{t.applied}</Badge>}
+                    {failed && <Badge tone="danger" dot>Ошибка</Badge>}
+                    {!failed && worked && <Badge tone="success" dot>{revision.applied ? (t.applied) : 'Работал'}</Badge>}
+                    {!failed && !worked && <Badge tone="neutral">Не применялся</Badge>}
                     <span className="text-[11px] text-subtle">{new Date(revision.createdAt).toLocaleString()}</span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -702,8 +709,12 @@ export default function NodesPage() {
                     <Button size="sm" variant="ghost" icon="history" onClick={() => rollback(revision.id)}>{t.rollback}</Button>
                   </div>
                 </div>
+                {failed && revision.error && (
+                  <p className="mt-2 text-[11px] text-danger">{revision.error}</p>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Modal>
