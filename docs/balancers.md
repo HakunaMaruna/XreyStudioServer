@@ -63,10 +63,46 @@ Project X (`https://xtls.github.io/en/config/routing.html#balancerobject`):
 GET    /api/balancers
 GET    /api/balancers/:id
 POST   /api/balancers
+POST   /api/balancers/quick
 PATCH  /api/balancers/:id
 DELETE /api/balancers/:id
 POST   /api/balancers/:id/preview
+POST   /api/balancers/parse
+GET    /api/balancers/nodes
+POST   /api/balancers/nodes/import
+POST   /api/balancers/:id/check
 ```
+
+## Быстрый мастер (одна форма)
+
+`POST /api/balancers/quick` создаёт за один вызов всё, что нужно новичку:
+
+```json
+{
+  "name": "Мой балансировщик",
+  "strategy": "roundRobin",
+  "members": [ /* обычные участники: ссылки или «Наши ноды» */ ],
+  "inbound": { "nodeId": "<node id>", "recipeId": "vless-reality-selfsni" },
+  "userIds": ["<user id>"],
+  "apply": true
+}
+```
+
+Что делается на бэкенде:
+
+1. Подготавливается новый inbound по рецепту (`port`, Reality-ключи и SNI — автоматически; если у ноды нет домена, используется `vless-plain` с предупреждением).
+2. Создаётся балансировщик с `enabled: true` и правилом `{ "inboundTag": ["<tag inbound'а>"] }` — весь трафик этого подключения идёт в балансировщик.
+3. Выбранные пользователи добавляются как клиенты нового inbound'а.
+4. Вызывается `applyRevision(nodeId)`, поэтому конфиг применяется сразу (поля `applied` / `applyErrors` в ответе).
+5. В ответе возвращаются `subscriptionUrl` для каждого пользователя — их можно сразу скопировать в клиент.
+
+В UI это режим «Быстрый мастер» в окне создания балансировщика: выбрать ноду, шаблон подключения, пользователей и добавить каналы (ссылкой или из «Наших нод»). Режим «Вручную» остался для тонкой настройки: там можно включить балансировщик галочкой и задать домены/IP/порт/network. Пустое правило теперь сохраняется без ошибки — балансировщик остаётся доступен по тегу `balancer-<id>` из кастомного профиля маршрутизации.
+
+Дополнительно исправлено:
+
+- `burstObservatory` теперь действительно попадает в конфиг Xray (раньше генерировался только обычный `observatory`);
+- участники `trojan`, `shadowsocks`, `socks`, `http` собираются в корректный формат Xray `settings.servers`;
+- Reality-ключи рецептов генерируются в base64url без padding'а, как ожидает Xray и DTO балансировщика.
 
 ## Burst Observatory
 

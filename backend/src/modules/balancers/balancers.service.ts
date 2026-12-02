@@ -9,11 +9,19 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { BALANCER_STRATEGIES, buildBalancers, BuiltBalancers, memberOutbound } from './balancer-builder';
 import { AgentClientService } from '../config/agent-client.service';
 import { ConfigGeneratorService } from '../config/config-generator.service';
-import { BalancerMemberDto, CreateBalancerDto, ImportBalancerNodesDto, UpdateBalancerDto } from './dto/balancer.dto';
+import { InboundRecipesService } from '../inbounds/inbound-recipes.service';
+import { BalancerMemberDto, CreateBalancerDto, CreateQuickBalancerDto, ImportBalancerNodesDto, UpdateBalancerDto } from './dto/balancer.dto';
 import { parseProxyLinks, ParsedMember } from './link-parser';
 import { assertPublicHttpsUrl } from '../remote-assist/url-guard';
 
 const MATCHERS = ['domain', 'ip', 'port', 'network', 'inboundTag', 'protocol', 'source', 'user'];
+
+function hasRuleMatcher(rule: unknown): boolean {
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return false;
+  const value = rule as Record<string, unknown>;
+  return MATCHERS.some((key) => value[key] !== undefined && value[key] !== null && value[key] !== '' &&
+    !(Array.isArray(value[key]) && !value[key].length));
+}
 
 @Injectable()
 export class BalancersService {
@@ -21,6 +29,7 @@ export class BalancersService {
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => ConfigGeneratorService)) private readonly configGenerator: ConfigGeneratorService,
     @Inject(forwardRef(() => AgentClientService)) private readonly agentClient: AgentClientService,
+    private readonly inboundRecipes: InboundRecipesService,
   ) {}
 
   private tenantWhere(actor: AuthUser): Prisma.BalancerWhereInput {
@@ -107,14 +116,12 @@ export class BalancersService {
       try { url = new URL(dto.probeUrl); } catch { throw new BadRequestException('Invalid probe URL'); }
       if (!['http:', 'https:'].includes(url.protocol)) throw new BadRequestException('Probe URL must use http or https');
     }
-    if (dto.rule !== undefined) {
-      if (!dto.rule || typeof dto.rule !== 'object' || Array.isArray(dto.rule)) {
+    if (dto.rule !== undefined && dto.rule !== null) {
+      if (typeof dto.rule !== 'object' || Array.isArray(dto.rule)) {
         throw new BadRequestException('Rule must be an object');
       }
-      const rule = dto.rule as Record<string, unknown>;
-      if (!MATCHERS.some((key) => rule[key] !== undefined)) {
-        throw new BadRequestException('Rule needs at least one matcher');
-      }
+      // An empty rule is allowed: the balancer is then addressable by its tag
+      // from a custom routing profile instead of a generated routing rule.
     }
     if (dto.observatoryMode && !['observatory', 'burstObservatory'].includes(dto.observatoryMode)) {
       throw new BadRequestException('Unknown observatory mode');
@@ -412,7 +419,7 @@ export class BalancersService {
         burstIntervalSec: dto.burstIntervalSec || 60,
         burstSampling: dto.burstSampling || 10,
         burstTimeoutSec: dto.burstTimeoutSec || 5,
-        rule: (dto.rule || null) as any,
+        rule: (hasRuleMatcher(dto.rule) ? dto.rule : null) as any,
         organizationId: dto.organizationId ?? actor.organizationId ?? null,
         members: {
           create: (dto.members || []).map((member) => ({
@@ -424,6 +431,159 @@ export class BalancersService {
       },
       include: { members: true },
     });
+  }
+
+  /**
+   * One-call setup for non-expert users: creates the balancer, a dedicated
+   * client inbound on the chosen node, binds users to it and applies config.
+   * All traffic from that inbound is routed to the balancer by `inboundTag`.
+   */
+  async quickCreate(dto: CreateQuickBalancerDto, actor: AuthUser) {
+    this.assertOrganization(dto, actor);
+    if (!dto.inbound?.nodeId) throw new BadRequestException('Quick balancer needs a node');
+
+    const node = await this.prisma.node.findFirst({
+      where: {
+        id: dto.inbound.nodeId,
+        ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }),
+      },
+      select: { id: true, name: true, organizationId: true },
+    });
+    if (!node) throw new ForbiddenException('Node not found or belongs to another organization');
+
+    const warnings: string[] = [];
+    const requestedRecipe = dto.inbound.recipeId || 'vless-reality-selfsni';
+    let prepared: Awaited<ReturnType<InboundRecipesService['prepare']>>;
+    try {
+      prepared = await this.inboundRecipes.prepare(requestedRecipe, { nodeId: node.id, tag: dto.inbound.tag });
+    } catch (error: any) {
+      // A node without a domain cannot use Reality. Keep the wizard usable.
+      if (dto.inbound.recipeId || requestedRecipe !== 'vless-reality-selfsni') throw error;
+      prepared = await this.inboundRecipes.prepare('vless-plain', { nodeId: node.id, tag: dto.inbound.tag });
+      warnings.push(`Reality is unavailable on ${node.name} (${error?.message || 'no domain'}); plain VLESS was used instead.`);
+    }
+
+    const userIds = [...new Set(dto.userIds || [])];
+    if (!userIds.length) throw new BadRequestException('Select at least one user');
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: { in: userIds },
+        ...(actor.role === Role.ADMIN ? {} : { organizationId: actor.organizationId || null }),
+      },
+      select: { id: true, email: true, status: true, subscriptionToken: true },
+    });
+    if (users.length !== userIds.length) {
+      throw new ForbiddenException('Some users were not found or belong to another organization');
+    }
+    const activeUsers = users.filter((user) => user.status === 'ACTIVE');
+    if (!activeUsers.length) throw new BadRequestException('Select at least one active user');
+    if (activeUsers.length !== users.length) warnings.push('Inactive users were skipped.');
+
+    const payload: CreateBalancerDto = {
+      name: dto.name,
+      strategy: dto.strategy,
+      enabled: true,
+      fallbackTag: dto.fallbackTag,
+      probeUrl: dto.probeUrl,
+      probeIntervalSec: dto.probeIntervalSec,
+      observatoryMode: dto.observatoryMode,
+      burstDestination: dto.burstDestination,
+      burstIntervalSec: dto.burstIntervalSec,
+      burstSampling: dto.burstSampling,
+      burstTimeoutSec: dto.burstTimeoutSec,
+      rule: { inboundTag: [prepared.tag], ruleTag: `quick-${prepared.tag.slice(0, 24)}` },
+      members: dto.members,
+      organizationId: node.organizationId ?? actor.organizationId ?? null,
+    };
+    this.validate(payload);
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const balancer = await tx.balancer.create({
+        data: {
+          name: payload.name,
+          strategy: payload.strategy || 'roundRobin',
+          enabled: true,
+          fallbackTag: payload.fallbackTag || 'direct',
+          probeUrl: payload.probeUrl || 'https://www.google.com/generate_204',
+          probeIntervalSec: payload.probeIntervalSec || 30,
+          observatoryMode: payload.observatoryMode || 'observatory',
+          burstDestination: payload.burstDestination || 'https://connectivitycheck.gstatic.com/generate_204',
+          burstIntervalSec: payload.burstIntervalSec || 60,
+          burstSampling: payload.burstSampling || 10,
+          burstTimeoutSec: payload.burstTimeoutSec || 5,
+          rule: payload.rule as any,
+          organizationId: payload.organizationId ?? null,
+          members: {
+            create: (payload.members || []).map((member) => ({
+              protocol: member.protocol,
+              config: encryptSecret(JSON.stringify(this.memberConfig(member))),
+              enabled: member.enabled ?? true,
+            })),
+          },
+        },
+        include: { members: true },
+      });
+      const inbound = await tx.inbound.create({
+        data: {
+          tag: prepared.tag,
+          nodeId: node.id,
+          protocol: prepared.protocol,
+          transport: prepared.transport,
+          security: prepared.security,
+          port: prepared.port,
+          listen: prepared.listen,
+          flow: prepared.flow,
+          path: prepared.path,
+          sni: prepared.sni,
+          serviceName: prepared.serviceName,
+          settings: prepared.settings as any,
+          enabled: true,
+          clients: {
+            create: activeUsers.map((user, index) => ({
+              userId: user.id,
+              enabled: true,
+              comment: 'quick balancer',
+              sortIndex: index,
+            })),
+          },
+        },
+      });
+      return { balancer, inbound };
+    });
+
+    const applied: string[] = [];
+    const applyErrors: string[] = [];
+    if (dto.apply !== false) {
+      try {
+        await this.configGenerator.applyRevision(node.id);
+        applied.push(node.id);
+      } catch (error: any) {
+        applyErrors.push(`${node.name}: ${error?.message || 'apply failed'}`);
+      }
+    }
+
+    const base = (process.env.PANEL_URL || '').replace(/\/+$/, '');
+    return {
+      balancer: await this.get(created.balancer.id, actor),
+      inbound: {
+        id: created.inbound.id,
+        tag: created.inbound.tag,
+        nodeId: node.id,
+        nodeName: node.name,
+        protocol: created.inbound.protocol,
+        security: created.inbound.security,
+        port: created.inbound.port,
+      },
+      clients: activeUsers.map((user) => ({
+        userId: user.id,
+        email: user.email,
+        subscriptionUrl: `${base}/sub/${user.subscriptionToken}`,
+      })),
+      applied,
+      applyErrors,
+      warnings,
+      needsApply: applyErrors.length > 0 || dto.apply === false,
+    };
   }
 
   async update(id: string, dto: UpdateBalancerDto, actor: AuthUser) {
@@ -443,7 +603,7 @@ export class BalancersService {
     if (dto.burstIntervalSec !== undefined) data.burstIntervalSec = dto.burstIntervalSec;
     if (dto.burstSampling !== undefined) data.burstSampling = dto.burstSampling;
     if (dto.burstTimeoutSec !== undefined) data.burstTimeoutSec = dto.burstTimeoutSec;
-    if (dto.rule !== undefined) data.rule = (dto.rule || null) as any;
+    if (dto.rule !== undefined) data.rule = (hasRuleMatcher(dto.rule) ? dto.rule : null) as any;
     if (dto.organizationId !== undefined) data.organization = dto.organizationId
       ? { connect: { id: dto.organizationId } }
       : { disconnect: true };

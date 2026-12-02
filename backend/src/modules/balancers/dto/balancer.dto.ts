@@ -91,3 +91,39 @@ export class ImportBalancerNodesDto {
   @Type(() => BalancerNodeSelectionDto)
   selections: BalancerNodeSelectionDto[];
 }
+
+/** A dedicated inbound is created for clients of a quick balancer. */
+export class QuickBalancerInboundDto {
+  @IsString()
+  @MaxLength(64)
+  nodeId: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  recipeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  tag?: string;
+}
+
+/**
+ * One-call setup: balancer + client inbound + users + rule by inboundTag.
+ * Inherits all regular balancer fields; only the three fields below are new.
+ */
+export class CreateQuickBalancerDto extends CreateBalancerDto {
+  @ValidateNested()
+  @Type(() => QuickBalancerInboundDto)
+  inbound: QuickBalancerInboundDto;
+
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  userIds: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  apply?: boolean;
+}

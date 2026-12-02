@@ -121,7 +121,7 @@ export class InboundRecipesService {
   private keys() {
     const { publicKey, privateKey } = generateKeyPairSync('x25519');
     const raw = (key: any, type: 'spki' | 'pkcs8') =>
-      key.export({ format: 'der', type }).subarray(-32).toString('base64');
+      key.export({ format: 'der', type }).subarray(-32).toString('base64url');
     return {
       privateKey: raw(privateKey, 'pkcs8'),
       publicKey: raw(publicKey, 'spki'),

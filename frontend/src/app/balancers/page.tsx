@@ -37,6 +37,20 @@ type NodeSource = {
   id: string; name: string; address: string; status: string;
   inbounds: Array<{ id: string; tag: string; protocol: string; port: number; security: string }>;
 };
+type UserOption = { id: string; email: string; status: string };
+type InboundRecipe = {
+  id: string; name: string; nameRu?: string; protocol: string; security: string;
+  port?: number; portBusyBy?: string | null; purpose?: 'main' | 'spare' | 'test';
+};
+type QuickResult = {
+  balancer: { id: string; name: string };
+  inbound: { tag: string; port: number; protocol: string; security: string; nodeName: string };
+  clients: Array<{ email: string; subscriptionUrl: string }>;
+  applied: string[];
+  applyErrors: string[];
+  warnings: string[];
+};
+
 type BalancerRow = {
   id: string;
   name: string;
@@ -118,6 +132,14 @@ export default function BalancersPage() {
   const [nodeSources, setNodeSources] = useState<NodeSource[]>([]);
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
   const [checkResults, setCheckResults] = useState<any[] | null>(null);
+  const [mode, setMode] = useState<'quick' | 'manual'>('quick');
+  const [users, setUsers] = useState<UserOption[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
+  const [quickRecipes, setQuickRecipes] = useState<InboundRecipe[]>([]);
+  const [quickNodeId, setQuickNodeId] = useState('');
+  const [quickRecipeId, setQuickRecipeId] = useState('');
+  const [quickResult, setQuickResult] = useState<QuickResult | null>(null);
+  const [allNodes, setAllNodes] = useState<Array<{ id: string; name: string; address: string }>>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,7 +154,20 @@ export default function BalancersPage() {
     load();
     api.get('/api/balancers/recipes').then((data: any) => setRecipes(Array.isArray(data) ? data : data.items || [])).catch(() => undefined);
     api.get('/api/balancers/nodes').then((data: any) => setNodeSources(Array.isArray(data) ? data : [])).catch(() => undefined);
+    api.get('/api/nodes').then((data: any) => setAllNodes(Array.isArray(data) ? data : data.data || [])).catch(() => undefined);
+    api.get('/api/users?limit=100').then((data: any) => setUsers(Array.isArray(data) ? data : data.data || [])).catch(() => undefined);
   }, [load]);
+
+  useEffect(() => {
+    if (!quickNodeId) { setQuickRecipes([]); return; }
+    api.get(`/api/inbounds/recipes?nodeId=${encodeURIComponent(quickNodeId)}`)
+      .then((data: any) => {
+        const list: InboundRecipe[] = Array.isArray(data) ? data : data.data || [];
+        setQuickRecipes(list);
+        setQuickRecipeId((current) => list.some((item) => item.id === current) ? current : (list.find((item) => item.purpose === 'main' && !item.portBusyBy)?.id || list.find((item) => !item.portBusyBy)?.id || list[0]?.id || ''));
+      })
+      .catch(() => setQuickRecipes([]));
+  }, [quickNodeId]);
 
   const memberToForm = (member: BalancerRow['members'][number]): MemberForm => {
     const settings = member.config?.settings || {};
@@ -245,7 +280,8 @@ export default function BalancersPage() {
   };
 
   const startCreate = () => {
-    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setEditing(null); setForm(emptyForm()); setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]);
+    setMode('quick'); setQuickNodeId(allNodes[0]?.id || ''); setQuickRecipeId(''); setSelectedUsers([]); setOpen(true);
   };
 
   const startEdit = (row: BalancerRow) => {
@@ -268,7 +304,8 @@ export default function BalancersPage() {
       network: String(row.rule?.network || ''),
       members: row.members.map(memberToForm),
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]);
+    setMode('manual'); setQuickNodeId(allNodes[0]?.id || ''); setSelectedUsers([]); setOpen(true);
   };
 
   const applyRecipe = (recipe: any) => {
@@ -305,7 +342,8 @@ export default function BalancersPage() {
         enabled: m.enabled !== false,
       })),
     });
-    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]); setOpen(true);
+    setPreview(null); setModalError(''); setParsed([]); setImportSource(''); setSelectedNodes([]);
+    setMode('manual'); setQuickNodeId(allNodes[0]?.id || ''); setSelectedUsers([]); setOpen(true);
   };
 
   const buildPayload = () => ({
@@ -355,6 +393,25 @@ export default function BalancersPage() {
       setNotice(t.saved);
       await load();
     } catch (e: any) { setModalError(e.message); } finally { setBusy(false); }
+  };
+
+  const saveQuick = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setModalError(''); setNotice('');
+    try {
+      const payload = buildPayload();
+      const result: QuickResult = await api.post('/api/balancers/quick', {
+        ...payload,
+        enabled: true,
+        inbound: { nodeId: quickNodeId, ...(quickRecipeId ? { recipeId: quickRecipeId } : {}) },
+        userIds: selectedUsers,
+        apply: true,
+      });
+      setOpen(false);
+      setQuickResult(result);
+      await load();
+    } catch (e: any) { setModalError(e.message || String(e)); }
+    finally { setBusy(false); }
   };
 
   const showPreview = async () => {
@@ -472,12 +529,29 @@ export default function BalancersPage() {
         footer={
           <>
             <Button onClick={() => setOpen(false)}>{t.cancel}</Button>
-            {editing && <Button icon="code" onClick={showPreview} loading={busy}>{t.balancerPreview}</Button>}
+            {editing && mode === 'manual' && <Button icon="code" onClick={showPreview} loading={busy}>{t.balancerPreview}</Button>}
             <Button variant="primary" icon="check" form="balancer-form" loading={busy}>{t.save}</Button>
           </>
         }
       >
         <Alert className="mb-4">{modalError}</Alert>
+        {!editing && (
+          <>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setMode('quick')} aria-pressed={mode === 'quick'}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${mode === 'quick' ? 'border-brand/50 bg-brand/10 text-fg' : 'border-line bg-surface-2 text-muted hover:border-brand/30'}`}>
+                {t.balancerQuick}
+              </button>
+              <button type="button" onClick={() => setMode('manual')} aria-pressed={mode === 'manual'}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${mode === 'manual' ? 'border-brand/50 bg-brand/10 text-fg' : 'border-line bg-surface-2 text-muted hover:border-brand/30'}`}>
+                {t.balancerManual}
+              </button>
+            </div>
+            <p className="mb-4 rounded-lg border border-brand/20 bg-brand-soft px-3 py-2 text-[11px] text-muted">
+              {mode === 'quick' ? t.balancerQuickHint : t.balancerManualHint}
+            </p>
+          </>
+        )}
         <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerImport}</p>
           <div className="flex items-start gap-2">
@@ -547,7 +621,7 @@ export default function BalancersPage() {
             </div>
           </div>
         )}
-        <form id="balancer-form" onSubmit={save} className="space-y-5">
+        <form id="balancer-form" onSubmit={mode === 'quick' ? saveQuick : save} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t.name} hint={hint('Имя балансировщика, видно в конфиге Xray','Balancer name shown in the Xray config')}><input className="field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></Field>
             <Field label={t.balancerFallback} hint={hint('Куда направить трафик, если все участники недоступны','Where to send traffic when no member is healthy')}>
@@ -555,7 +629,51 @@ export default function BalancersPage() {
                 <option value="direct">direct</option><option value="blocked">blocked</option>
               </select>
             </Field>
+            {mode === 'manual' && (
+              <Field label={t.enabled} hint={hint('Включить балансировщик сразу','Enable the balancer immediately')}>
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+                  {form.enabled ? t.enabled : t.disabled}
+                </label>
+              </Field>
+            )}
           </div>
+
+          {mode === 'quick' && (
+            <div className="space-y-3 rounded-lg border border-brand/25 bg-brand-soft/60 p-3">
+              <SectionTitle title={t.balancerInbound} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t.balancerNode} hint={hint('Нода, на которой будет создано подключение для клиентов','Node that will host the client inbound')}>
+                  <select className="field" value={quickNodeId} onChange={(e) => setQuickNodeId(e.target.value)} required>
+                    <option value="">—</option>
+                    {allNodes.map((node) => <option key={node.id} value={node.id}>{node.name} · {node.address}</option>)}
+                  </select>
+                </Field>
+                <Field label={t.balancerRecipe} hint={hint('Готовый шаблон подключения; порт и ключи создадутся автоматически','Ready inbound template; port and keys are generated automatically')}>
+                  <select className="field" value={quickRecipeId} onChange={(e) => setQuickRecipeId(e.target.value)} required>
+                    <option value="">—</option>
+                    {quickRecipes.map((recipe) => (
+                      <option key={recipe.id} value={recipe.id} disabled={Boolean(recipe.portBusyBy)}>
+                        {lang === 'ru' && recipe.nameRu ? recipe.nameRu : recipe.name}{recipe.portBusyBy ? ` (${lang === 'ru' ? 'порт занят' : 'port taken'})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <Field label={t.balancerUsers} hint={t.balancerUsersHint}>
+                <div className="max-h-32 space-y-1 overflow-auto rounded border border-line p-2">
+                  {users.length ? users.map((user) => (
+                    <label key={user.id} className="flex items-center gap-2 text-xs">
+                      <input type="checkbox" checked={selectedUsers.includes(user.id)} onChange={(e) => setSelectedUsers((prev) => e.target.checked ? [...prev, user.id] : prev.filter((id) => id !== user.id))} />
+                      <span className="text-fg">{user.email}</span>
+                      {user.status !== 'ACTIVE' && <Badge tone="neutral">{user.status}</Badge>}
+                    </label>
+                  )) : <p className="py-2 text-center text-[11px] text-subtle">{t.balancerNoUsers}</p>}
+                </div>
+              </Field>
+              <p className="text-[10px] text-muted">{t.balancerAutoApplyHint}</p>
+            </div>
+          )}
 
           <div>
             <span className="text-[11px] font-medium text-subtle">{t.balancerStrategy}</span>
@@ -570,6 +688,7 @@ export default function BalancersPage() {
             </div>
           </div>
 
+          {mode === 'manual' && <>
           <button type="button" onClick={() => setShowAdvanced((value) => !value)} className="flex w-full items-center justify-between rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted transition hover:border-brand/30">
             {t.balancerAdvanced}
             <Icon name="chevronDown" size={14} className={showAdvanced ? 'rotate-180' : ''} />
@@ -596,6 +715,7 @@ export default function BalancersPage() {
             <Field label={t.port} hint={hint('Порты через запятую или диапазон','Comma-separated ports or a range')}><input className="field" placeholder="443,1000-2000" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} /></Field>
             <Field label="Network" hint={hint('tcp, udp или tcp,udp','tcp, udp or tcp,udp')}><input className="field" placeholder="tcp,udp" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value })} /></Field>
           </div>}
+          </>}
 
           <div>
             <SectionTitle
@@ -675,6 +795,33 @@ export default function BalancersPage() {
             </div>
           ))}
         </div>
+      </Modal>
+
+      <Modal open={quickResult !== null} onClose={() => setQuickResult(null)} title={t.balancerQuickDone} icon={<Icon name="zap" size={16} />}>
+        {quickResult && (
+          <div className="space-y-4">
+            <Alert tone="success">{t.balancerQuickDoneHint}</Alert>
+            <div className="rounded-lg border border-line bg-surface-2/40 p-3 text-xs text-muted">
+              <p><span className="text-fg">{t.balancerInbound}: </span><code className="mono">{quickResult.inbound.tag}</code> · {quickResult.inbound.protocol} · {quickResult.inbound.nodeName}</p>
+              <p className="mt-1"><span className="text-fg">{t.name}: </span>{quickResult.balancer.name}</p>
+              {quickResult.applied.length > 0 && <p className="mt-1 text-success">{t.balancerApplied} {quickResult.applied.length}</p>}
+              {quickResult.applyErrors.length > 0 && <p className="mt-1 text-danger">{t.balancerApplyErrors}: {quickResult.applyErrors.join('; ')}</p>}
+              {quickResult.warnings.map((warning, index) => <p key={index} className="mt-1 text-warning">{warning}</p>)}
+            </div>
+            <div>
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">{t.balancerSubscriptionLinks}</p>
+              <div className="space-y-2">
+                {quickResult.clients.map((client, index) => (
+                  <div key={index} className="flex items-center gap-2 rounded border border-line px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate text-xs text-fg">{client.email}</span>
+                    <code className="mono min-w-0 flex-[2] truncate text-[10px] text-muted">{client.subscriptionUrl}</code>
+                    <IconButton icon="copy" label={t.copyLink} onClick={() => void navigator.clipboard.writeText(client.subscriptionUrl)} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </>
   );

@@ -7,7 +7,7 @@ import { AuthUser, CurrentUser } from '../../common/decorators/current-user.deco
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { BalancersService } from './balancers.service';
-import { CreateBalancerDto, ImportBalancerNodesDto, ParseBalancerSourceDto, UpdateBalancerDto } from './dto/balancer.dto';
+import { CreateBalancerDto, CreateQuickBalancerDto, ImportBalancerNodesDto, ParseBalancerSourceDto, UpdateBalancerDto } from './dto/balancer.dto';
 
 @Controller('balancers')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -33,6 +33,12 @@ export class BalancersController {
   @Post('nodes/import')
   importNodes(@Body() body: ImportBalancerNodesDto, @CurrentUser() user: any) {
     return this.service.importNodeMembers(body, user);
+  }
+
+  /** Creates balancer + dedicated inbound + clients and applies config in one call. */
+  @Post('quick')
+  quickCreate(@Body() body: CreateQuickBalancerDto, @CurrentUser() user: AuthUser) {
+    return this.service.quickCreate(body, user);
   }
 
   @Post(':id/check')

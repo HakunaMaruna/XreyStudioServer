@@ -25,6 +25,27 @@ describe('ConfigGeneratorService scoped routing', () => {
     expect(rules).toContainEqual(expect.objectContaining({ domain: ['global.example'] }));
     expect(JSON.stringify(rules)).not.toContain('other.example');
   });
+
+  it('emits burstObservatory when a balancer uses burst mode', async () => {
+    const prisma: any = {
+      node: { findUnique: jest.fn(async () => ({ id: 'n1', inbounds: [] })) },
+      user: { findMany: jest.fn(async () => []) },
+      rule: { findMany: jest.fn(async () => []) },
+      routingProfile: { findMany: jest.fn(async () => []) },
+      reverseTunnel: { findMany: jest.fn(async () => []) },
+      proxyChainHop: { findMany: jest.fn(async () => []) },
+    };
+    const burst = { destination: 'https://connect.example/generate_204', interval: '60s', sampling: 10, timeout: '5s', httpMethod: 'HEAD' as const };
+    const service = new ConfigGeneratorService(prisma, {} as any, { emit: jest.fn() } as any,
+      { buildForConfig: jest.fn(async () => ({
+        outbounds: [], balancers: [], rules: [], observerSelectors: ['bal-x-out-'],
+        observatoryMode: 'burstObservatory', burst,
+      })) } as any,
+      { buildForConfig: jest.fn(async () => ({ servers: [] })) } as any);
+    const { config }: any = await service.generateConfig('n1');
+    expect(config.burstObservatory).toEqual({ subjectSelector: ['bal-x-out-'], pingConfig: burst });
+    expect(config.observatory).toBeUndefined();
+  });
 });
 
 describe('ConfigGeneratorService external protocols', () => {

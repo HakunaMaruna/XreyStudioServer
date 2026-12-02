@@ -206,6 +206,7 @@ See `docs/subscription-page.md`.
 ## Load balancers
 
 - `GET/POST /balancers`, `GET/PATCH/DELETE /balancers/:id` — manage Xray balancers.
+- `POST /balancers/quick` — one-call setup: create balancer + client inbound + bind users + apply config.
 - `POST /balancers/:id/preview` — generated Xray fragment. See `docs/balancers.md`.
 
 ## DNS (CONTROL mode only)

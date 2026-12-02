@@ -22,7 +22,7 @@ describe('buildBalancers', () => {
       rule: { domain: ['example.com'] },
       members: [
         { id: 'm1', protocol: 'vless', enabled: true, config: encryptSecret(JSON.stringify({ settings: { address: 'a.example.com', port: 443, clients: [{ id: '9b2f87ac-e87e-42c9-91b6-01e36fba3bdc' }] } })) },
-        { id: 'm2', protocol: 'trojan', enabled: true, config: encryptSecret(JSON.stringify({ settings: { address: 'b.example.com', port: 443 } })) },
+        { id: 'm2', protocol: 'trojan', enabled: true, config: encryptSecret(JSON.stringify({ settings: { address: 'b.example.com', port: 443, clients: [{ password: 'secret' }] } })) },
       ],
     } as any]);
 
@@ -58,5 +58,21 @@ describe('buildBalancers', () => {
     // REALITY without a public key and an empty UUID both break `xray run -test`.
     expect(memberOutbound('vless', { settings: { address: 'x', port: 443, clients: [{ id }] }, streamSettings: { security: 'reality', tlsSettings: { serverName: 'x' } } })).toBeNull();
     expect(memberOutbound('vless', { settings: { address: 'x', port: 443, clients: [{ id: '' }] } })).toBeNull();
+  });
+
+  it('builds valid Xray settings for trojan, shadowsocks and socks members', () => {
+    expect(memberOutbound('trojan', { settings: { address: 'x', port: 443, clients: [{ password: 'pw' }] } })).toEqual({
+      protocol: 'trojan',
+      settings: { servers: [{ address: 'x', port: 443, password: 'pw' }] },
+    });
+    expect(memberOutbound('shadowsocks', { settings: { address: 'x', port: 8388, clients: [{ method: 'aes-256-gcm', password: 'pw' }] } })).toEqual({
+      protocol: 'shadowsocks',
+      settings: { servers: [{ address: 'x', port: 8388, method: 'aes-256-gcm', password: 'pw' }] },
+    });
+    expect(memberOutbound('socks', { settings: { address: 'x', port: 1080, accounts: [{ user: 'u', pass: 'p' }] } })).toEqual({
+      protocol: 'socks',
+      settings: { servers: [{ address: 'x', port: 1080, users: [{ user: 'u', pass: 'p' }] }] },
+    });
+    expect(memberOutbound('trojan', { settings: { address: 'x', port: 443 } })).toBeNull();
   });
 });

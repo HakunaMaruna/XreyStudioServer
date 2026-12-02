@@ -70,9 +70,12 @@ export function memberOutbound(protocol: string, parsed: Record<string, any>): R
     if (!reality.publicKey) return null;
     delete stream.tlsSettings;
   }
+  const client = Array.isArray(settings.clients) ? settings.clients[0] || {} : {};
+  const account = Array.isArray(settings.accounts) ? settings.accounts[0] || {} : {};
+  const tail = stream ? { streamSettings: stream } : {};
+
   if (protocol === 'vless' || protocol === 'vmess') {
     if (!settings.vnext) {
-      const client = Array.isArray(settings.clients) ? settings.clients[0] || {} : {};
       const id = String(settings.id || client.id || '');
       if (!UUID_RE.test(id)) return null;
       const user: Record<string, unknown> = { id };
@@ -85,11 +88,48 @@ export function memberOutbound(protocol: string, parsed: Record<string, any>): R
       return {
         protocol,
         settings: { vnext: [{ address: settings.address, port: settings.port, users: [user] }] },
-        ...(stream ? { streamSettings: stream } : {}),
+        ...tail,
       };
     }
+    return { protocol, settings, ...tail };
   }
-  return { protocol, settings, ...(stream ? { streamSettings: stream } : {}) };
+
+  // Xray expects `servers` for these protocols. Our stored form is flat
+  // (`address`, `port`, `clients`/`accounts`), so normalize it here.
+  if (protocol === 'trojan') {
+    const password = String(client.password || settings.password || '');
+    if (!password) return null;
+    return {
+      protocol,
+      settings: { servers: [{ address: settings.address, port: settings.port, password }] },
+      ...tail,
+    };
+  }
+  if (protocol === 'shadowsocks') {
+    const password = String(client.password || settings.password || '');
+    if (!password) return null;
+    return {
+      protocol,
+      settings: {
+        servers: [{
+          address: settings.address,
+          port: settings.port,
+          method: client.method || settings.method || 'aes-256-gcm',
+          password,
+        }],
+      },
+      ...tail,
+    };
+  }
+  if (protocol === 'socks' || protocol === 'http') {
+    const server: Record<string, unknown> = { address: settings.address, port: settings.port };
+    const user = String(client.user || account.user || settings.user || '');
+    const pass = String(client.pass || account.pass || settings.password || '');
+    if (user || pass) server.users = [{ user, pass }];
+    return { protocol, settings: { servers: [server] }, ...tail };
+  }
+
+  return { protocol, settings, ...tail };
 }
 
 export function buildBalancers(list: BalancerInput[], quarantined?: ReadonlySet<string>): BuiltBalancers {
