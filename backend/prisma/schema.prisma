@@ -1389,3 +1389,60 @@ model RemoteAssistMessage {
 
   @@index([sessionId, createdAt])
 }
+
+model SupportTicket {
+  id              String              @id @default(uuid())
+  organizationId  String?
+  createdByUserId String
+  createdByEmail  String
+  createdByRole   String
+  assignedToUserId String?
+  assignedToEmail  String?
+  subject         String
+  status          String              @default("OPEN") // OPEN | IN_PROGRESS | WAITING_TENANT | RESOLVED | CLOSED
+  priority        String              @default("normal") // low | normal | high | urgent
+  sourcePanelUrl  String?
+  appVersion      String?
+  lastMessageAt   DateTime            @default(now())
+  unreadForMaster Boolean             @default(true)
+  unreadForTenant Boolean             @default(false)
+  closedAt        DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  messages        SupportMessage[]
+  grants          SupportAgentGrant[]
+
+  @@index([organizationId, status, lastMessageAt])
+  @@index([status, lastMessageAt])
+}
+
+model SupportMessage {
+  id          String        @id @default(uuid())
+  ticketId    String
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorType  String // tenant | master | agent | system
+  authorId    String?
+  authorLabel String?
+  body        String
+  internal    Boolean       @default(false)
+  meta        Json?
+  createdAt   DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+model SupportAgentGrant {
+  id          String        @id @default(uuid())
+  ticketId    String
+  ticket      SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  name        String
+  tokenHash   String        @unique
+  scope       Json
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  createdBy   String?
+  createdAt   DateTime      @default(now())
+
+  @@index([ticketId, revokedAt, expiresAt])
+}

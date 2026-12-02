@@ -42,6 +42,7 @@ import { SubscriptionTemplatesModule } from './modules/subscription-templates/su
 import { GeodataModule } from './modules/geodata/geodata.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { RemoteAssistModule } from './modules/remote-assist/remote-assist.module';
+import { SupportModule } from './modules/support/support.module';
 import { ControlModule } from './modules/control/control.module';
 import { WizardModule } from './modules/wizard/wizard.module';
 import { CheburcheckModule } from './modules/cheburcheck/cheburcheck.module';
@@ -108,6 +109,7 @@ import { ClusterStatusModule } from './modules/cluster/cluster.module';
     GeodataModule,
     McpModule,
     RemoteAssistModule,
+    SupportModule,
     ControlModule,
     WizardModule,
     CheburcheckModule,

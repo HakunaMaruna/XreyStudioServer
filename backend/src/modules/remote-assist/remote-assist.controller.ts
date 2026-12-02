@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import {
-  Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, UseGuards,
+  Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
@@ -11,7 +11,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { CloudFeatureGuard, RequireFeature } from '../cloud/cloud-feature.guard';
 import {
-  ApproveRequestDto, AssistantMessageDto, CreateRemoteAssistSessionDto, RemoteAssistRequestDto, SendMessageDto,
+  ApproveRequestDto, CreateRemoteAssistSessionDto, RemoteAssistRequestDto, SendMessageDto,
 } from './dto/remote-assist.dto';
 import { RemoteAssistService } from './remote-assist.service';
 import { McpPlanService } from '../mcp/mcp-plan.service';
@@ -119,20 +119,5 @@ export class RemoteAssistController {
     return this.service.revoke(id, user, req.ip);
   }
 
-  // ---- Automated assistant (separate bearer token, no user JWT) ----
-
-  @Get('assistant/sessions')
-  assistantSessions(@Headers('x-assistant-token') token: string | undefined) {
-    return this.service.assistantSessions(token);
-  }
-
-  @Post('assistant/messages')
-  assistantMessage(@Body() body: AssistantMessageDto, @Headers('x-assistant-token') token: string | undefined) {
-    return this.service.postAssistantMessage(body.sessionId, token, body.text);
-  }
-
-  @Post('assistant/notified/:requestId')
-  assistantNotified(@Param('requestId') requestId: string, @Headers('x-assistant-token') token: string | undefined) {
-    return this.service.markAssistantNotified(requestId, token);
-  }
+  // Automated assistant token endpoints removed: use ticket-scoped MCP grants via /api/support and /api/mcp.
 }
