@@ -1,8 +1,20 @@
-# Удалённый помощник (Remote Assist)
+# Удалённый помощник / Поддержка
 
-**Статус: реализовано (текущая версия).** Реализованы сессии, короткоживущий токен, scope/TTL/отзыв, master-эндпоинт с HMAC-подписью, страница `/assist` с чатом и обязательным одобрением владельца, wake-up через `scripts/remote-assist-poll.sh`. Write-инструменты доступны через `plan_*` + `approve_plan` с подтверждением владельца, snapshot и аудитом; `nodes=true` добавляет `plan_node_apply`/`plan_node_restart`. `root` не реализован. См. [`docs/mcp.md`](mcp.md).
+**Статус: в переходе.** Новый пользовательский интерфейс — **Поддержка** (`/assist`) на базе тикетов/чата (`/api/support/*`) и ticket-scoped MCP grants (`xssg_...`). Старый Remote Assist flow (`/api/remote-assist/*`, сессии/запросы/assistant token) сохранён для совместимости и постепенного вывода.
 
-**Важно:** помощник не подключается без явного одобрения владельца в разделе «Помощник». Пользователь tenant общается только в рамках проблемы с панелью/подключением; владелец видит всю переписку и может отозвать доступ в любой момент.
+## Новый Support flow (актуальный)
+
+- **UI**: `/assist` — inbox тикетов, чат, статусы, выдача/отзыв MCP-grant для мастера.
+- **API**: `GET/POST /api/support/tickets`, `GET/PATCH /api/support/tickets/:id`, `GET/POST /api/support/tickets/:id/messages`, `GET/POST /api/support/tickets/:id/grants`, `POST /api/support/tickets/:id/grants/:grantId/revoke`.
+- **MCP grant**: мастер выдаёт токен `xssg_...`; агент подключается к `POST /api/mcp` через `Authorization: Bearer <token>`. Токен привязан к тикету, имеет TTL, отзывается, логирует `lastUsedAt`. Закрытый тикет не авторизует grant.
+- **Уведомления**: создание тикета и новое сообщение tenant → Telegram мастеру (fire-and-forget).
+- **Аудит**: `CREATE/UPDATE SupportTicket`, `CREATE SupportMessage`, `CREATE/REVOKE SupportAgentGrant`.
+
+## Legacy Remote Assist (совместимость)
+
+Ниже описан прежний flow. Он остаётся в коде для совместимости, но не является основным UI.
+
+**Legacy статус:** реализованы сессии, короткоживущий токен, scope/TTL/отзыв, master-эндпоинт с HMAC-подписью, старый `/assist` чат с одобрением владельца, wake-up через `scripts/remote-assist-poll.sh`. Write-инструменты доступны через `plan_*` + `approve_plan` с подтверждением владельца, snapshot и аудитом; `nodes=true` добавляет `plan_node_apply`/`plan_node_restart`. `root` не реализован. См. [`docs/mcp.md`](mcp.md).
 
 ## 1. Идея
 

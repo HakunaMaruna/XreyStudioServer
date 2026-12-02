@@ -476,7 +476,23 @@ curl -fsS -X POST -H "Authorization: Bearer $XSS_ADMIN_TOKEN" \
 Keep the JWT out of shell history and logs. The `scripts/snapshot.sh` CLI wraps these endpoints;
 see [snapshots.md](snapshots.md) for the terminal and offline workflow.
 
-## Remote assist (v2.60.12)
+## Support tickets (current)
+
+ADMIN/OPERATOR, JWT auth. Master = ADMIN without `organizationId`; tenant = org-scoped user.
+
+- `GET /api/support/tickets?status=...` — list tickets (master sees all, tenant sees own org).
+- `POST /api/support/tickets` — create ticket `{ subject, message, priority? }`.
+- `GET /api/support/tickets/:id` — ticket details (marks read for current side).
+- `PATCH /api/support/tickets/:id` — master updates `status`, `priority`, `assignedToUserId`.
+- `GET /api/support/tickets/:id/messages` — chat messages (internal notes hidden from tenant).
+- `POST /api/support/tickets/:id/messages` — post message `{ text, internal? }`; `internal` master-only.
+- `GET /api/support/tickets/:id/grants` — master-only list of MCP grants.
+- `POST /api/support/tickets/:id/grants` — master creates MCP grant `{ name, ttlHours? }`; returns raw `token` once.
+- `POST /api/support/tickets/:id/grants/:grantId/revoke` — master revokes grant.
+
+MCP grants use `Authorization: Bearer xssg_...` on `POST /api/mcp`; they are ticket-bound, TTL-limited, revocable.
+
+## Remote assist (legacy, compatibility)
 
 Tenant side (ADMIN/OPERATOR):
 
@@ -491,7 +507,8 @@ Master side (ADMIN):
 - `GET /api/remote-assist/requests?status=QUEUED` — list requests.
 - `POST /api/remote-assist/requests/:id/approve` — approve with optional `scope` (`panel`, `nodes`); only after this the session becomes ACTIVE.
 - `GET/POST /api/remote-assist/requests/:id/messages` — owner view of the chat.
-- `GET /api/remote-assist/assistant/sessions`, `POST /api/remote-assist/assistant/messages`, `POST /api/remote-assist/assistant/notified/:requestId` — automated agent endpoints, authenticated with `x-assistant-token` (`REMOTE_ASSIST_ASSISTANT_TOKEN`), no user JWT.
+
+Assistant-token polling endpoints (`/api/remote-assist/assistant/*`) were removed; use ticket-scoped MCP grants via `/api/support` + `/api/mcp`.
 
 ## Subscription page app icons (v2.60.13)
 

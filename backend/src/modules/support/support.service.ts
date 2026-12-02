@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateAgentGrantDto, CreateSupportMessageDto, CreateTicketDto, UpdateTicketDto } from './dto/support.dto';
 
 function hashToken(token: string) {
@@ -12,7 +14,13 @@ function hashToken(token: string) {
 
 @Injectable()
 export class SupportService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SupportService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   private isMaster(actor: AuthUser) {
     return actor.role === 'ADMIN' && !actor.organizationId;
@@ -56,6 +64,16 @@ export class SupportService {
         body: dto.message.trim(),
       },
     });
+    void this.audit.log({
+      userId: actor.userId,
+      action: 'CREATE',
+      entity: 'SupportTicket',
+      entityId: ticket.id,
+      metadata: { subject: ticket.subject, priority: ticket.priority, organizationId: ticket.organizationId },
+    });
+    void this.notifications.sendTelegram(
+      `🎫 Новое обращение поддержки\nТема: ${ticket.subject}\nОт: ${ticket.createdByEmail}\nПриоритет: ${ticket.priority}`,
+    ).catch((e) => this.logger.warn(`Support ticket notify failed: ${e?.message || e}`));
     return ticket;
   }
 
@@ -103,6 +121,18 @@ export class SupportService {
         ...(master && ticket.status === 'OPEN' ? { status: 'IN_PROGRESS' } : {}),
       },
     });
+    void this.audit.log({
+      userId: actor.userId,
+      action: 'CREATE',
+      entity: 'SupportMessage',
+      entityId: msg.id,
+      metadata: { ticketId: id, authorType: msg.authorType, internal: msg.internal },
+    });
+    if (!master && !dto.internal) {
+      void this.notifications.sendTelegram(
+        `💬 Новое сообщение в тикете\n${ticket.subject}\nОт: ${actor.email || actor.userId}\n${dto.text.trim().slice(0, 300)}`,
+      ).catch((e) => this.logger.warn(`Support message notify failed: ${e?.message || e}`));
+    }
     return msg;
   }
 
@@ -123,7 +153,15 @@ export class SupportService {
         data.assignedToEmail = u?.email || null;
       }
     }
-    return this.prisma.supportTicket.update({ where: { id }, data });
+    const updated = await this.prisma.supportTicket.update({ where: { id }, data });
+    void this.audit.log({
+      userId: actor.userId,
+      action: 'UPDATE',
+      entity: 'SupportTicket',
+      entityId: id,
+      metadata: { changes: data },
+    });
+    return updated;
   }
 
   async listGrants(actor: AuthUser, ticketId: string) {
@@ -158,6 +196,13 @@ export class SupportService {
         body: `Выдан доступ MCP-агенту "${dto.name.trim()}" на ${ttlHours} ч.`,
       },
     });
+    void this.audit.log({
+      userId: actor.userId,
+      action: 'CREATE',
+      entity: 'SupportAgentGrant',
+      entityId: grant.id,
+      metadata: { ticketId, name: dto.name.trim(), ttlHours, expiresAt: grant.expiresAt.toISOString() },
+    });
     return { grant: { ...grant, tokenHash: undefined, token }, token };
   }
 
@@ -167,6 +212,16 @@ export class SupportService {
     const grant = await this.prisma.supportAgentGrant.findFirst({ where: { id: grantId, ticketId } });
     if (!grant) throw new NotFoundException('Grant not found');
     await this.prisma.supportAgentGrant.update({ where: { id: grantId }, data: { revokedAt: new Date() } });
+    void this.audit.log({
+      userId: actor.userId,
+      action: 'REVOKE',
+      entity: 'SupportAgentGrant',
+      entityId: grantId,
+      metadata: { ticketId },
+    });
+    await this.prisma.supportMessage.create({
+      data: { ticketId, authorType: 'system', authorLabel: 'Система', body: `Доступ MCP-агента "${grant.name}" отозван.` },
+    }).catch(() => undefined);
     return { ok: true };
   }
 }
