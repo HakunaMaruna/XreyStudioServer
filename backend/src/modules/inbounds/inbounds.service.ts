@@ -179,21 +179,52 @@ export class InboundsService {
       await this.assertPortFree(nextNodeId, nextPort, nextListen, id);
     }
     const ops: any[] = [];
+    // Client bindings are only rewritten when the effective set actually changes.
+    // A name-only edit must not trigger deleteMany/createMany + full node config
+    // regeneration + apply, which made "save" of a simple rename very slow.
+    let clientsChanged = false;
     if (dto.clients !== undefined) {
-      ops.push(this.prisma.inboundClient.deleteMany({ where: { inboundId: id } }));
-      if (dto.clients.length) {
-        ops.push(this.prisma.inboundClient.createMany({
-          data: dto.clients.map((c) => ({
-            inboundId: id,
-            userId: c.userId,
-            trafficLimit: BigInt(c.trafficLimit || 0),
-            expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
-            enabled: c.enabled ?? true,
-            comment: c.comment,
-            sortIndex: c.sortIndex || 0,
-          })),
-          skipDuplicates: true,
+      const clientSig = (c: any) => [
+        String(c.userId),
+        Number(c.trafficLimit || 0),
+        Boolean(c.enabled ?? true),
+        c.comment === null || c.comment === undefined ? '' : String(c.comment),
+        Number(c.sortIndex || 0),
+        c.expiresAt ? new Date(c.expiresAt).toISOString() : null,
+      ].join('|');
+      const desiredClients = (dto.clients || [])
+        .filter((c) => c.userId)
+        .map((c) => ({
+          userId: c.userId,
+          trafficLimit: BigInt(c.trafficLimit || 0),
+          enabled: c.enabled ?? true,
+          comment: c.comment ?? null,
+          sortIndex: c.sortIndex || 0,
+          expiresAt: c.expiresAt ? new Date(c.expiresAt) : null,
         }));
+      const desiredSig = JSON.stringify(desiredClients.map(clientSig).sort());
+      const existingRows = await this.prisma.inboundClient.findMany({
+        where: { inboundId: id },
+        select: { userId: true, trafficLimit: true, enabled: true, comment: true, sortIndex: true, expiresAt: true },
+      });
+      const existingSig = JSON.stringify(existingRows.map((r) => clientSig(r)).sort());
+      clientsChanged = desiredSig !== existingSig;
+      if (clientsChanged) {
+        ops.push(this.prisma.inboundClient.deleteMany({ where: { inboundId: id } }));
+        if (desiredClients.length) {
+          ops.push(this.prisma.inboundClient.createMany({
+            data: desiredClients.map((c) => ({
+              inboundId: id,
+              userId: c.userId,
+              trafficLimit: c.trafficLimit,
+              expiresAt: c.expiresAt,
+              enabled: c.enabled,
+              comment: c.comment,
+              sortIndex: c.sortIndex,
+            })),
+            skipDuplicates: true,
+          }));
+        }
       }
     }
     if (dto.fallbacks !== undefined) {
@@ -233,7 +264,7 @@ export class InboundsService {
       },
     }));
     await this.prisma.$transaction(ops);
-    if (dto.clients !== undefined) await this.configGenerator.refreshNodesForInbounds([id]);
+    if (clientsChanged) await this.configGenerator.refreshNodesForInbounds([id]);
     return this.findOne(id, user);
   }
 
