@@ -1265,25 +1265,25 @@ RollyPay (оплата PRO) и провайдеры, которые вы под�
 Контакты: [issue в репозитории](https://github.com/HakunaMaruna/XreyStudioServer/issues) или сообщения в кабинете \`/cloud/account\`.
 `,
   },
-,
   {
     id: 'amneziawg-userspace-sidecar',
     title: 'AmneziaWG (userspace-сайдкар)',
-    body: `AmneziaWG — WireGuard + обфускация. У нас это **отдельный userspace-сайдкар**, не Xray/sing-box.
+    icon: 'shield',
+    markdown: `AmneziaWG — WireGuard + обфускация. У нас это **отдельный userspace-сайдкар**, не Xray/sing-box.
 
 ### Что нужно
-- Агент: **`NET_ADMIN` + `/dev/net/tun`**, **`AMNEZIAWG_MANAGED=true`**, бинари **`amneziawg-go` + `amneziawg-tools` (`awg`, `amneziawg-quick`)** + `bash` + `iproute2`. Образ собирается `docker compose build agent --build-arg INCLUDE_AMNEZIAWG=1`. **GPL-2.0**.
-- Inbound `amneziawg` (transport `udp`, обычно `51820`).
+- Агент: **\`NET_ADMIN\` + \`/dev/net/tun\`**, **\`AMNEZIAWG_MANAGED=true\`**, бинари **\`amneziawg-go\` + \`amneziawg-tools\` (\`awg\`, \`amneziawg-quick\`)** + \`bash\` + \`iproute2\`. Образ собирается \`docker compose build agent --build-arg INCLUDE_AMNEZIAWG=1\`. **GPL-2.0**.
+- Inbound \`amneziawg\` (transport \`udp\`, обычно \`51820\`).
 
-### Поля (ручной ввод, см. `?`)
-- **`privateKey`** — X25519-ключ сервера (base64); генерируется рецептом, либо `awg genkey`. Не путать с `publicKey`.
-- **`presharedKey`** — опциональный PSK (`PresharedKey`), должен совпадать у клиента.
-- **`amnezia.Jc / Jmin / Jmax / S1 / S2 / H1 / H2 / H3 / H4`** — обфускация. Дефолт `Jc=4, Jmin=50, Jmax=1000, S1=0, S2=0, H1=1,H2=2,H3=3,H4=4`. **Должно совпадать у сервера и клиентов.**
-- **`listen` / `port`** — UDP `51820`.
-- **`address`** — сервер `10.7.0.1/24`, пиры `10.7.0.x`. MTU `1420`.
-- Клиентский `.conf` / ссылка `amnezia-wg://…`. **Скачать `.conf`:** кнопка на `/sub/<token>` → `GET /api/subscriptions/<token>/amneziawg`.
+### Поля (ручной ввод, см. \`?\`)
+- **\`privateKey\`** — X25519-ключ сервера (base64); генерируется рецептом, либо \`awg genkey\`. Не путать с \`publicKey\`.
+- **\`presharedKey\`** — опциональный PSK (\`PresharedKey\`), должен совпадать у клиента.
+- **\`amnezia.Jc / Jmin / Jmax / S1 / S2 / H1 / H2 / H3 / H4\`** — обфускация. Дефолт \`Jc=4, Jmin=50, Jmax=1000, S1=0, S2=0, H1=1,H2=2,H3=3,H4=4\`. **Должно совпадать у сервера и клиентов.**
+- **\`listen\` / \`port\`** — UDP \`51820\`.
+- **\`address\`** — сервер \`10.7.0.1/24\`, пиры \`10.7.0.x\`. MTU \`1420\`.
+- Клиентский \`.conf\` / ссылка \`amnezia-wg://…\`. **Скачать \`.conf\`:** кнопка на \`/sub/<token>\` → \`GET /api/subscriptions/<token>/amneziawg\`.
 
-Рецепт `amneziawg`. См. `docs/amneziawg.md`, `docs/sidecar-roadmap.md`.
+Рецепт \`amneziawg\`. См. \`docs/amneziawg.md\`, \`docs/sidecar-roadmap.md\`.
 `,
   },
 ];
