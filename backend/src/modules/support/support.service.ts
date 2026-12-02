@@ -40,6 +40,10 @@ export class SupportService {
   }
 
   async create(actor: AuthUser, dto: CreateTicketDto) {
+    const recent = await this.prisma.supportTicket.count({
+      where: { createdByUserId: actor.userId, createdAt: { gte: new Date(Date.now() - 3600_000) } },
+    });
+    if (recent >= 10) throw new ForbiddenException('Too many tickets created recently. Try again later.');
     const ticket = await this.prisma.supportTicket.create({
       data: {
         organizationId: actor.organizationId || null,
@@ -178,12 +182,13 @@ export class SupportService {
     await this.get(actor, ticketId);
     const token = `xssg_${randomBytes(32).toString('hex')}`;
     const ttlHours = dto.ttlHours || 24;
+    const scope = { panel: true, nodes: Boolean(dto.nodes) };
     const grant = await this.prisma.supportAgentGrant.create({
       data: {
         ticketId,
         name: dto.name.trim(),
         tokenHash: hashToken(token),
-        scope: { panel: true, nodes: false },
+        scope,
         expiresAt: new Date(Date.now() + ttlHours * 3600_000),
         createdBy: actor.userId,
       },

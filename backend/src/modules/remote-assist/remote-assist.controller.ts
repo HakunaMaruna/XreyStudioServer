@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import {
-  Body, Controller, Get, HttpCode, Param, Post, Query, Req, UseGuards,
+  Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
@@ -18,6 +18,8 @@ import { McpPlanService } from '../mcp/mcp-plan.service';
 import { ApprovePlanDto } from './dto/remote-assist.dto';
 
 @Controller('remote-assist')
+@Header('Deprecation', 'true')
+@Header('Link', '</api/support>; rel="successor-version"')
 export class RemoteAssistController {
   constructor(
     private readonly service: RemoteAssistService,

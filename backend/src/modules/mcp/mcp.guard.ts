@@ -58,18 +58,20 @@ export class McpGuard implements CanActivate {
         include: { ticket: { select: { id: true, organizationId: true, status: true } } },
       });
       if (grant && !grant.revokedAt && grant.expiresAt.getTime() > Date.now() && grant.ticket.status !== 'CLOSED') {
-        await this.prisma.supportAgentGrant.update({ where: { id: grant.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
         const scope = (grant.scope || {}) as { panel?: boolean; nodes?: boolean; root?: boolean };
-        req.mcpActor = {
-          userId: `support-grant:${grant.id}`,
-          email: `agent:${grant.name}`,
-          role: Role.ADMIN,
-          organizationId: grant.ticket.organizationId,
-          isOwner: false,
-        };
-        req.remoteAssistSessionId = grant.ticketId;
-        req.remoteAssistScope = scope;
-        return true;
+        if (scope.panel !== false) {
+          await this.prisma.supportAgentGrant.update({ where: { id: grant.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
+          req.mcpActor = {
+            userId: `support-grant:${grant.id}`,
+            email: `agent:${grant.name}`,
+            role: Role.ADMIN,
+            organizationId: grant.ticket.organizationId,
+            isOwner: false,
+          };
+          req.remoteAssistSessionId = grant.ticketId;
+          req.remoteAssistScope = scope;
+          return true;
+        }
       }
     }
 

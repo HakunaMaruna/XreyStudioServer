@@ -53,4 +53,8 @@ export class CreateAgentGrantDto {
   @IsOptional()
   @IsIn([1, 6, 24, 72, 168])
   ttlHours?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  nodes?: boolean;
 }

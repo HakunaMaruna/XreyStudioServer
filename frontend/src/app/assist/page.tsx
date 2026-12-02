@@ -39,6 +39,7 @@ export default function SupportPage() {
   const [showGrant, setShowGrant] = useState(false);
   const [grantName, setGrantName] = useState('Claude Agent');
   const [grantTtl, setGrantTtl] = useState(24);
+  const [grantNodes, setGrantNodes] = useState(false);
   const [issuedToken, setIssuedToken] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -118,7 +119,7 @@ export default function SupportPage() {
     if (!selected) return;
     setBusy(true); setError(''); setIssuedToken('');
     try {
-      const res = await api.post(`/api/support/tickets/${selected}/grants`, { name: grantName.trim() || 'Agent', ttlHours: grantTtl });
+      const res = await api.post(`/api/support/tickets/${selected}/grants`, { name: grantName.trim() || 'Agent', ttlHours: grantTtl, nodes: grantNodes });
       setIssuedToken(res.token || '');
       setNotice('Токен MCP-агента показан один раз — скопируйте его сейчас.');
       await loadThread(selected);
@@ -255,6 +256,7 @@ export default function SupportPage() {
                 <div className="space-y-2 mb-3 rounded border border-line p-2">
                   <Field label={t.supportGrantName}><input className="field" value={grantName} onChange={(e) => setGrantName(e.target.value)} /></Field>
                   <Field label={t.supportGrantTtl}><select className="field" value={grantTtl} onChange={(e) => setGrantTtl(Number(e.target.value))}>{[1,6,24,72,168].map(h => <option key={h} value={h}>{h} ч</option>)}</select></Field>
+                  <label className="flex items-center gap-2 text-[11px] text-muted"><input type="checkbox" checked={grantNodes} onChange={(e) => setGrantNodes(e.target.checked)} /> Доступ к нодам (nodes scope)</label>
                   <Button size="sm" variant="primary" loading={busy} onClick={() => void createGrant()}>Создать токен</Button>
                   {issuedToken && <div className="rounded bg-warning/10 border border-warning/30 p-2 text-[10px] break-all"><div className="font-semibold text-warning mb-1">{t.supportGrantTokenOnce}</div>{issuedToken}</div>}
                 </div>
