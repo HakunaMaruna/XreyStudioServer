@@ -126,12 +126,20 @@ export class NotificationsService {
   /** Send through a selected node's network when the panel cannot reach the provider. */
   private async outboundRequest(target: string, method: string, headers: Record<string, string>, body?: string) {
     const nodeId = await this.settings.value('NOTIFICATION_VIA_NODE_ID');
-    if (!nodeId) {
+    const direct = async (): Promise<{ ok: boolean; status: number; text: string }> => {
       const res = await fetch(target, { method, headers, body, signal: AbortSignal.timeout(8000), redirect: 'error' });
       const text = await res.text().catch(() => '');
       return { ok: res.ok, status: res.status, text: text.slice(0, 4000) };
+    };
+    if (!nodeId) return direct();
+    try {
+      return await this.nodeHttp.request(nodeId, target, method, headers, body);
+    } catch (error: any) {
+      // Relay node can go stale (deleted/recreated) and break all deliveries.
+      // Fall back to direct outbound delivery instead of failing silently.
+      this.logger.warn(`Notification relay via ${nodeId} failed: ${error?.message || error} — falling back to direct delivery`);
+      return direct();
     }
-    return this.nodeHttp.request(nodeId, target, method, headers, body);
   }
 
   async sendTelegram(text: string): Promise<ChannelResult> {
