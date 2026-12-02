@@ -519,7 +519,6 @@ export default function InboundsPage() {
         cell: ({ row }) => (
           <div className="flex flex-nowrap items-center justify-end gap-0.5">
             <IconButton icon="list" label={t.clientList} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original)} />
-            <IconButton icon="plus" label={t.addClient} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original, true)} />
             <IconButton icon="users" label={t.group} className="!h-7 !w-7 shrink-0" onClick={() => openGroup(row.original)} />
             <IconButton icon="edit" label={t.edit} className="!h-7 !w-7 shrink-0" onClick={() => startEdit(row.original)} />
             <Toggle checked={row.original.enabled ?? true} onChange={(v) => toggleEnabled(row.original, v)} className="shrink-0" />
