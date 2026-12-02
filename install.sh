@@ -627,6 +627,32 @@ if ! $SUDO docker compose version >/dev/null 2>&1; then
 fi
 if command -v docker >/dev/null 2>&1; then say "  ${C_GREEN}✓ Docker $(docker --version | awk '{print $3}')${C_RESET}"; fi
 
+# ---------- swap для малых VPS ----------
+maybe_create_swap() {
+  [ "$DRY_RUN" -eq 1 ] && return 0
+  local mem_mb swap_mb disk_gb rec_mem=4096
+  mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)"
+  swap_mb="$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)"
+  disk_gb="$(df -PB1 / 2>/dev/null | awk 'NR==2 {print int($4/1073741824)}')"
+  disk_gb="${disk_gb:-0}"
+  case "$MODE" in node|subscription) rec_mem=1024 ;; esac
+  [ "$mem_mb" -gt 0 ] && [ "$mem_mb" -lt "$rec_mem" ] || return 0
+  [ "$swap_mb" -lt 512 ] || { say "  ${C_GREEN}✓ Swap: ${swap_mb} MB${C_RESET}"; return 0; }
+  [ "$disk_gb" -ge 5 ] || { say "  ${C_YELLOW}$(checkmsg 'Мало RAM и нет swap, но недостаточно места на диске для swapfile.' 'Low RAM and no swap, but not enough disk space for swapfile.')${C_RESET}"; return 0; }
+  local swap_size="2G"
+  [ "$mem_mb" -lt 2048 ] && swap_size="2G"
+  say "  ${C_YELLOW}$(checkmsg "Мало RAM (${mem_mb} MB), swap отсутствует — создаю ${swap_size} swapfile..." "Low RAM (${mem_mb} MB), no swap — creating ${swap_size} swapfile...")${C_RESET}"
+  if $SUDO fallocate -l "$swap_size" /swapfile 2>/dev/null && $SUDO chmod 600 /swapfile && $SUDO mkswap /swapfile >/dev/null 2>&1 && $SUDO swapon /swapfile; then
+    if ! grep -q '^/swapfile ' /etc/fstab 2>/dev/null; then
+      echo '/swapfile none swap sw 0 0' | $SUDO tee -a /etc/fstab >/dev/null
+    fi
+    say "  ${C_GREEN}✓ $(checkmsg "Swap ${swap_size} включён" "Swap ${swap_size} enabled")${C_RESET}"
+  else
+    say "  ${C_YELLOW}$(checkmsg 'Не удалось создать swapfile (нужны права root). Продолжу без swap.' 'Failed to create swapfile (root required). Continuing without swap.')${C_RESET}"
+  fi
+}
+maybe_create_swap
+
 DIR="${INSTALL_DIR:-$PWD}"
 if [ ! -f "$DIR/docker-compose.yml" ]; then
   say "${C_BLUE}▸ $(printf "$(t cloning)" "$DIR")${C_RESET}"
