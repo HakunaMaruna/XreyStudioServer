@@ -88,8 +88,10 @@ type StoredWritePlan = McpWritePlan & {
 const WRITE_LIMITS = { maxPlansPerActor: 20 } as const;
 
 const isOwnerActor = (actor: McpActor) => actor.isOwner !== false;
-const isSyntheticActor = (actor: McpActor) =>
-  String(actor.userId || '').startsWith('remote-assist:') || String(actor.userId || '').startsWith('mcp-token:');
+const isSyntheticActor = (actor: McpActor) => {
+  const id = String(actor.userId || '');
+  return id.startsWith('remote-assist:') || id.startsWith('mcp-token:') || id.startsWith('support-grant:');
+};
 
 const tenantScope = (actor: McpActor) => isOwnerActor(actor)
   ? {}
@@ -488,7 +490,7 @@ export class McpPlanService {
           kind: plan.kind,
           preview: plan.preview,
           snapshotId: (snapshot as any)?.id || null,
-          actor: `remote-assist:${actor.remoteAssistSessionId || actor.userId}`,
+          actor: actor.remoteAssistSessionId ? `support:${actor.remoteAssistSessionId}` : String(actor.userId),
         } as Prisma.InputJsonValue,
       },
     });

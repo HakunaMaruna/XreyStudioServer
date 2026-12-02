@@ -16,14 +16,9 @@ type Ticket = {
 type Msg = { id: string; authorType: string; authorLabel: string | null; body: string; internal: boolean; createdAt: string };
 type Grant = { id: string; name: string; expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; active: boolean; token?: string };
 
-const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' }> = {
-  OPEN: { label: 'Открыт', tone: 'warning' },
-  IN_PROGRESS: { label: 'В работе', tone: 'neutral' },
-  WAITING_TENANT: { label: 'Ждёт клиента', tone: 'warning' },
-  RESOLVED: { label: 'Решён', tone: 'success' },
-  CLOSED: { label: 'Закрыт', tone: 'danger' },
+const STATUS_TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger'> = {
+  OPEN: 'warning', IN_PROGRESS: 'neutral', WAITING_TENANT: 'warning', RESOLVED: 'success', CLOSED: 'danger',
 };
-const PRIORITY: Record<string, string> = { low: 'Низкий', normal: 'Обычный', high: 'Высокий', urgent: 'Срочный' };
 
 export default function SupportPage() {
   const { t } = useLang();
@@ -48,6 +43,8 @@ export default function SupportPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const isMaster = me?.role === 'ADMIN' && !me?.organizationId;
+  const statusLabel = (s: string) => ({ OPEN: t.supportStatusOpen, IN_PROGRESS: t.supportStatusInProgress, WAITING_TENANT: t.supportStatusWaiting, RESOLVED: t.supportStatusResolved, CLOSED: t.supportStatusClosed } as any)[s] || s;
+  const priorityLabel = (p: string) => ({ low: t.supportPriorityLow, normal: t.supportPriorityNormal, high: t.supportPriorityHigh, urgent: t.supportPriorityUrgent } as any)[p] || p;
 
   const loadTickets = useCallback(async () => {
     try {
@@ -135,14 +132,14 @@ export default function SupportPage() {
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
-  const statusBadge = (s: string) => { const m = STATUS[s] || { label: s, tone: 'neutral' as const }; return <Badge tone={m.tone} dot>{m.label}</Badge>; };
+  const statusBadge = (s: string) => <Badge tone={STATUS_TONE[s] || 'neutral'} dot>{statusLabel(s)}</Badge>;
 
   return (
     <>
       <PageHeader
         title={isMaster ? 'Поддержка' : 'Поддержка'}
-        subtitle={isMaster ? 'Входящие обращения от tenant-панелей и чат с клиентами' : 'Связь с мастером панели — тикеты и чат'}
-        actions={<Button icon="plus" variant="primary" onClick={() => setShowNew(true)}>Новое обращение</Button>}
+        subtitle={isMaster ? 'Входящие обращения от tenant-панелей и чат с клиентами' : t.assistSubtitle}
+        actions={<Button icon="plus" variant="primary" onClick={() => setShowNew(true)}>{t.supportNewTicket}</Button>}
       />
       {error && <Alert tone="danger">{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
@@ -157,7 +154,7 @@ export default function SupportPage() {
             </div>
           </div>
           <div className="max-h-[70vh] overflow-y-auto">
-            {tickets.length === 0 && <p className="p-4 text-xs text-muted">Обращений нет</p>}
+            {tickets.length === 0 && <p className="p-4 text-xs text-muted">{t.supportNoTickets}</p>}
             {tickets.map((tk) => {
               const unread = isMaster ? tk.unreadForMaster : tk.unreadForTenant;
               return (
@@ -179,7 +176,7 @@ export default function SupportPage() {
         <Card className="p-0 overflow-hidden flex flex-col min-h-[70vh]">
           {!ticket ? (
             <div className="grid flex-1 place-items-center p-8 text-center text-sm text-muted">
-              <div><Icon name="activity" size={28} className="mx-auto mb-3 opacity-40" /><p>Выберите обращение или создайте новое</p></div>
+              <div><Icon name="activity" size={28} className="mx-auto mb-3 opacity-40" /><p>{t.supportSelect}</p></div>
             </div>
           ) : (
             <>
@@ -224,8 +221,8 @@ export default function SupportPage() {
               {ticket.status !== 'CLOSED' && (
                 <div className="border-t border-line p-3">
                   <div className="flex items-end gap-2">
-                    <textarea className="field min-h-[72px] flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение... (Ctrl+Enter — отправить)" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
-                    <Button variant="primary" loading={busy} onClick={() => void send()} disabled={!text.trim()}>Отправить</Button>
+                    <textarea className="field min-h-[72px] flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={`${t.supportMessage}... (Ctrl+Enter)`} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
+                    <Button variant="primary" loading={busy} onClick={() => void send()} disabled={!text.trim()}>{t.supportSend}</Button>
                   </div>
                 </div>
               )}
@@ -238,8 +235,8 @@ export default function SupportPage() {
             <h3 className="text-xs font-semibold text-fg mb-2">Контекст</h3>
             {ticket ? (
               <div className="space-y-1 text-[11px] text-muted">
-                <div><span className="text-subtle">Статус:</span> {STATUS[ticket.status]?.label || ticket.status}</div>
-                <div><span className="text-subtle">Приоритет:</span> {PRIORITY[ticket.priority] || ticket.priority}</div>
+                <div><span className="text-subtle">Статус:</span> {statusLabel(ticket.status)}</div>
+                <div><span className="text-subtle">Приоритет:</span> {priorityLabel(ticket.priority)}</div>
                 <div><span className="text-subtle">Создан:</span> {new Date(ticket.createdAt).toLocaleString()}</div>
                 <div><span className="text-subtle">Панель:</span> {ticket.sourcePanelUrl || '—'}</div>
                 <div><span className="text-subtle">Версия:</span> {ticket.appVersion || '—'}</div>
@@ -251,15 +248,15 @@ export default function SupportPage() {
             <div className="border-t border-line pt-4">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-semibold text-fg">MCP-доступ агента</h3>
-                <Button size="sm" onClick={() => { setShowGrant(!showGrant); setIssuedToken(''); }}>Выдать</Button>
+                <Button size="sm" onClick={() => { setShowGrant(!showGrant); setIssuedToken(''); }}>{t.supportGrantIssue}</Button>
               </div>
               <p className="text-[11px] text-muted mb-2">Агент подключается к <code className="text-[10px]">/api/mcp</code> с выданным токеном. Токен привязан к тикету, имеет срок и отзыв.</p>
               {showGrant && (
                 <div className="space-y-2 mb-3 rounded border border-line p-2">
-                  <Field label="Имя агента"><input className="field" value={grantName} onChange={(e) => setGrantName(e.target.value)} /></Field>
-                  <Field label="Срок, ч"><select className="field" value={grantTtl} onChange={(e) => setGrantTtl(Number(e.target.value))}>{[1,6,24,72,168].map(h => <option key={h} value={h}>{h} ч</option>)}</select></Field>
+                  <Field label={t.supportGrantName}><input className="field" value={grantName} onChange={(e) => setGrantName(e.target.value)} /></Field>
+                  <Field label={t.supportGrantTtl}><select className="field" value={grantTtl} onChange={(e) => setGrantTtl(Number(e.target.value))}>{[1,6,24,72,168].map(h => <option key={h} value={h}>{h} ч</option>)}</select></Field>
                   <Button size="sm" variant="primary" loading={busy} onClick={() => void createGrant()}>Создать токен</Button>
-                  {issuedToken && <div className="rounded bg-warning/10 border border-warning/30 p-2 text-[10px] break-all"><div className="font-semibold text-warning mb-1">Токен (показан один раз)</div>{issuedToken}</div>}
+                  {issuedToken && <div className="rounded bg-warning/10 border border-warning/30 p-2 text-[10px] break-all"><div className="font-semibold text-warning mb-1">{t.supportGrantTokenOnce}</div>{issuedToken}</div>}
                 </div>
               )}
               <div className="space-y-2">
@@ -268,7 +265,7 @@ export default function SupportPage() {
                   <div key={g.id} className="rounded border border-line p-2 text-[11px]">
                     <div className="flex items-center justify-between"><span className="font-medium text-fg">{g.name}</span>{g.active ? <Badge tone="success" dot>active</Badge> : <Badge tone="danger">revoked/expired</Badge>}</div>
                     <div className="text-muted">до {new Date(g.expiresAt).toLocaleString()}</div>
-                    {g.active && <Button size="sm" variant="danger" className="mt-1" onClick={() => void revokeGrant(g.id)}>Отозвать</Button>}
+                    {g.active && <Button size="sm" variant="danger" className="mt-1" onClick={() => void revokeGrant(g.id)}>{t.supportGrantRevoke}</Button>}
                   </div>
                 ))}
               </div>
@@ -277,7 +274,7 @@ export default function SupportPage() {
 
           {isMaster && ticket && ticket.status !== 'CLOSED' && (
             <div className="border-t border-line pt-4">
-              <Button size="sm" variant="danger" onClick={() => void setStatus('CLOSED')}>Закрыть тикет</Button>
+              <Button size="sm" variant="danger" onClick={() => void setStatus('CLOSED')}>{t.supportClose}</Button>
             </div>
           )}
         </Card>
@@ -286,13 +283,13 @@ export default function SupportPage() {
       {showNew && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" onClick={() => setShowNew(false)}>
           <div className="w-full max-w-lg rounded-xl border border-line bg-panel p-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold mb-3">Новое обращение</h3>
+            <h3 className="text-sm font-semibold mb-3">{t.supportNewTicket}</h3>
             <div className="space-y-3">
-              <Field label="Тема"><input className="field" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Кратко опишите проблему" /></Field>
-              <Field label="Сообщение"><textarea className="field min-h-[120px]" value={newMsg} onChange={e => setNewMsg(e.target.value)} placeholder="Что случилось, что уже пробовали..." /></Field>
+              <Field label={t.supportSubject}><input className="field" value={subject} onChange={e => setSubject(e.target.value)} placeholder="Кратко опишите проблему" /></Field>
+              <Field label={t.supportMessage}><textarea className="field min-h-[120px]" value={newMsg} onChange={e => setNewMsg(e.target.value)} placeholder="Что случилось, что уже пробовали..." /></Field>
               <div className="flex justify-end gap-2">
-                <Button onClick={() => setShowNew(false)}>Отмена</Button>
-                <Button variant="primary" loading={busy} onClick={() => void createTicket()} disabled={!subject.trim() || !newMsg.trim()}>Создать</Button>
+                <Button onClick={() => setShowNew(false)}>{t.supportCancel}</Button>
+                <Button variant="primary" loading={busy} onClick={() => void createTicket()} disabled={!subject.trim() || !newMsg.trim()}>{t.supportCreate}</Button>
               </div>
             </div>
           </div>

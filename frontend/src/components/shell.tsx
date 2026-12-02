@@ -174,7 +174,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           { href: '/plugins', label: t.plugins, icon: 'box' },
           { href: '/telemetry', label: t.telemetry, icon: 'activity' },
           { href: '/help', label: t.docs, icon: 'file' },
-          { href: '/assist', label: 'Поддержка', icon: 'activity' },
+          { href: '/assist', label: t.assist, icon: 'activity' },
           { href: '/settings', label: t.settings, icon: 'settings' },
         ],
       },
