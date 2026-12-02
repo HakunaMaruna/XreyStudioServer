@@ -133,7 +133,9 @@ export class NotificationsService {
     };
     if (!nodeId) return direct();
     try {
-      return await this.nodeHttp.request(nodeId, target, method, headers, body);
+      const relay = this.nodeHttp.request(nodeId, target, method, headers, body);
+      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Notification relay timeout')), 10_000));
+      return await Promise.race([relay, timeout]);
     } catch (error: any) {
       // Relay node can go stale (deleted/recreated) and break all deliveries.
       // Fall back to direct outbound delivery instead of failing silently.
