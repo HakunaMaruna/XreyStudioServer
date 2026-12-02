@@ -26,17 +26,10 @@ export function usePro(): ProStatus {
   const [loading, setLoading] = useState(!cache);
 
   const load = useCallback(async () => {
-    try {
-      const data = await api.get<{ configured: boolean; features: FeatureStatus[] }>('/api/billing/cloud/status');
-      cache = { at: Date.now(), configured: data.configured, features: data.features || [] };
-      setConfigured(data.configured);
-      setFeatures(data.features || []);
-    } catch {
-      // Not an admin, or endpoint unavailable: behave as fully enabled.
-      setConfigured(false);
-    } finally {
-      setLoading(false);
-    }
+    // PRO disabled (not removed): no /api/billing/cloud/status fetch. Re-enable later.
+    setConfigured(false);
+    setFeatures([]);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
