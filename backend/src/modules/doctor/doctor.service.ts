@@ -8,6 +8,7 @@ import { isAgentOutdated } from '../../version';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { NodeProvisionService } from '../node-provision/node-provision.service';
 import { CertificatesService } from '../certificates/certificates.service';
+import { HealthChecksService } from '../health-checks/health-checks.service';
 
 export type DoctorCheck = {
   id: string;
@@ -25,6 +26,7 @@ export class DoctorService {
     private config: ConfigGeneratorService,
     private provision: NodeProvisionService,
     private certificates: CertificatesService,
+    private healthChecks: HealthChecksService,
   ) {}
 
   private async checkDatabase(): Promise<DoctorCheck> {
@@ -91,7 +93,8 @@ export class DoctorService {
       severity: failedNodes.size ? 'warning' : 'ok',
       title: 'Client-eye health checks',
       detail: failedNodes.size ? `${failedNodes.size} node(s) failed in the last 24h` : 'No failures in the last 24h',
-      fixable: false,
+      fixable: failedNodes.size > 0,
+      ...([...failedNodes][0] ? { entityId: [...failedNodes][0] } : {}),
     });
 
     const expiredCerts = nodes.filter(
@@ -180,6 +183,12 @@ export class DoctorService {
       if (node.status !== 'ONLINE') throw new BadRequestException('Node must be ONLINE before applying a revision');
       return this.config.applyRevision(node.id);
     }
+    if (checkId === 'health_checks') {
+      // Re-run client-eye checks now; don't mutate Xray/config. Stale 24h rows
+      // are not deleted; severity clears as new successes land.
+      const recheck = await this.healthChecks.run();
+      return { ok: true, rechecked: true, recheck };
+    }
     if (checkId === 'agent_versions') {
       if (!entityId) throw new BadRequestException('Node id is required');
       return this.provision.updateAgentLatest(entityId, systemActor);
@@ -219,5 +228,11 @@ export class DoctorService {
       return { inboundId: entityId, sni: pool[0] };
     }
     throw new BadRequestException('Check is not fixable');
+  }
+
+  /** Re-run client-eye checks + recompute Doctor, without mutating config. */
+  async recheck() {
+    await this.healthChecks.run();
+    return this.check();
   }
 }

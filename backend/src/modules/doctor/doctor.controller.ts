@@ -23,4 +23,9 @@ export class DoctorController {
   fix(@Body() body: { checkId: string; entityId?: string }, @CurrentUser() user: AuthUser) {
     return this.service.fix(body.checkId, body.entityId, user);
   }
+
+  @Post('recheck')
+  recheck() {
+    return this.service.recheck();
+  }
 }

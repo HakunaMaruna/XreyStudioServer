@@ -17,7 +17,8 @@ describe('DoctorService', () => {
   const config = { applyRevision: jest.fn().mockResolvedValue({ applied: true }) };
   const provision = { updateAgentLatest: jest.fn(async () => ({ updated: true })) };
   const certificates = { issue: jest.fn(async () => ({ status: 'issued' })) };
-  const service = new DoctorService(prisma as never, config as never, provision as never, certificates as never);
+  const healthChecks = { run: jest.fn(async () => ({})) };
+  const service = new DoctorService(prisma as never, config as never, provision as never, certificates as never, healthChecks as never);
 
   it('reports clean state when there are no nodes', async () => {
     const checks = await service.check();
