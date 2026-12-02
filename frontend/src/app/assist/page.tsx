@@ -121,7 +121,7 @@ export default function SupportPage() {
     try {
       const res = await api.post(`/api/support/tickets/${selected}/grants`, { name: grantName.trim() || 'Agent', ttlHours: grantTtl, nodes: grantNodes });
       setIssuedToken(res.token || '');
-      setNotice('Токен MCP-агента показан один раз — скопируйте его сейчас.');
+      setNotice(t.supportTokenCopiedHint);
       await loadThread(selected);
     } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
@@ -149,7 +149,7 @@ export default function SupportPage() {
         <Card className="p-0 overflow-hidden">
           <div className="border-b border-line p-3">
             <div className="flex gap-1 flex-wrap">
-              {[['', 'Все'], ['OPEN', 'Открытые'], ['IN_PROGRESS', 'В работе'], ['WAITING_TENANT', 'Ждут'], ['RESOLVED', 'Решены']].map(([v, l]) => (
+              {[['', t.supportAll], ['OPEN', t.supportFilterOpen], ['IN_PROGRESS', t.supportFilterInProgress], ['WAITING_TENANT', t.supportFilterWaiting], ['RESOLVED', t.supportFilterResolved]].map(([v, l]) => (
                 <button key={v} onClick={() => setFilter(v)} className={cn('rounded px-2 py-1 text-[11px]', filter === v ? 'bg-brand/15 text-brand' : 'text-muted hover:bg-panel-2')}>{l}</button>
               ))}
             </div>
@@ -256,8 +256,8 @@ export default function SupportPage() {
                 <div className="space-y-2 mb-3 rounded border border-line p-2">
                   <Field label={t.supportGrantName}><input className="field" value={grantName} onChange={(e) => setGrantName(e.target.value)} /></Field>
                   <Field label={t.supportGrantTtl}><select className="field" value={grantTtl} onChange={(e) => setGrantTtl(Number(e.target.value))}>{[1,6,24,72,168].map(h => <option key={h} value={h}>{h} ч</option>)}</select></Field>
-                  <label className="flex items-center gap-2 text-[11px] text-muted"><input type="checkbox" checked={grantNodes} onChange={(e) => setGrantNodes(e.target.checked)} /> Доступ к нодам (nodes scope)</label>
-                  <Button size="sm" variant="primary" loading={busy} onClick={() => void createGrant()}>Создать токен</Button>
+                  <label className="flex items-center gap-2 text-[11px] text-muted"><input type="checkbox" checked={grantNodes} onChange={(e) => setGrantNodes(e.target.checked)} />{t.supportNodesScope}</label>
+                  <Button size="sm" variant="primary" loading={busy} onClick={() => void createGrant()}>{t.supportCreateToken}</Button>
                   {issuedToken && <div className="rounded bg-warning/10 border border-warning/30 p-2 text-[10px] break-all"><div className="font-semibold text-warning mb-1">{t.supportGrantTokenOnce}</div>{issuedToken}</div>}
                 </div>
               )}
