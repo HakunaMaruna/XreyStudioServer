@@ -42,6 +42,15 @@ export default function DoctorPage() {
     load();
   }, [load]);
 
+  const recheck = async () => {
+    setBusy('recheck'); setError(''); setNotice('');
+    try {
+      const data = await api.post<Check[]>('/api/doctor/recheck', {});
+      setChecks(data); setNotice(lang === 'ru' ? 'Проверки запущены заново' : 'Re-checked');
+    } catch (err: any) { setError(err.message || 'Recheck failed'); }
+    finally { setBusy(null); }
+  };
+
   const fix = async (check: Check) => {
     if (!window.confirm(`${t.applyFix}: ${check.title} — ${check.detail}?`)) return;
     setBusy(check.id + (check.entityId || ''));
@@ -88,7 +97,10 @@ export default function DoctorPage() {
         <Card padded={false}>
           <div className="flex items-center justify-between gap-3 border-b border-line px-3 py-2.5">
             <h2 className="text-[13px] font-semibold text-fg">{t.doctor}</h2>
-            <Badge tone="warning">{problems.length}</Badge>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={recheck} loading={busy === 'recheck'}>{lang === 'ru' ? 'Повторить проверку' : 'Recheck'}</Button>
+              <Badge tone="warning">{problems.length}</Badge>
+            </div>
           </div>
           <div className="divide-y divide-line/70">
             {problems.map((check) => {

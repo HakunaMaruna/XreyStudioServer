@@ -55,6 +55,7 @@ export class DoctorService {
           lastSeenAt: true,
           certificateExpiresAt: true,
           agentVersion: true,
+          lastError: true,
         },
       }),
       this.prisma.healthCheck.findMany({
@@ -85,6 +86,16 @@ export class DoctorService {
       title: 'Nodes',
       detail: offline.length ? `${offline.length} node(s) offline or stale` : 'All nodes reporting',
       fixable: false,
+    });
+
+    const withError = nodes.filter((node: any) => typeof node.lastError === 'string' && node.lastError.trim().length > 0);
+    checks.push({
+      id: 'node_last_error',
+      severity: withError.length ? 'warning' : 'ok',
+      title: 'Node last error',
+      detail: withError.length ? `${withError.length} node(s) with lastError: ${withError[0].name}: ${withError[0].lastError.slice(0, 120)}` : 'No node lastError',
+      fixable: withError.length > 0,
+      ...(withError[0] ? { entityId: withError[0].id } : {}),
     });
 
     const failedNodes = new Set(health.map((h) => h.nodeId));
@@ -178,6 +189,13 @@ export class DoctorService {
       if (!entityId || !/^[A-Za-z0-9_-]{1,64}$/.test(entityId)) {
         throw new BadRequestException('Valid node id is required');
       }
+      const node = await this.prisma.node.findUnique({ where: { id: entityId }, select: { id: true, status: true } });
+      if (!node) throw new BadRequestException('Node not found');
+      if (node.status !== 'ONLINE') throw new BadRequestException('Node must be ONLINE before applying a revision');
+      return this.config.applyRevision(node.id);
+    }
+    if (checkId === 'node_last_error') {
+      if (!entityId) throw new BadRequestException('Node id is required');
       const node = await this.prisma.node.findUnique({ where: { id: entityId }, select: { id: true, status: true } });
       if (!node) throw new BadRequestException('Node not found');
       if (node.status !== 'ONLINE') throw new BadRequestException('Node must be ONLINE before applying a revision');
