@@ -736,6 +736,14 @@ init_schema() {
 
 init_schema
 
+# Agent-only installs (--mode node) read the whitelisted agent env from
+# `.agent.env` (see docker-compose.node.yml `env_file: .agent.env`). The panel
+# writes it during wizard provisioning; install.sh writes it when run directly
+# on a fresh host (skip when the file already exists — the panel wrote it).
+if [ "$MODE" = "node" ] && [ ! -f .agent.env ]; then
+  write_agent_env
+fi
+
 say "${C_BLUE}▸ $(t starting)${C_RESET}"
 case "$MODE" in
   panel) run $SUDO docker compose up -d postgres redis backend caddy ;;
