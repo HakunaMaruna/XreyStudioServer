@@ -273,6 +273,8 @@ model ConfigRevision {
   version   Int
   content   String
   applied   Boolean  @default(false)
+  status    String   @default("pending")
+  error     String?
   createdAt DateTime @default(now())
 
   @@index([nodeId, version])

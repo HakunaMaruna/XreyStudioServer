@@ -16,9 +16,9 @@ type Ticket = {
 type Msg = { id: string; authorType: string; authorLabel: string | null; body: string; internal: boolean; createdAt: string };
 type Grant = { id: string; name: string; expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; active: boolean; token?: string };
 
-const STATUS: Record<string, { label: string; tone: 'default' | 'success' | 'warning' | 'danger' }> = {
+const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' }> = {
   OPEN: { label: 'Открыт', tone: 'warning' },
-  IN_PROGRESS: { label: 'В работе', tone: 'default' },
+  IN_PROGRESS: { label: 'В работе', tone: 'neutral' },
   WAITING_TENANT: { label: 'Ждёт клиента', tone: 'warning' },
   RESOLVED: { label: 'Решён', tone: 'success' },
   CLOSED: { label: 'Закрыт', tone: 'danger' },
@@ -135,7 +135,7 @@ export default function SupportPage() {
     catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
-  const statusBadge = (s: string) => { const m = STATUS[s] || { label: s, tone: 'default' as const }; return <Badge tone={m.tone} dot>{m.label}</Badge>; };
+  const statusBadge = (s: string) => { const m = STATUS[s] || { label: s, tone: 'neutral' as const }; return <Badge tone={m.tone} dot>{m.label}</Badge>; };
 
   return (
     <>
