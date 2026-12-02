@@ -11,6 +11,7 @@ describe('InboundsService update', () => {
         update: jest.fn(async ({ data }: any) => data),
       },
       inboundClient: {
+        findMany: jest.fn(async () => []),
         deleteMany: jest.fn(async () => ({ count: 1 })),
         createMany: jest.fn(async () => ({ count: 1 })),
       },
