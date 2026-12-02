@@ -719,7 +719,8 @@ export default function InboundsPage() {
           <div className="border-t border-line pt-5">
             <div className="max-w-3xl">
             <JsonConfigField label={t.advancedSettings} rows={6} expect="object" value={form.settingsText}
-              onChange={(value) => setForm({ ...form, settingsText: value })} />
+              onChange={(value) => setForm({ ...form, settingsText: value })}
+              hint={'amneziawg: privateKey, presharedKey, amnezia.{Jc,Jmin,Jmax,S1,S2,H1-H4}, listen, mtu; naive: authUser, authPass, certPath, keyPath, probeResistance. См. справка.'} />
             </div>
           </div>
           </>)}

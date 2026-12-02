@@ -441,6 +441,12 @@ export default function SubscriptionPage() {
             ))}
           </div>
           {output && <CodeBlock className="mt-4">{output}</CodeBlock>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a href={`/api/subscriptions/${encodeURIComponent(token as string)}/amneziawg`} download="amneziawg.conf"
+              className="rounded-lg border border-brand/40 bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand hover:bg-brand/20">
+              <span className="inline-flex items-center gap-1"><Icon name="download" size={13} /> AmneziaWG .conf</span>
+            </a>
+          </div>
         </Card>
 
         <Card>
