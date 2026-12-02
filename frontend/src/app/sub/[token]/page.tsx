@@ -303,6 +303,7 @@ export default function SubscriptionPage() {
         <div className="rounded-lg border border-brand/30 bg-brand/10 px-4 py-3 text-xs text-fg">{settings.announcement}</div>
       )}
 
+      {false && (
       <Card>
         <SectionTitle title={t.accountRenew} subtitle={t.pricingSubtitle} />
         <div className="flex flex-wrap items-center gap-3">
@@ -319,6 +320,7 @@ export default function SubscriptionPage() {
           </a>
         </div>
       </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="grid gap-5 p-5 sm:grid-cols-3">
