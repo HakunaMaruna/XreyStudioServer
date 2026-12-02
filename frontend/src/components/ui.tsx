@@ -375,6 +375,11 @@ export function Modal({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     closeRef.current = onClose;
@@ -424,21 +429,21 @@ export function Modal({
     return () => document.body.classList.remove('ui-scroll-locked');
   }, [open]);
 
-  if (!open || typeof document === 'undefined') return null;
+  if (!mounted || !open || typeof document === 'undefined') return null;
   const widths = { sm: 'max-w-[480px]', md: 'max-w-[560px]', lg: 'max-w-[760px]', xl: 'max-w-[960px]' };
 
   return createPortal(
-    <div className="ui-sheet fixed inset-0 z-modal flex items-center justify-center p-4">
-      <div className="animate-fade-in absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
+    <div className="ui-sheet fixed inset-0 z-modal flex items-center justify-center p-6 sm:p-8">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={cn('panel ui-dialog animate-modal-in relative flex max-h-[88dvh] w-full flex-col overflow-hidden p-0', widths[size])}
+        className={cn('panel ui-dialog relative mx-auto flex max-h-[88dvh] w-full shrink-0 flex-col overflow-hidden p-0', widths[size])}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-3">
           <div className="flex min-w-0 items-start gap-2.5">
             {icon && <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-brand">{icon}</span>}
             <div className="min-w-0">
@@ -446,10 +451,10 @@ export function Modal({
               {subtitle && <p className="mt-0.5 truncate text-xs text-muted">{subtitle}</p>}
             </div>
           </div>
-          <IconButton icon="close" label={closeLabel} onClick={onClose} />
+          <IconButton icon="close" label={closeLabel} onClick={onClose} className="mr-1" />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
-        {footer && <div className="ui-safe-bottom flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">{children}</div>
+        {footer && <div className="ui-safe-bottom flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4">{footer}</div>}
       </div>
     </div>,
     document.body,

@@ -442,19 +442,16 @@ body.ui-scroll-locked {
   overflow: hidden;
 }
 
-/* Модалки на узких экранах превращаются в bottom sheet */
+/* Модалки остаются по центру на узких экранах */
 @media (max-width: 639px) {
   .ui-sheet {
-    align-items: flex-end;
-    padding: 0;
+    align-items: center;
+    padding: 1.5rem;
   }
   .ui-sheet .ui-dialog {
-    max-width: 100%;
-    max-height: 92dvh;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    border-bottom: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0);
-    animation-name: sheet-in;
+    max-width: min(96vw, 560px);
+    max-height: 90dvh;
+    border-radius: var(--radius-lg);
   }
 }
 
