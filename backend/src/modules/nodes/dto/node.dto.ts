@@ -27,6 +27,11 @@ export class CreateNodeDto {
   @IsOptional()
   @Matches(/^[A-Z]{2}$/)
   location?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  jumpNodeId?: string;
 }
 
 export class UpdateNodeDto {
@@ -58,6 +63,11 @@ export class UpdateNodeDto {
   @IsOptional()
   @Matches(/^[A-Z]{2}$/)
   location?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  jumpNodeId?: string | null;
 }
 
 export class RegisterNodeDto {

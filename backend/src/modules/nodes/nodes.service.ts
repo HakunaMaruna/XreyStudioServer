@@ -116,17 +116,21 @@ export class NodesService {
       throw new ForbiddenException('Cannot assign a node to another organization');
     }
     const agentToken = randomBytes(32).toString('hex');
-    const node = await this.prisma.node.create({
-      data: {
-        name: dto.name,
-        address: dto.address,
-        port: dto.port || 443,
-        agentUrl: dto.agentUrl || null,
-        tokenHash: this.hashToken(agentToken),
-        agentSecret: encryptSecret(agentToken),
-        organizationId: dto.organizationId || actor.organizationId || null,
-      },
-    });
+    const data: any = {
+      name: dto.name,
+      address: dto.address,
+      port: dto.port || 443,
+      agentUrl: dto.agentUrl || null,
+      tokenHash: this.hashToken(agentToken),
+      agentSecret: encryptSecret(agentToken),
+      organizationId: dto.organizationId || actor.organizationId || null,
+    };
+    if (dto.jumpNodeId) {
+      const jump = await this.prisma.node.findFirst({ where: { id: dto.jumpNodeId, ...this.tenantWhere(actor) }, select: { id: true } });
+      if (!jump) throw new NotFoundException('Jump node not found');
+      data.jumpNodeId = dto.jumpNodeId;
+    }
+    const node = await this.prisma.node.create({ data });
     return { ...node, tokenHash: undefined, agentSecret: undefined, agentToken };
   }
 
@@ -147,6 +151,19 @@ export class NodesService {
       data.organization = dto.organizationId
         ? { connect: { id: dto.organizationId } }
         : { disconnect: true };
+    }
+    if (dto.jumpNodeId !== undefined) {
+      const jumpNodeId = dto.jumpNodeId || null;
+      if (jumpNodeId === id) throw new BadRequestException('Node cannot use itself as jump node');
+      if (jumpNodeId) {
+        const jump = await this.prisma.node.findFirst({
+          where: { id: jumpNodeId, ...this.tenantWhere(actor) },
+          select: { id: true, jumpNodeId: true },
+        });
+        if (!jump) throw new NotFoundException('Jump node not found');
+        if (jump.jumpNodeId === id) throw new BadRequestException('Jump node cycle is not allowed');
+      }
+      data.jumpNodeId = jumpNodeId;
     }
     const node = await this.prisma.node.update({ where: { id }, data });
     return {

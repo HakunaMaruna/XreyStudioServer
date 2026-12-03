@@ -13,6 +13,7 @@ export class UpdateWizardNodeDto {
   @IsOptional() @Matches(/^(\d{1,3}\.){3}\d{1,3}$/) ipv4?: string;
   @IsOptional() @Matches(/^[0-9a-fA-F:]+$/) ipv6?: string;
   @IsOptional() @IsString() @MaxLength(253) userDomain?: string;
+  @IsOptional() @IsString() @MaxLength(64) jumpNodeId?: string | null;
 
   // Пустое значение = оставить существующий секрет; новое = заменить.
   @IsOptional() @IsString() @MaxLength(256) password?: string;

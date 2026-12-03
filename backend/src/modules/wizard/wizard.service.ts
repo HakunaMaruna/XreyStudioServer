@@ -406,6 +406,7 @@ export class WizardService {
       ipv4: credential?.ipv4 || null,
       ipv6: credential?.ipv6 || null,
       userDomain: credential?.userDomain || null,
+      jumpNodeId: (node as any).jumpNodeId || null,
       hasPassword: Boolean(credential?.password),
       hasPrivateKey: Boolean(credential?.privateKey),
       hasPassphrase: Boolean(credential?.passphrase),
@@ -414,11 +415,24 @@ export class WizardService {
   }
 
   async updateNodeParams(nodeId: string, dto: UpdateWizardNodeDto, user: AuthUser) {
-    await this.assertNodeAccess(nodeId, user);
+    const node = await this.assertNodeAccess(nodeId, user);
     const nodeData: Record<string, unknown> = {};
     if (dto.name !== undefined) nodeData.name = dto.name;
     if (dto.address !== undefined) nodeData.address = dto.address;
     if (dto.location !== undefined) nodeData.location = dto.location;
+    if (dto.jumpNodeId !== undefined) {
+      const jumpNodeId = dto.jumpNodeId || null;
+      if (jumpNodeId === nodeId) throw new BadRequestException('Node cannot use itself as jump node');
+      if (jumpNodeId) {
+        const jump = await this.prisma.node.findFirst({
+          where: { id: jumpNodeId, ...(user.role === Role.ADMIN ? {} : { organizationId: user.organizationId || null }) },
+          select: { id: true, jumpNodeId: true },
+        });
+        if (!jump) throw new NotFoundException('Jump node not found');
+        if ((jump as any).jumpNodeId === nodeId) throw new BadRequestException('Jump node cycle is not allowed');
+      }
+      nodeData.jumpNodeId = jumpNodeId;
+    }
     if (Object.keys(nodeData).length) {
       await this.prisma.node.update({ where: { id: nodeId }, data: nodeData as any });
     }

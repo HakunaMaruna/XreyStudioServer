@@ -416,6 +416,7 @@ export default function NodesPage() {
         ipv4: editData.ipv4 || undefined,
         ipv6: editData.ipv6 || undefined,
         userDomain: editData.userDomain || undefined,
+        jumpNodeId: editData.jumpNodeId || null,
       };
       if (editData.password) body.password = editData.password;
       if (editData.privateKey) body.privateKey = editData.privateKey;
@@ -912,6 +913,14 @@ export default function NodesPage() {
               </Field>
               <Field label={t.wizardUserDomain}>
                 <input className="field" value={editData.userDomain || ''} onChange={(e) => setEditData({ ...editData, userDomain: e.target.value })} />
+              </Field>
+              <Field label={t.wizardJumpNode || 'Jump node'}>
+                <select className="field" value={editData.jumpNodeId || ''} onChange={(e) => setEditData({ ...editData, jumpNodeId: e.target.value || null })}>
+                  <option value="">—</option>
+                  {nodes.filter((n) => n.id !== editNodeId).map((n) => (
+                    <option key={n.id} value={n.id}>{n.name} ({n.address})</option>
+                  ))}
+                </select>
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
