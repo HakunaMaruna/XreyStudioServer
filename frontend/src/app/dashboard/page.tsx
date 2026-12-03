@@ -553,38 +553,52 @@ export default function DashboardPage() {
           {!online?.items?.length ? (
             <div className="grid h-[120px] place-items-center text-xs text-subtle">{ru ? 'Нет активных пользователей' : 'No active users'}</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line text-[11px] text-subtle">
-                    <th className="py-2 pr-3 font-medium">{ru ? 'Пользователь' : 'User'}</th>
-                    <th className="py-2 pr-3 font-medium">↓</th>
-                    <th className="py-2 pr-3 font-medium">↑</th>
-                    <th className="py-2 pr-3 font-medium">{ru ? 'Всего' : 'Total'}</th>
-                    <th className="py-2 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {online.items.slice(0, 5).map((u, i) => (
-                    <tr key={u.userId} className="border-b border-line/60 last:border-0">
-                      <td className="py-2 pr-3">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-surface-2 text-[10px] text-subtle">{i + 1}</span>
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
-                            <p className="truncate text-[11px] text-subtle">{u.email || u.userId.slice(0, 8)}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
-                      <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
-                      <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
-                      <td className="py-2 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleTimeString()}</td>
+            <>
+              <div className="space-y-2 sm:hidden">
+                {online.items.slice(0, 5).map((u, i) => (
+                  <div key={u.userId} className="flex items-center gap-3 rounded-lg border border-line bg-surface-2/40 p-2.5">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-surface-3 text-[10px] text-subtle">{i + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                      <p className="text-[11px] text-subtle">↓ {formatBps(u.downBps)} · ↑ {formatBps(u.upBps)}</p>
+                    </div>
+                    <p className="shrink-0 text-xs font-medium tabular-nums text-fg">{formatBps(u.totalBps)}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line text-[11px] text-subtle">
+                      <th className="py-2 pr-3 font-medium">{ru ? 'Пользователь' : 'User'}</th>
+                      <th className="py-2 pr-3 font-medium">↓</th>
+                      <th className="py-2 pr-3 font-medium">↑</th>
+                      <th className="py-2 pr-3 font-medium">{ru ? 'Всего' : 'Total'}</th>
+                      <th className="py-2 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {online.items.slice(0, 5).map((u, i) => (
+                      <tr key={u.userId} className="border-b border-line/60 last:border-0">
+                        <td className="py-2 pr-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-surface-2 text-[10px] text-subtle">{i + 1}</span>
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                              <p className="truncate text-[11px] text-subtle">{u.email || u.userId.slice(0, 8)}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
+                        <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
+                        <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
+                        <td className="py-2 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleTimeString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </Card>
       </div>
@@ -624,8 +638,38 @@ export default function DashboardPage() {
             </div>
           </div>
         )}
-        <div className="max-h-[60vh] overflow-auto">
-          <table className="w-full text-left text-xs">
+        <div className="max-h-[60vh] overflow-auto -mx-1 px-1">
+          {/* Mobile cards */}
+          <div className="space-y-2 md:hidden">
+            {(online?.items || []).map((u) => {
+              const limited = (u.speedLimitDownMbps || 0) > 0 || (u.speedLimitUpMbps || 0) > 0;
+              return (
+                <div key={u.userId} className="rounded-lg border border-line bg-surface-2/40 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                      <p className="truncate text-[11px] text-subtle">{u.email || u.userId}</p>
+                    </div>
+                    {limited && <span className="shrink-0 rounded-md bg-warning/10 px-1.5 py-0.5 text-[10px] text-warning">↓{u.speedLimitDownMbps}/↑{u.speedLimitUpMbps}</span>}
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                    <div><p className="text-subtle">↓</p><p className="tabular-nums text-cyan">{formatBps(u.downBps)}</p></div>
+                    <div><p className="text-subtle">↑</p><p className="tabular-nums text-brand">{formatBps(u.upBps)}</p></div>
+                    <div><p className="text-subtle">{ru ? 'Всего' : 'Total'}</p><p className="tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</p></div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-subtle">{new Date(u.lastSeenAt).toLocaleTimeString()}</p>
+                    <div className="flex gap-1.5">
+                      <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-brand/40 hover:text-fg" onClick={() => setLimitEdit({ userId: u.userId, email: u.email || u.userId.slice(0,8), up: String(u.speedLimitUpMbps || 0), down: String(u.speedLimitDownMbps || 0), minutes: '60' })}>{ru ? 'Лимит' : 'Limit'}</button>
+                      {limited && <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-danger/40 hover:text-danger" disabled={limitBusy} onClick={() => clearUserLimit(u.userId)}>{ru ? 'Снять' : 'Clear'}</button>}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {/* Desktop table */}
+          <table className="hidden w-full text-left text-xs md:table">
             <thead className="sticky top-0 bg-surface">
               <tr className="border-b border-line text-[11px] text-subtle">
                 <th className="py-2 pr-3 font-medium">{ru ? 'Пользователь' : 'User'}</th>

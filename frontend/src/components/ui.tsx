@@ -428,7 +428,7 @@ export function Modal({
   const widths = { sm: 'max-w-[480px]', md: 'max-w-[560px]', lg: 'max-w-[760px]', xl: 'max-w-[960px]' };
 
   return createPortal(
-    <div className="ui-sheet fixed inset-0 z-modal flex items-center justify-center p-4">
+    <div className="ui-sheet fixed inset-0 z-modal flex items-end justify-center p-2 sm:items-center sm:p-4">
       <div className="animate-fade-in absolute inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
       <div
         ref={dialogRef}
@@ -436,20 +436,20 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={cn('panel ui-dialog animate-modal-in relative flex max-h-[88dvh] w-full flex-col overflow-hidden p-0', widths[size])}
+        className={cn('panel ui-dialog animate-modal-in relative flex max-h-[92dvh] w-full flex-col overflow-hidden p-0 sm:max-h-[88dvh]', widths[size])}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3">
+        <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-3 sm:px-5">
           <div className="flex min-w-0 items-start gap-2.5">
             {icon && <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-surface-2 text-brand">{icon}</span>}
             <div className="min-w-0">
               <h2 id={titleId} className="truncate text-[15px] font-semibold text-fg">{title}</h2>
-              {subtitle && <p className="mt-0.5 truncate text-xs text-muted">{subtitle}</p>}
+              {subtitle && <p className="mt-0.5 text-xs text-muted sm:truncate">{subtitle}</p>}
             </div>
           </div>
           <IconButton icon="close" label={closeLabel} onClick={onClose} />
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
-        {footer && <div className="ui-safe-bottom flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4">{children}</div>
+        {footer && <div className="ui-safe-bottom flex flex-wrap items-center justify-end gap-2 border-t border-line px-3 py-3 sm:px-5">{footer}</div>}
       </div>
     </div>,
     document.body,
