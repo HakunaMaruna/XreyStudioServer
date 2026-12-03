@@ -720,7 +720,7 @@ export default function NodesPage() {
                 <div className="text-[11px] text-emerald-400">{t.configAuditClean}</div>
               ) : configAudit.map((w: any, i: number) => (
                 <div key={`${w.code}-${i}`} className="flex items-start gap-2 rounded-md border border-line bg-surface px-2.5 py-2 text-[11px]">
-                  <Badge tone={w.level === 'critical' ? 'danger' : w.level === 'warn' ? 'warning' : 'default'}>{w.level}</Badge>
+                  <Badge tone={w.level === 'critical' ? 'danger' : w.level === 'warn' ? 'warning' : 'neutral'}>{w.level}</Badge>
                   <div><div className="font-medium text-fg">{w.code}</div><div className="text-muted">{w.message}</div></div>
                 </div>
               ))}
