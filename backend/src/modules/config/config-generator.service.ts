@@ -675,6 +675,10 @@ export class ConfigGeneratorService {
     if (noSniff.length) {
       warnings.push({ level: 'warn', code: 'sniffing.disabled', message: `Sniffing отключён на ${noSniff.length} inbound(s): domain-based routing может работать некорректно.` });
     }
+    const rawReality = inbounds.filter((i: any) => i?.protocol === 'vless' && i?.streamSettings?.security === 'reality' && (i?.streamSettings?.network || 'tcp') === 'tcp');
+    if (rawReality.length) {
+      warnings.push({ level: 'warn', code: 'transport.reality.tcp', message: `VLESS+REALITY поверх raw TCP на ${rawReality.length} inbound(s): статья рекомендует XHTTP для устойчивости к DPI.` });
+    }
     for (const b of balancers) {
       const fb = String(b?.fallbackTag || '');
       if (fb === 'direct' || fb === 'freedom') {
@@ -686,7 +690,17 @@ export class ConfigGeneratorService {
     if (catchAllDirect && hasDirect) {
       warnings.push({ level: 'info', code: 'routing.catchall.direct', message: 'Есть catch-all правило в direct/freedom. Для защиты entry IP рассмотрите отдельный egress/gateway или blackhole-fail-safe.' });
     } else if (catchAllBlocked) {
-      warnings.push({ level: 'info', code: 'routing.catchall.blocked', message: 'Включён fail-safe: catch-all трафик блокируется (Protect Entry IP). Убедитесь, что есть явные правила egress/WARP/gateway.' });
+      const hasEgressRule = rules.some((r: any) => {
+        const tag = String(r?.outboundTag || r?.balancerTag || '');
+        return tag && !['blocked', 'direct', 'api'].includes(tag);
+      }) || balancers.length > 0;
+      warnings.push({
+        level: hasEgressRule ? 'info' : 'warn',
+        code: hasEgressRule ? 'routing.catchall.blocked' : 'routing.catchall.blocked.no_egress',
+        message: hasEgressRule
+          ? 'Включён fail-safe: catch-all трафик блокируется (Protect Entry IP). Убедитесь, что явные правила egress/WARP/gateway покрывают нужный трафик.'
+          : 'Protect Entry IP включён, но явных egress/WARP/gateway правил не найдено: клиенты могут потерять доступ в интернет.',
+      });
     }
     const ipv6Blocked = rules.some((r: any) => r?.outboundTag === 'blocked' && Array.isArray(r?.ip) && r.ip.includes('::/0'));
     if (!ipv6Blocked) {
@@ -780,7 +794,7 @@ export class ConfigGeneratorService {
     ).catch((e) => {
       this.logger.error(`Failed to emit CONFIG_APPLIED for ${node.id}`, e as Error);
     });
-    return { applied: true, revisionId: revision.id, version: revision.version, agent: result };
+    return { applied: true, revisionId: revision.id, version: revision.version, agent: result, warnings: this.auditConfig(content) };
   }
 
   async listRevisions(nodeId: string) {

@@ -32,7 +32,7 @@ describe('ConfigGeneratorService audit/protectEntryIp', () => {
     const { config }: any = await service.generateConfig('n1');
     expect(config.routing.rules).toContainEqual({ type: 'field', network: 'tcp,udp', outboundTag: 'blocked' });
     const audit = service.auditConfig(config);
-    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'routing.catchall.blocked' })]));
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'routing.catchall.blocked.no_egress', level: 'warn' })]));
     expect(audit.find((w: any) => w.code === 'routing.catchall.direct')).toBeUndefined();
   });
 

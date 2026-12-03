@@ -363,6 +363,8 @@ export default function NodesPage() {
 
   const applyRevision = async (revisionId: string) => {
     if (!revisionsNode) return;
+    const critical = (configAudit || []).filter((w: any) => w.level === 'critical');
+    if (critical.length && !confirm(`Config audit: ${critical.length} critical warning(s). Apply anyway?`)) return;
     try {
       await api.post(`/api/nodes/${revisionsNode.id}/apply`, revisionId ? { revisionId } : {});
       await openRevisions(revisionsNode);
