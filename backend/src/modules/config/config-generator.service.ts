@@ -656,7 +656,7 @@ export class ConfigGeneratorService {
     return true;
   }
 
-  auditConfig(config: any) {
+  auditConfig(config: any, ctx?: { protectEntryIp?: boolean; trafficRole?: string | null }) {
     const warnings: Array<{ level: 'info' | 'warn' | 'critical'; code: string; message: string }> = [];
     const xray = config?.xray && typeof config.xray === 'object' ? config.xray : config;
     if (!xray || typeof xray !== 'object') return warnings;
@@ -705,6 +705,9 @@ export class ConfigGeneratorService {
     const ipv6Blocked = rules.some((r: any) => r?.outboundTag === 'blocked' && Array.isArray(r?.ip) && r.ip.includes('::/0'));
     if (!ipv6Blocked) {
       warnings.push({ level: 'info', code: 'ipv6.leak.possible', message: 'Нет явного правила блокировки IPv6 (::/0 -> blocked). Если IPv6 не настроен, возможна утечка/некорректный выход.' });
+    }
+    if (ctx?.trafficRole === 'entry' && catchAllDirect && !ctx?.protectEntryIp) {
+      warnings.push({ level: 'warn', code: 'entry.role.unprotected', message: 'Нода помечена как Entry, но Protect Entry IP выключен и catch-all идёт в direct/freedom.' });
     }
     return warnings;
   }
@@ -794,7 +797,7 @@ export class ConfigGeneratorService {
     ).catch((e) => {
       this.logger.error(`Failed to emit CONFIG_APPLIED for ${node.id}`, e as Error);
     });
-    return { applied: true, revisionId: revision.id, version: revision.version, agent: result, warnings: this.auditConfig(content) };
+    return { applied: true, revisionId: revision.id, version: revision.version, agent: result, warnings: this.auditConfig(content, { protectEntryIp: Boolean((node as any).protectEntryIp), trafficRole: (node as any).trafficRole || null }) };
   }
 
   async listRevisions(nodeId: string) {
