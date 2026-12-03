@@ -202,10 +202,12 @@ export class DoctorService {
       return this.config.applyRevision(node.id);
     }
     if (checkId === 'health_checks') {
-      // Re-run client-eye checks now; don't mutate Xray/config. Stale 24h rows
-      // are not deleted; severity clears as new successes land.
+      // Clear stale failed client-eye rows, re-run checks, don't mutate Xray.
+      const failed = await this.prisma.healthCheck.deleteMany({
+        where: { success: false, ...(entityId ? { nodeId: entityId } : {}) },
+      });
       const recheck = await this.healthChecks.run();
-      return { ok: true, rechecked: true, recheck };
+      return { ok: true, rechecked: true, cleared: failed.count, recheck };
     }
     if (checkId === 'agent_versions') {
       if (!entityId) throw new BadRequestException('Node id is required');
@@ -250,6 +252,7 @@ export class DoctorService {
 
   /** Re-run client-eye checks + recompute Doctor, without mutating config. */
   async recheck() {
+    await this.prisma.healthCheck.deleteMany({ where: { success: false } });
     await this.healthChecks.run();
     return this.check();
   }

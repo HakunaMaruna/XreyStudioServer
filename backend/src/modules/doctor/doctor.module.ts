@@ -4,11 +4,12 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '../config/config.module';
 import { NodeProvisionModule } from '../node-provision/node-provision.module';
 import { CertificatesModule } from '../certificates/certificates.module';
+import { HealthChecksModule } from '../health-checks/health-checks.module';
 import { DoctorController } from './doctor.controller';
 import { DoctorService } from './doctor.service';
 
 @Module({
-  imports: [ConfigModule, NodeProvisionModule, CertificatesModule],
+  imports: [ConfigModule, NodeProvisionModule, CertificatesModule, HealthChecksModule],
   controllers: [DoctorController],
   providers: [DoctorService],
 })
