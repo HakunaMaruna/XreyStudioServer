@@ -124,6 +124,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             items: [
               { href: '/inbounds', label: t.inbounds, icon: 'plug' },
               { href: '/hosts', label: t.hosts, icon: 'globe' },
+              { href: '/inbounds/shaping', label: t.shaping, icon: 'gauge' },
             ],
           },
           {
