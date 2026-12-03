@@ -1,6 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+
+export class SupportAttachmentDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  name: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  url: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  size?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  mime?: string;
+}
 
 export class CreateTicketDto {
   @IsString()
@@ -35,13 +58,18 @@ export class UpdateTicketDto {
 
 export class CreateSupportMessageDto {
   @IsString()
-  @MinLength(1)
   @MaxLength(8000)
   text: string;
 
   @IsOptional()
   @IsBoolean()
   internal?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SupportAttachmentDto)
+  attachments?: SupportAttachmentDto[];
 }
 
 export class CreateAgentGrantDto {

@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Role } from '@prisma/client';
+import { Response } from 'express';
+import { diskStorage } from 'multer';
+import { extname, join } from 'path';
+import { existsSync, mkdirSync } from 'fs';
+import { randomBytes } from 'crypto';
 import { AuthUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -58,5 +64,41 @@ export class SupportController {
   @Post('tickets/:id/grants/:grantId/revoke')
   revokeGrant(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('grantId') grantId: string) {
     return this.service.revokeGrant(user, id, grantId);
+  }
+
+  @Post('tickets/:id/attachments')
+  @UseInterceptors(FileInterceptor('file', {
+    storage: diskStorage({
+      destination: (_req, _file, cb) => {
+        const dir = join(process.env.APP_UPLOAD_DIR || '/app/uploads', 'support');
+        if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+        cb(null, dir);
+      },
+      filename: (_req, file, cb) => {
+        const safeExt = extname(file.originalname || '').replace(/[^a-zA-Z0-9.]/g, '').slice(0, 12) || '';
+        cb(null, `${Date.now()}-${randomBytes(8).toString('hex')}${safeExt}`);
+      },
+    }),
+    limits: { fileSize: 10 * 1024 * 1024 },
+  }))
+  async uploadAttachment(@CurrentUser() user: AuthUser, @Param('id') id: string, @UploadedFile() file: any) {
+    if (!file) throw new BadRequestException('File is required');
+    await this.service.get(user, id); // access check
+    return {
+      name: String(file.originalname || file.filename).slice(0, 255),
+      url: `/api/support/attachments/${file.filename}`,
+      size: Number(file.size || 0),
+      mime: String(file.mimetype || 'application/octet-stream').slice(0, 120),
+    };
+  }
+
+  @Get('attachments/:file')
+  async downloadAttachment(@CurrentUser() user: AuthUser, @Param('file') file: string, @Res() res: Response) {
+    // any authenticated support user can download by filename; filenames are random
+    const safe = String(file || '').replace(/[^a-zA-Z0-9._-]/g, '');
+    if (!safe || safe !== file) throw new BadRequestException('Invalid file');
+    const full = join(process.env.APP_UPLOAD_DIR || '/app/uploads', 'support', safe);
+    if (!existsSync(full)) throw new BadRequestException('File not found');
+    return res.sendFile(full);
   }
 }

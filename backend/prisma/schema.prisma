@@ -1405,6 +1405,7 @@ model SupportTicket {
   priority        String              @default("normal") // low | normal | high | urgent
   sourcePanelUrl  String?
   appVersion      String?
+  context         Json?
   lastMessageAt   DateTime            @default(now())
   unreadForMaster Boolean             @default(true)
   unreadForTenant Boolean             @default(false)
@@ -1428,6 +1429,7 @@ model SupportMessage {
   body        String
   internal    Boolean       @default(false)
   meta        Json?
+  attachments Json?
   createdAt   DateTime      @default(now())
 
   @@index([ticketId, createdAt])

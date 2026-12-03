@@ -39,11 +39,37 @@ export class SupportService {
     });
   }
 
+  private async collectContext() {
+    const [nodes, users, inbounds] = await Promise.all([
+      this.prisma.node.findMany({ select: { status: true, lastSeenAt: true } }).catch(() => []),
+      this.prisma.user.aggregate({ _count: { _all: true } }).catch(() => ({ _count: { _all: 0 } })),
+      this.prisma.inbound.count().catch(() => 0),
+    ]).catch(() => [[], { _count: { _all: 0 } }, 0]) as any;
+    const nodeList = Array.isArray(nodes) ? nodes : [];
+    const now = Date.now();
+    const online = nodeList.filter((n: any) => n.status === 'ONLINE' && n.lastSeenAt && now - new Date(n.lastSeenAt).getTime() < 90_000).length;
+    const panelUrl = process.env.PANEL_PUBLIC_URL || process.env.PUBLIC_URL || process.env.PANEL_URL || null;
+    let panelDomain: string | null = null;
+    try { panelDomain = panelUrl ? new URL(panelUrl).hostname : null; } catch { panelDomain = null; }
+    const panelIp = process.env.PANEL_IP || process.env.SERVER_IP || null;
+    return {
+      panelUrl,
+      panelDomain,
+      panelIp,
+      appVersion: process.env.APP_VERSION || null,
+      nodes: { total: nodeList.length, online, offline: Math.max(0, nodeList.length - online) },
+      users: { total: (users as any)?._count?._all ?? 0 },
+      inbounds: typeof inbounds === 'number' ? inbounds : 0,
+      capturedAt: new Date().toISOString(),
+    };
+  }
+
   async create(actor: AuthUser, dto: CreateTicketDto) {
     const recent = await this.prisma.supportTicket.count({
       where: { createdByUserId: actor.userId, createdAt: { gte: new Date(Date.now() - 3600_000) } },
     });
     if (recent >= 10) throw new ForbiddenException('Too many tickets created recently. Try again later.');
+    const context = await this.collectContext().catch(() => null);
     const ticket = await this.prisma.supportTicket.create({
       data: {
         organizationId: actor.organizationId || null,
@@ -52,8 +78,9 @@ export class SupportService {
         createdByRole: actor.role,
         subject: dto.subject.trim(),
         priority: dto.priority || 'normal',
-        sourcePanelUrl: process.env.PANEL_PUBLIC_URL || process.env.PUBLIC_URL || null,
-        appVersion: process.env.APP_VERSION || null,
+        sourcePanelUrl: context?.panelUrl || process.env.PANEL_PUBLIC_URL || process.env.PUBLIC_URL || null,
+        appVersion: context?.appVersion || process.env.APP_VERSION || null,
+        context: context as any,
         lastMessageAt: new Date(),
         unreadForMaster: true,
         unreadForTenant: false,
@@ -76,7 +103,7 @@ export class SupportService {
       metadata: { subject: ticket.subject, priority: ticket.priority, organizationId: ticket.organizationId },
     });
     void this.notifications.sendTelegram(
-      `🎫 Новое обращение поддержки\nТема: ${ticket.subject}\nОт: ${ticket.createdByEmail}\nПриоритет: ${ticket.priority}`,
+      `🎫 Новое обращение поддержки\nТема: ${ticket.subject}\nОт: ${ticket.createdByEmail}\nПриоритет: ${ticket.priority}${context?.panelDomain ? `\nПанель: ${context.panelDomain}` : ''}${context?.panelIp ? `\nIP: ${context.panelIp}` : ''}${context ? `\nНоды: ${context.nodes.online}/${context.nodes.total} online` : ''}`,
     ).catch((e) => this.logger.warn(`Support ticket notify failed: ${e?.message || e}`));
     return ticket;
   }
@@ -106,14 +133,18 @@ export class SupportService {
     if (ticket.status === 'CLOSED') throw new ForbiddenException('Ticket is closed');
     const master = this.isMaster(actor);
     if (dto.internal && !master) throw new ForbiddenException('Internal notes are only for master');
+    const text = (dto.text || '').trim();
+    const attachments = Array.isArray(dto.attachments) ? dto.attachments.slice(0, 5) : [];
+    if (!text && attachments.length === 0) throw new ForbiddenException('Message text or attachment required');
     const msg = await this.prisma.supportMessage.create({
       data: {
         ticketId: id,
         authorType: master ? 'master' : 'tenant',
         authorId: actor.userId,
         authorLabel: master ? 'Поддержка' : (actor.email || actor.userId),
-        body: dto.text.trim(),
+        body: text,
         internal: Boolean(dto.internal),
+        attachments: attachments.length ? (attachments as any) : undefined,
       },
     });
     await this.prisma.supportTicket.update({
@@ -130,11 +161,11 @@ export class SupportService {
       action: 'CREATE',
       entity: 'SupportMessage',
       entityId: msg.id,
-      metadata: { ticketId: id, authorType: msg.authorType, internal: msg.internal },
+      metadata: { ticketId: id, authorType: msg.authorType, internal: msg.internal, attachments: attachments.length },
     });
     if (!master && !dto.internal) {
       void this.notifications.sendTelegram(
-        `💬 Новое сообщение в тикете\n${ticket.subject}\nОт: ${actor.email || actor.userId}\n${dto.text.trim().slice(0, 300)}`,
+        `💬 Новое сообщение в тикете\n${ticket.subject}\nОт: ${actor.email || actor.userId}\n${text.slice(0, 300)}${attachments.length ? `\n📎 Вложений: ${attachments.length}` : ''}`,
       ).catch((e) => this.logger.warn(`Support message notify failed: ${e?.message || e}`));
     }
     return msg;
