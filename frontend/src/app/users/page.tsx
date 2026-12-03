@@ -55,7 +55,7 @@ export default function UsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<{ email: string; password: string; trafficLimit: number | ''; telegramId: string }>({ email: '', password: '', trafficLimit: 100, telegramId: '' });
   const [editing, setEditing] = useState<UserRow | null>(null);
-  const [editForm, setEditForm] = useState<{ role: string; status: string; trafficLimit: number | ''; telegramId: string }>({ role: 'USER', status: 'ACTIVE', trafficLimit: 100, telegramId: '' });
+  const [editForm, setEditForm] = useState<{ role: string; status: string; trafficLimit: number | ''; telegramId: string; speedLimitDownMbps: number | ''; speedLimitUpMbps: number | ''; speedLimitMinutes: number | '' }>({ role: 'USER', status: 'ACTIVE', trafficLimit: 100, telegramId: '', speedLimitDownMbps: 0, speedLimitUpMbps: 0, speedLimitMinutes: 0 });
   const [saving, setSaving] = useState(false);
   const [connection, setConnection] = useState<any | null>(null);
   const [inbounds, setInbounds] = useState<{ id: string; tag: string }[]>([]);
@@ -214,14 +214,26 @@ export default function UsersPage() {
     }
   };
 
-  const startEdit = (user: UserRow) => {
+  const startEdit = async (user: UserRow) => {
     setEditing(user);
     setEditForm({
       role: user.role,
       status: user.status,
       trafficLimit: Math.round(Number(user.trafficLimit) / 1024 ** 3),
       telegramId: user.telegramId || '',
+      speedLimitDownMbps: 0,
+      speedLimitUpMbps: 0,
+      speedLimitMinutes: 0,
     });
+    try {
+      const data = await api.get(`/api/users/${user.id}`);
+      setEditForm((prev) => ({
+        ...prev,
+        speedLimitDownMbps: Number(data.speedLimitDownMbps || 0),
+        speedLimitUpMbps: Number(data.speedLimitUpMbps || 0),
+        speedLimitMinutes: data.speedLimitExpiresAt ? Math.max(1, Math.round((new Date(data.speedLimitExpiresAt).getTime() - Date.now()) / 60000)) : 0,
+      }));
+    } catch {}
   };
 
   const save = async (e: React.FormEvent) => {
@@ -236,6 +248,11 @@ export default function UsersPage() {
         trafficLimit: Number(editForm.trafficLimit || 0) * 1024 ** 3,
         telegramId: editForm.telegramId || null,
       });
+      const speedUpMbps = Math.max(0, Number(editForm.speedLimitUpMbps || 0));
+      const speedDownMbps = Math.max(0, Number(editForm.speedLimitDownMbps || 0));
+      const minutes = Math.max(0, Number(editForm.speedLimitMinutes || 0));
+      const expiresAt = (speedUpMbps > 0 || speedDownMbps > 0) && minutes > 0 ? new Date(Date.now() + minutes * 60000).toISOString() : null;
+      await api.patch(`/api/shaping/user/${editing.id}`, { speedUpMbps, speedDownMbps, expiresAt });
       setPageNotice(`${t.userSaved}: ${editing.email}`);
       setEditing(null);
       await load();
@@ -739,6 +756,20 @@ export default function UsersPage() {
               className="field"
             />
           </Field>
+          <div className="border-t border-line pt-4">
+            <p className="mb-3 text-xs font-semibold text-subtle">{t.shaping || 'Шейпинг скорости'}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label={t.speedDown || 'Скачивание Mbps'} hint="0 = без лимита">
+                <input type="number" min={0} value={editForm.speedLimitDownMbps} onChange={(e) => setEditForm({ ...editForm, speedLimitDownMbps: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
+              </Field>
+              <Field label={t.speedUp || 'Загрузка Mbps'} hint="0 = без лимита">
+                <input type="number" min={0} value={editForm.speedLimitUpMbps} onChange={(e) => setEditForm({ ...editForm, speedLimitUpMbps: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
+              </Field>
+              <Field label={t.minutes || 'Минут'} hint="0 = постоянно">
+                <input type="number" min={0} value={editForm.speedLimitMinutes} onChange={(e) => setEditForm({ ...editForm, speedLimitMinutes: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
+              </Field>
+            </div>
+          </div>
         </form>
       </Modal>
 
