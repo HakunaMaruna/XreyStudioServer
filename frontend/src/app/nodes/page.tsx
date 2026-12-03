@@ -97,9 +97,6 @@ export default function NodesPage() {
   const [revisionsNode, setRevisionsNode] = useState<NodeRow | null>(null);
   const [revisions, setRevisions] = useState<RevisionRow[]>([]);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
-  const [healthNode, setHealthNode] = useState<NodeRow | null>(null);
-  const [health, setHealth] = useState<NodeHealth | null>(null);
-  const [healthLoading, setHealthLoading] = useState(false);
   const [logsNode, setLogsNode] = useState<NodeRow | null>(null);
   const [logsData, setLogsData] = useState<NodeLogs | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -365,21 +362,6 @@ export default function NodesPage() {
       await load();
     } catch (e: any) {
       setModalError(e.message);
-    }
-  };
-
-  const openHealth = async (node: NodeRow) => {
-    setHealthNode(node);
-    setHealth(null);
-    setModalError('');
-    setHealthLoading(true);
-    try {
-      const data = await api.get(`/api/nodes/${node.id}/health`);
-      setHealth(data);
-    } catch (e: any) {
-      setModalError(e.message);
-    } finally {
-      setHealthLoading(false);
     }
   };
 
@@ -678,7 +660,6 @@ export default function NodesPage() {
 
                 <div className="mt-3 flex flex-wrap gap-1 border-t border-line pt-3">
                   <IconButton icon="gauge" label={t.metrics} tone="brand" onClick={() => openMetrics(node)} />
-                  <IconButton icon="activity" label={t.health} onClick={() => openHealth(node)} />
                   <IconButton icon="shield" label={t.cheburcheckCheck} tone="brand" disabled={Boolean(busyNode)} onClick={() => runNodeAction(node, t.cheburcheckCheck, async () => { await runCheburcheck(node); })} />
                   <IconButton icon="edit" label={t.edit} onClick={() => openEdit(node)} />
                   <IconButton icon="play" label={t.apply} tone="brand" disabled={Boolean(busyNode)} onClick={() => runNodeAction(node, t.apply, () => apply(node.id))} />
@@ -731,55 +712,6 @@ export default function NodesPage() {
               </div>
             ))}
           </div>
-        )}
-      </Modal>
-
-      <Modal
-        open={Boolean(healthNode)}
-        onClose={() => { setHealthNode(null); setHealth(null); }}
-        title={t.nodeHealth}
-        subtitle={healthNode?.name}
-        icon={<Icon name="activity" size={16} />}
-      >
-        <Alert className="mb-3">{modalError}</Alert>
-        {healthLoading ? (
-          <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted">
-            <Icon name="refresh" size={15} className="animate-spin text-brand" />{t.loading}
-          </div>
-        ) : health ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={health.status} />
-              <Badge tone={health.online ? 'success' : 'danger'} dot>{health.online ? t.online : t.offline}</Badge>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                { label: t.lastSeen, value: health.lastSeenAt ? new Date(health.lastSeenAt).toLocaleString() : '—' },
-                { label: t.cpu, value: health.latestMetric ? `${Number(health.latestMetric.cpu).toFixed(1)}%` : '—' },
-                { label: t.ram, value: health.latestMetric ? `${Number(health.latestMetric.ram).toFixed(1)}%` : '—' },
-                { label: t.disk, value: health.latestMetric ? `${Number(health.latestMetric.disk).toFixed(1)}%` : '—' },
-                { label: t.trafficUsed, value: health.latestMetric ? formatBytes(health.latestMetric.trafficUp) : '—' },
-                { label: t.connections, value: health.latestMetric ? String(health.latestMetric.connections) : '—' },
-              ].map((item) => (
-                <div key={item.label} className="rounded-lg border border-line bg-surface-2/50 p-3">
-                  <p className="text-[11px] text-subtle">{item.label}</p>
-                  <p className="mt-1.5 text-sm font-medium text-fg tabular-nums">{item.value}</p>
-                </div>
-              ))}
-            </div>
-            <div>
-              <p className="mb-2 text-[11px] text-subtle">{t.lastError}</p>
-              {health.lastError ? (
-                <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger/25 bg-danger/10 p-3 text-xs text-danger">
-                  <Icon name="alert" size={14} className="mt-0.5 shrink-0" />{health.lastError}
-                </div>
-              ) : (
-                <p className="text-xs text-subtle">{t.noErrors}</p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="py-12 text-center text-xs text-subtle">{t.noData}</div>
         )}
       </Modal>
 
