@@ -78,13 +78,40 @@ export class PluginManagerService implements OnModuleInit {
     }).catch(() => undefined);
   }
 
+  private assertSafeMigrationStatement(statement: string, pluginId: string) {
+    const normalized = statement.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--.*$/gm, ' ').replace(/\s+/g, ' ').trim();
+    const upper = normalized.toUpperCase();
+    if (!upper) return;
+    if (normalized.length > 10_000) throw new ForbiddenException(`Plugin ${pluginId}: migration statement too large`);
+    if (upper.includes(';')) throw new ForbiddenException(`Plugin ${pluginId}: multiple SQL statements are not allowed`);
+    const blocked = [
+      /\bCOPY\b/, /\b\\!/, /\bPG_READ_FILE\b/, /\bPG_WRITE_FILE\b/, /\bPG_LS_DIR\b/,
+      /\bLO_IMPORT\b/, /\bLO_EXPORT\b/, /\bDBLINK\b/, /\bCREATE\s+EXTENSION\b/,
+      /\bCREATE\s+ROLE\b/, /\bALTER\s+ROLE\b/, /\bDROP\s+ROLE\b/, /\bGRANT\b/, /\bREVOKE\b/,
+      /\bDROP\s+DATABASE\b/, /\bALTER\s+SYSTEM\b/, /\bCREATE\s+SERVER\b/, /\bCREATE\s+USER\s+MAPPING\b/,
+      /\bSECURITY\s+DEFINER\b/, /\bSET\s+ROLE\b/, /\bSET\s+SESSION\s+AUTHORIZATION\b/,
+      /\bPERFORM\s+PG_/, /\bDO\s+\$\$/, /\bDO\s+LANGUAGE\b/, /\bDO\b\s*'/,
+    ];
+    if (blocked.some((p) => p.test(upper))) {
+      throw new ForbiddenException(`Plugin ${pluginId}: migration contains a blocked SQL operation`);
+    }
+    const allowed = /^(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|COMMENT|CREATE\s+INDEX|DROP\s+INDEX|CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+TYPE|ALTER\s+TYPE|DROP\s+TYPE|CREATE\s+SEQUENCE|ALTER\s+SEQUENCE|DROP\s+SEQUENCE)\b/;
+    if (!allowed.test(upper)) {
+      throw new ForbiddenException(`Plugin ${pluginId}: migration statement type is not allowed`);
+    }
+  }
+
   private async runMigrations(pluginId: string, direction: 'up' | 'down') {
     const dir = await this.storage.artifactDir(pluginId);
     const file = path.join(dir, 'migrations', `${direction}.sql`);
     const sql = await fs.readFile(file, 'utf8').catch(() => '');
-    for (const statement of sql.split(';').map((item) => item.trim()).filter(Boolean)) {
-      await this.prisma.$executeRawUnsafe(statement);
-    }
+    const statements = sql.split(';').map((item) => item.trim()).filter(Boolean);
+    for (const statement of statements) this.assertSafeMigrationStatement(statement, pluginId);
+    await this.prisma.$transaction(async (tx) => {
+      for (const statement of statements) {
+        await tx.$executeRawUnsafe(statement);
+      }
+    });
     await this.auditAction(`plugin.migration.${direction}`, pluginId, undefined, `${statementCount(sql)} statements`);
   }
 
