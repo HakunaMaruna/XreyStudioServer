@@ -45,4 +45,24 @@ describe('ConfigGeneratorService audit/protectEntryIp', () => {
     });
     expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'balancer.fallback.direct', level: 'critical' })]));
   });
+
+  it('warns on VLESS+REALITY over raw TCP', () => {
+    const service = mk({ id: 'n1', inbounds: [], organizationId: null });
+    const audit = service.auditConfig({
+      routing: { domainStrategy: 'IPOnDemand', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'blocked' }] },
+      inbounds: [{ protocol: 'vless', sniffing: { enabled: true }, streamSettings: { security: 'reality', network: 'tcp' } }],
+      outbounds: [{ tag: 'direct', protocol: 'freedom' }, { tag: 'blocked', protocol: 'blackhole' }],
+    });
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'transport.reality.tcp', level: 'warn' })]));
+  });
+
+  it('warns when sniffing is disabled on inbounds', () => {
+    const service = mk({ id: 'n1', inbounds: [], organizationId: null });
+    const audit = service.auditConfig({
+      routing: { domainStrategy: 'IPOnDemand', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'blocked' }] },
+      inbounds: [{ protocol: 'vless', sniffing: { enabled: false } }, { protocol: 'vmess' }],
+      outbounds: [{ tag: 'direct', protocol: 'freedom' }, { tag: 'blocked', protocol: 'blackhole' }],
+    });
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'sniffing.disabled', level: 'warn' })]));
+  });
 });
