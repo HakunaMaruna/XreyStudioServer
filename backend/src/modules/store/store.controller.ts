@@ -24,7 +24,7 @@ export class StoreController {
   async catalogPage(@Res() res: any) {
     const data = await this.service.list({});
     const cards = data.plugins.map((plugin) => `<article class="card"><h2>${escapeHtml(plugin.name)}</h2><p>${escapeHtml(plugin.description)}</p><p class="meta">${escapeHtml(plugin.author)} · ${escapeHtml(plugin.latestVersion || '—')}</p></article>`).join('');
-    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>App Store</title><style>body{margin:0;background:#080b14;color:#f2f5ff;font:15px system-ui;padding:24px}h1{margin:0 0 24px}.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.card{border:1px solid #263149;background:#0f1526;border-radius:16px;padding:18px}.meta{color:#94a2bd;font-size:12px}a{color:#8b7cff}</style></head><body><h1>App Store</h1><div class="grid">${cards || '<p>No published plugins</p>'}</div></body></html>`);
+    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>App Store</title><style>body{margin:0;background:#080b14;color:#f2f5ff;font:15px system-ui;padding:24px}h1{margin:0 0 24px}.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.card{border:1px solid #263149;background:#0f1526;border-radius:16px;padding:18px}.meta{color:#94a2bd;font-size:12px}a{color:#b7ff3c}</style></head><body><h1>App Store</h1><div class="grid">${cards || '<p>No published plugins</p>'}</div></body></html>`);
   }
 
   @Get('api/store/plugins')

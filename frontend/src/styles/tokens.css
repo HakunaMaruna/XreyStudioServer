@@ -79,9 +79,10 @@
   --muted: #9aa7ba;
   --subtle: #8494aa;
 
-  --brand: #8b7cff;
-  --brand-2: #38bdf8;
-  --brand-soft: rgba(139, 124, 255, 0.14);
+  --brand: #b7ff3c;
+  --brand-2: #4de3ff;
+  --brand-fg: #0a0c0a;
+  --brand-soft: rgba(183, 255, 60, 0.14);
   --accent-gradient: linear-gradient(135deg, var(--brand), var(--brand-2));
   --success: #34d399;
   --warning: #fbbf24;
@@ -140,9 +141,10 @@
   --muted: #55637a;
   --subtle: #68758b;
 
-  --brand: #6355e0;
-  --brand-2: #0284c7;
-  --brand-soft: rgba(99, 85, 224, 0.1);
+  --brand: #4d7c0f;
+  --brand-2: #0e7490;
+  --brand-fg: #ffffff;
+  --brand-soft: rgba(77, 124, 15, 0.1);
   --accent-gradient: linear-gradient(135deg, var(--brand), var(--brand-2));
   --success: #0f9d6e;
   --warning: #b45309;

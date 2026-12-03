@@ -88,7 +88,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const buttonVariants: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'border-brand bg-brand text-white hover:bg-brand/90',
+  primary: 'border-brand bg-brand text-brand-fg hover:bg-brand/90',
   secondary: 'border-line bg-surface-2 text-fg hover:border-line-2 hover:bg-surface-3',
   ghost: 'border-transparent bg-transparent text-muted hover:bg-surface-2 hover:text-fg',
   danger: 'border-danger/30 bg-danger/10 text-danger hover:bg-danger/20',
@@ -280,7 +280,7 @@ export function Toggle({ checked, onChange, label, className, ariaLabel, disable
       className={cn('inline-flex items-center gap-2 text-[13px] text-muted disabled:cursor-not-allowed disabled:opacity-50', className)}
     >
       <span className={cn('relative h-4 w-7 shrink-0 rounded-full border transition-colors', checked ? 'border-brand bg-brand' : 'border-line-2 bg-surface-3')}>
-        <span className={cn('absolute top-[1px] h-3 w-3 rounded-full bg-white transition-all', checked ? 'left-[14px]' : 'left-[1px]')} />
+        <span className={cn('absolute top-[1px] h-3 w-3 rounded-full transition-all', checked ? 'left-[14px] bg-brand-fg' : 'left-[1px] bg-white')} />
       </span>
       {label && <span className="min-w-0 truncate text-left">{label}</span>}
     </button>
