@@ -143,6 +143,53 @@ export class TrafficService {
     return { days, series, total: series.length };
   }
 
+  async online(query: { minutes?: string; limit?: string }) {
+    const minutes = Math.min(30, Math.max(1, Number(query.minutes) || 5));
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
+    const since = new Date(Date.now() - minutes * 60_000);
+    const rows = await this.prisma.userTraffic.findMany({
+      where: { createdAt: { gte: since } },
+      select: { userId: true, bytesUp: true, bytesDown: true, createdAt: true },
+    });
+    const byUser = new Map<string, { up: bigint; down: bigint; lastSeenAt: Date }>();
+    for (const r of rows) {
+      const cur = byUser.get(r.userId) || { up: 0n, down: 0n, lastSeenAt: r.createdAt };
+      cur.up += r.bytesUp;
+      cur.down += r.bytesDown;
+      if (r.createdAt > cur.lastSeenAt) cur.lastSeenAt = r.createdAt;
+      byUser.set(r.userId, cur);
+    }
+    const userIds = Array.from(byUser.keys());
+    const users = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, email: true, status: true, telegramId: true },
+        })
+      : [];
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const windowSec = minutes * 60;
+    const items = userIds.map((id) => {
+      const agg = byUser.get(id)!;
+      const up = Number(agg.up);
+      const down = Number(agg.down);
+      const u = byId.get(id);
+      return {
+        userId: id,
+        username: null,
+        email: u?.email || null,
+        status: u?.status || null,
+        telegramId: u?.telegramId || null,
+        bytesUp: agg.up.toString(),
+        bytesDown: agg.down.toString(),
+        upBps: Math.round(up / windowSec),
+        downBps: Math.round(down / windowSec),
+        totalBps: Math.round((up + down) / windowSec),
+        lastSeenAt: agg.lastSeenAt.toISOString(),
+      };
+    }).sort((a, b) => b.totalBps - a.totalBps);
+    return { minutes, windowSec, total: items.length, items: items.slice(0, limit) };
+  }
+
   async exportCsv(query: { userId?: string; from?: string; to?: string }) {
     const where: Prisma.UserTrafficWhereInput = {};
     if (query.userId) where.userId = query.userId;
@@ -169,3 +216,4 @@ export class TrafficService {
     );
   }
 }
+

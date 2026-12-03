@@ -23,6 +23,13 @@ export class TrafficController {
     return this.service.report(id, body, token);
   }
 
+  @Get('traffic/online')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN)
+  online(@Query() query: { minutes?: string; limit?: string }) {
+    return this.service.online(query);
+  }
+
   @Get('traffic/chart')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN)

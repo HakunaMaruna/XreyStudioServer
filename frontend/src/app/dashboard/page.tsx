@@ -23,6 +23,12 @@ type HostMetrics = {
 type SpeedMetrics = {
   downloadMbps: number | null; uploadMbps: number | null; measuredAt: string; error?: string;
 };
+type OnlineUser = {
+  userId: string; username: string | null; email: string | null; status: string | null;
+  telegramId: string | null; bytesUp: string; bytesDown: string;
+  upBps: number; downBps: number; totalBps: number; lastSeenAt: string;
+};
+type OnlinePayload = { minutes: number; windowSec: number; total: number; items: OnlineUser[] };
 type HostSample = {
   time: number; cpu: number; ram: number; disk: number; rx: number; tx: number;
 };
@@ -58,6 +64,14 @@ const YAxis = lazyChart('YAxis');
 const Tooltip = lazyChart('Tooltip');
 const AreaChart = lazyChart('AreaChart');
 const Area = lazyChart('Area');
+
+function formatBps(bps: number) {
+  if (!Number.isFinite(bps) || bps <= 0) return '0 B/s';
+  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s'];
+  let v = bps; let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[i]}`;
+}
 
 function MiniMetric({
   title,
@@ -113,7 +127,8 @@ function MiniMetric({
 }
 
 export default function DashboardPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const ru = lang === 'ru';
   const [stats, setStats] = useState<Stats | null>(null);
   const [nodeStats, setNodeStats] = useState<NodeStats | null>(null);
   const [loads, setLoads] = useState<NodeLoad[]>([]);
@@ -126,6 +141,8 @@ export default function DashboardPage() {
   const [history, setHistory] = useState<HostSample[]>([]);
   const [speed, setSpeed] = useState<SpeedMetrics | null>(null);
   const [speedLoading, setSpeedLoading] = useState(false);
+  const [online, setOnline] = useState<OnlinePayload | null>(null);
+  const [onlineOpen, setOnlineOpen] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -147,6 +164,9 @@ export default function DashboardPage() {
       fetchUpdateStatus()
         .then(setUpdate)
         .catch(() => setUpdate(null)),
+      api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200')
+        .then(setOnline)
+        .catch(() => setOnline(null)),
       api
         .get<any>('/api/nodes')
         .then((nodes) =>
@@ -196,6 +216,9 @@ export default function DashboardPage() {
           setHost(value);
           setHistory((prev) => [...prev, toSample(value)].slice(-30));
         })
+        .catch(() => undefined);
+      api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200')
+        .then(setOnline)
         .catch(() => undefined);
     }, 10_000);
     return () => window.clearInterval(timer);
@@ -480,6 +503,99 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
+
+      <div className="mt-3">
+        <Card delay={480}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionTitle
+              title={ru ? 'Онлайн сейчас' : 'Online now'}
+              subtitle={ru ? `Топ по скорости за ${online?.minutes || 5} мин · всего ${online?.total ?? '—'}` : `Top by speed over ${online?.minutes || 5} min · total ${online?.total ?? '—'}`}
+            />
+            <Button size="sm" variant="secondary" onClick={() => setOnlineOpen(true)}>
+              {ru ? 'Все онлайн' : 'All online'}
+            </Button>
+          </div>
+          {!online?.items?.length ? (
+            <div className="grid h-[120px] place-items-center text-xs text-subtle">{ru ? 'Нет активных пользователей' : 'No active users'}</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-line text-[11px] text-subtle">
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Пользователь' : 'User'}</th>
+                    <th className="py-2 pr-3 font-medium">↓</th>
+                    <th className="py-2 pr-3 font-medium">↑</th>
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Всего' : 'Total'}</th>
+                    <th className="py-2 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {online.items.slice(0, 5).map((u, i) => (
+                    <tr key={u.userId} className="border-b border-line/60 last:border-0">
+                      <td className="py-2 pr-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-surface-2 text-[10px] text-subtle">{i + 1}</span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                            <p className="truncate text-[11px] text-subtle">{u.email || u.userId.slice(0, 8)}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
+                      <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
+                      <td className="py-2 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleTimeString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {onlineOpen && (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4" onClick={() => setOnlineOpen(false)}>
+          <div className="w-full max-w-4xl rounded-2xl border border-line bg-surface p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-fg">{ru ? 'Пользователи онлайн' : 'Online users'}</p>
+                <p className="text-[11px] text-subtle">{ru ? `Окно ${online?.minutes || 5} мин · ${online?.total ?? 0} пользователей` : `${online?.minutes || 5} min window · ${online?.total ?? 0} users`}</p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => setOnlineOpen(false)}>{ru ? 'Закрыть' : 'Close'}</Button>
+            </div>
+            <div className="max-h-[70vh] overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-surface">
+                  <tr className="border-b border-line text-[11px] text-subtle">
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Пользователь' : 'User'}</th>
+                    <th className="py-2 pr-3 font-medium">↓</th>
+                    <th className="py-2 pr-3 font-medium">↑</th>
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Всего' : 'Total'}</th>
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Трафик окна' : 'Window traffic'}</th>
+                    <th className="py-2 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(online?.items || []).map((u) => (
+                    <tr key={u.userId} className="border-b border-line/60 last:border-0">
+                      <td className="py-2 pr-3">
+                        <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                        <p className="truncate text-[11px] text-subtle">{u.email || u.userId}</p>
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
+                      <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-subtle">↓ {formatBytes(u.bytesDown)} / ↑ {formatBytes(u.bytesUp)}</td>
+                      <td className="py-2 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {updateOpen && <UpdateDialog open onClose={() => setUpdateOpen(false)} status={update} />}
     </>
