@@ -978,15 +978,15 @@ export default function NodesPage() {
         ) : metricsData ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={metricsData.online ? 'success' : 'danger'} dot>{t.node || 'Нода'}: {metricsData.online ? (t.online || 'online') : (t.offline || 'offline')}</Badge>
-              <Badge tone={metricsData.ping?.reachable ? 'success' : 'danger'} dot>Agent: {metricsData.ping?.reachable ? `${metricsData.ping.latencyMs} ms` : (t.unreachable || 'unreachable')}</Badge>
+              <Badge tone={metricsData.online ? 'success' : 'danger'} dot>{(t as any).node || 'Нода'}: {metricsData.online ? ((t as any).online || 'online') : ((t as any).offline || 'offline')}</Badge>
+              <Badge tone={metricsData.ping?.reachable ? 'success' : 'danger'} dot>Agent: {metricsData.ping?.reachable ? `${metricsData.ping.latencyMs} ms` : ((t as any).unreachable || 'unreachable')}</Badge>
               <Badge tone={metricsData.xray === 'running' ? 'success' : 'danger'} dot>Xray: {metricsData.xray || 'unknown'}</Badge>
               {metricsData.reachability === 'jump' && <Badge tone="brand" dot>via jump</Badge>}
             </div>
 
             {metricsData.lastError && (
               <div className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger">
-                <p className="font-semibold mb-1">{t.lastError || 'Последняя ошибка'}</p>
+                <p className="font-semibold mb-1">{(t as any).lastError || 'Последняя ошибка'}</p>
                 <p className="mono break-all whitespace-pre-wrap">{String(metricsData.lastError)}</p>
               </div>
             )}
@@ -995,7 +995,7 @@ export default function NodesPage() {
               {[
                 { label: t.upload || 'Upload', value: `${metricsData.network?.uploadMbps ?? 0} Mbps` },
                 { label: t.download || 'Download', value: `${metricsData.network?.downloadMbps ?? 0} Mbps` },
-                { label: t.connections || 'Connections', value: String(metricsData.latestMetric?.connections ?? 0) },
+                { label: (t as any).connections || 'Connections', value: String(metricsData.latestMetric?.connections ?? 0) },
                 { label: 'CPU / RAM', value: `${Number(metricsData.latestMetric?.cpu ?? 0).toFixed(1)}% / ${Number(metricsData.latestMetric?.ram ?? 0).toFixed(1)}%` },
               ].map((item) => (
                 <div key={item.label} className="rounded-lg border border-line bg-surface-2/50 p-3">
@@ -1007,7 +1007,7 @@ export default function NodesPage() {
 
             {(metricsData.metricsHistory || []).length > 1 && (
               <div className="space-y-3">
-                <p className="text-[11px] text-subtle">{t.traffic || 'Трафик'} / CPU / {t.connections || 'Connections'}</p>
+                <p className="text-[11px] text-subtle">{(t as any).traffic || 'Трафик'} / CPU / {(t as any).connections || 'Connections'}</p>
                 <div className="h-44 w-full rounded-lg border border-line bg-surface-2/30 p-2">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={metricsData.metricsHistory}>
@@ -1038,7 +1038,7 @@ export default function NodesPage() {
 
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="rounded-lg border border-line bg-surface-2/30 p-3">
-                <p className="mb-2 text-[11px] text-subtle">{t.onlineUsers || 'Онлайн пользователи'} ({(metricsData.onlineUsers || []).length})</p>
+                <p className="mb-2 text-[11px] text-subtle">{(t as any).onlineUsers || 'Онлайн пользователи'} ({(metricsData.onlineUsers || []).length})</p>
                 <div className="max-h-48 space-y-1 overflow-y-auto">
                   {(metricsData.onlineUsers || []).length ? (metricsData.onlineUsers || []).map((u: any) => (
                     <div key={u.userId} className="flex items-center justify-between gap-2 rounded border border-line/60 px-2 py-1 text-[11px]">
@@ -1049,16 +1049,16 @@ export default function NodesPage() {
                 </div>
               </div>
               <div className="rounded-lg border border-line bg-surface-2/30 p-3">
-                <p className="mb-2 text-[11px] text-subtle">{t.squads || 'Группы'} / {t.rules || 'Правила'}</p>
+                <p className="mb-2 text-[11px] text-subtle">{(t as any).squads || 'Группы'} / {(t as any).rules || 'Правила'}</p>
                 <div className="max-h-48 space-y-2 overflow-y-auto text-[11px]">
                   <div>
-                    <p className="mb-1 text-subtle">{t.squads || 'Группы'}</p>
+                    <p className="mb-1 text-subtle">{(t as any).squads || 'Группы'}</p>
                     {(metricsData.squads || []).length ? (metricsData.squads || []).map((s: any) => (
                       <div key={s.id} className="flex justify-between gap-2 py-0.5"><span className="truncate text-fg">{s.name}</span><span className="text-muted">{s.members}</span></div>
                     )) : <p className="text-subtle">{t.noData}</p>}
                   </div>
                   <div className="border-t border-line/60 pt-2">
-                    <p className="mb-1 text-subtle">{t.rules || 'Правила'}</p>
+                    <p className="mb-1 text-subtle">{(t as any).rules || 'Правила'}</p>
                     {(metricsData.rules || []).length ? (metricsData.rules || []).map((r: any) => (
                       <div key={r.id} className="flex justify-between gap-2 py-0.5"><span className="truncate text-fg">{r.name}</span><span className="text-muted">{r.type}</span></div>
                     )) : <p className="text-subtle">{t.noData}</p>}
@@ -1069,7 +1069,7 @@ export default function NodesPage() {
 
             <div className="rounded-lg border border-line bg-surface-2/30 p-3">
               <div className="mb-2 flex items-center justify-between">
-                <p className="text-[11px] text-subtle">{t.logs || 'Логи'}</p>
+                <p className="text-[11px] text-subtle">{(t as any).logs || 'Логи'}</p>
                 <Badge tone="neutral">{metricsLogs?.service || 'xray'}</Badge>
               </div>
               {metricsLogsLoading ? (
