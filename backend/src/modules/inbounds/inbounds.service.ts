@@ -131,6 +131,8 @@ export class InboundsService {
         expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
         resetSchedule: dto.resetSchedule || 'never',
         resetDay: dto.resetDay ?? null,
+        speedUpMbps: dto.speedUpMbps ?? 0,
+        speedDownMbps: dto.speedDownMbps ?? 0,
         settings: dto.settings as any,
         enabled: dto.enabled ?? true,
         ...(dto.fallbacks?.length
@@ -262,6 +264,8 @@ export class InboundsService {
         ...(dto.expiresAt !== undefined ? { expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null } : {}),
         ...(dto.resetSchedule !== undefined ? { resetSchedule: dto.resetSchedule } : {}),
         ...(dto.resetDay !== undefined ? { resetDay: dto.resetDay } : {}),
+        ...(dto.speedUpMbps !== undefined ? { speedUpMbps: dto.speedUpMbps } : {}),
+        ...(dto.speedDownMbps !== undefined ? { speedDownMbps: dto.speedDownMbps } : {}),
         ...(dto.settings !== undefined ? { settings: dto.settings as any } : {}),
         ...(dto.enabled !== undefined ? { enabled: dto.enabled } : {}),
       },

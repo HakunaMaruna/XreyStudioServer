@@ -19,6 +19,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { AuditModule } from './modules/audit/audit.module';
 import { InboundsModule } from './modules/inbounds/inbounds.module';
 import { HostsModule } from './modules/hosts/hosts.module';
+import { ShapingModule } from './modules/shaping/shaping.module';
 import { RulesModule } from './modules/rules/rules.module';
 import { ConfigModule as XrayConfigModule } from './modules/config/config.module';
 import { MetricsModule } from './modules/metrics/metrics.module';
@@ -86,6 +87,7 @@ import { ClusterStatusModule } from './modules/cluster/cluster.module';
     AuditModule,
     InboundsModule,
     HostsModule,
+    ShapingModule,
     RulesModule,
     XrayConfigModule,
     MetricsModule,

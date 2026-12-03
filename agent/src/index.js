@@ -855,6 +855,69 @@ app.get('/relays', auth, (req, res) => {
   res.json({ relays: getRelays(), status: getRelayStatus() });
 });
 
+function buildShapingScript(rules) {
+  const safe = (rules || []).map((r) => ({
+    port: Math.max(1, Math.min(65535, parseInt(r.port, 10) || 0)),
+    up: Math.max(0, Math.min(100000, parseInt(r.speedUpMbps, 10) || 0)),
+    down: Math.max(0, Math.min(100000, parseInt(r.speedDownMbps, 10) || 0)),
+  })).filter((r) => r.port > 0);
+  const lines = [
+    'set -e',
+    'command -v tc >/dev/null 2>&1 || { echo NO_TC; exit 2; }',
+    'command -v iptables >/dev/null 2>&1 || { echo NO_IPTABLES; exit 2; }',
+    "IFACE=$(ip route show default | awk '/default/{print $5; exit}')",
+    '[ -n "$IFACE" ] || { echo NO_IFACE; exit 3; }',
+    'tc qdisc replace dev "$IFACE" root handle 1: htb default 9999 2>/dev/null || tc qdisc add dev "$IFACE" root handle 1: htb default 9999',
+    'tc class replace dev "$IFACE" parent 1: classid 1:9999 htb rate 10gbit ceil 10gbit 2>/dev/null || true',
+  ];
+  for (const r of safe) {
+    const markDown = 10000 + r.port;
+    const markUp = 20000 + r.port;
+    const hexDown = markDown.toString(16);
+    const hexUp = markUp.toString(16);
+    lines.push(
+      `tc filter del dev "$IFACE" parent 1: protocol ip prio 1 handle 0x${hexDown} fw 2>/dev/null || true`,
+      `tc filter del dev "$IFACE" parent 1: protocol ip prio 1 handle 0x${hexUp} fw 2>/dev/null || true`,
+      `tc class del dev "$IFACE" classid 1:${markDown} 2>/dev/null || true`,
+      `tc class del dev "$IFACE" classid 1:${markUp} 2>/dev/null || true`,
+      `iptables -t mangle -D OUTPUT -p tcp --sport ${r.port} -j MARK --set-mark ${markDown} 2>/dev/null || true`,
+      `iptables -t mangle -D OUTPUT -p udp --sport ${r.port} -j MARK --set-mark ${markDown} 2>/dev/null || true`,
+      `iptables -t mangle -D PREROUTING -p tcp --dport ${r.port} -j MARK --set-mark ${markUp} 2>/dev/null || true`,
+      `iptables -t mangle -D PREROUTING -p udp --dport ${r.port} -j MARK --set-mark ${markUp} 2>/dev/null || true`,
+    );
+    if (r.down > 0) {
+      lines.push(
+        `tc class replace dev "$IFACE" parent 1: classid 1:${markDown} htb rate ${r.down}mbit ceil ${r.down}mbit`,
+        `tc filter replace dev "$IFACE" parent 1: protocol ip prio 1 handle 0x${hexDown} fw flowid 1:${markDown}`,
+        `iptables -t mangle -A OUTPUT -p tcp --sport ${r.port} -j MARK --set-mark ${markDown}`,
+        `iptables -t mangle -A OUTPUT -p udp --sport ${r.port} -j MARK --set-mark ${markDown}`,
+      );
+    }
+    if (r.up > 0) {
+      lines.push(
+        `tc class replace dev "$IFACE" parent 1: classid 1:${markUp} htb rate ${r.up}mbit ceil ${r.up}mbit`,
+        `tc filter replace dev "$IFACE" parent 1: protocol ip prio 1 handle 0x${hexUp} fw flowid 1:${markUp}`,
+        `iptables -t mangle -A PREROUTING -p tcp --dport ${r.port} -j MARK --set-mark ${markUp}`,
+        `iptables -t mangle -A PREROUTING -p udp --dport ${r.port} -j MARK --set-mark ${markUp}`,
+      );
+    }
+  }
+  lines.push('echo OK');
+  return lines.join('\n');
+}
+
+app.post('/shaping', auth, async (req, res) => {
+  const rules = Array.isArray(req.body?.rules) ? req.body.rules : [];
+  if (rules.length === 0) return res.status(400).json({ error: 'rules must be a non-empty array' });
+  if (rules.length > 200) return res.status(400).json({ error: 'too many rules' });
+  const script = buildShapingScript(rules);
+  const result = await run('sh', ['-c', script], 30000);
+  if (!result.ok || !String(result.stdout).includes('OK')) {
+    return res.status(500).json({ applied: false, error: result.stderr || result.error || result.stdout || 'failed' });
+  }
+  res.json({ applied: true, count: rules.length });
+});
+
 app.post('/rollback', auth, async (req, res) => {
   if (!lastGood || !fs.existsSync(lastGood)) {
     return res.status(400).json({ error: 'No backup available' });

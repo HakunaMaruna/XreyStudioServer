@@ -185,6 +185,8 @@ model Inbound {
   expiresAt     DateTime?
   resetSchedule String    @default("never")
   resetDay      Int?
+  speedUpMbps   Int       @default(0)
+  speedDownMbps Int       @default(0)
   settings      Json
   enabled       Boolean   @default(true)
   createdAt     DateTime  @default(now())

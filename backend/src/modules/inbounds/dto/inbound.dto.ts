@@ -96,6 +96,18 @@ export class CreateInboundDto {
   @Max(31)
   resetDay?: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  speedUpMbps?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  speedDownMbps?: number;
+
   @IsObject()
   settings: Record<string, unknown>;
 
@@ -191,6 +203,18 @@ export class UpdateInboundDto {
   @Min(1)
   @Max(31)
   resetDay?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  speedUpMbps?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  speedDownMbps?: number;
 
   @IsOptional()
   @IsArray()
