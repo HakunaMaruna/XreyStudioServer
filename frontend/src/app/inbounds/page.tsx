@@ -477,17 +477,26 @@ export default function InboundsPage() {
     () => [
       {
         accessorKey: 'tag',
-        size: 220,
+        size: 260,
         header: t.name,
-        cell: ({ row }) => (
-          <div className="flex items-center gap-3">
-            <div className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface-2 text-cyan"><Icon name="plug" size={15} /></div>
-            <div>
-              <p className="font-medium text-fg">{row.original.tag}</p>
-              <p className="text-[10px] text-subtle">{row.original.listen || '0.0.0.0'}:{row.original.port}</p>
+        cell: ({ row }) => {
+          const chainId = (row.original.settings as any)?.chainId as string | undefined;
+          return (
+            <div className="flex items-center gap-3">
+              <div className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface-2 text-cyan"><Icon name="plug" size={15} /></div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="font-medium text-fg truncate">{row.original.tag}</p>
+                  {chainId && <Badge tone="brand">Цепочка</Badge>}
+                </div>
+                <p className="text-[10px] text-subtle">
+                  {row.original.listen || '0.0.0.0'}:{row.original.port}
+                  {chainId && <span className="ml-2 text-brand">управляется в Цепочках</span>}
+                </p>
+              </div>
             </div>
-          </div>
-        ),
+          );
+        },
       },
       { accessorKey: 'protocol', size: 80, header: t.protocol, cell: ({ row }) => <Badge tone="brand">{row.original.protocol.toUpperCase()}</Badge> },
       {
@@ -515,17 +524,29 @@ export default function InboundsPage() {
         cell: ({ row }) => row.original.enabled ? <Badge tone="success" dot>{t.enabled}</Badge> : <Badge tone="neutral" dot>{t.disabled}</Badge>,
       },
       {
-        id: 'actions', size: 190, header: t.actions, enableSorting: false,
-        cell: ({ row }) => (
-          <div className="flex flex-nowrap items-center justify-end gap-0.5">
-            <IconButton icon="list" label={t.clientList} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original)} />
-            <IconButton icon="plus" label={t.addClient} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original, true)} />
-            <IconButton icon="users" label={t.group} className="!h-7 !w-7 shrink-0" onClick={() => openGroup(row.original)} />
-            <IconButton icon="edit" label={t.edit} className="!h-7 !w-7 shrink-0" onClick={() => startEdit(row.original)} />
-            <Toggle checked={row.original.enabled ?? true} onChange={(v) => toggleEnabled(row.original, v)} className="shrink-0" />
-            <IconButton icon="trash" label={t.delete} tone="danger" className="!h-7 !w-7 shrink-0" onClick={() => remove(row.original.id)} />
-          </div>
-        ),
+        id: 'actions', size: 210, header: t.actions, enableSorting: false,
+        cell: ({ row }) => {
+          const chainId = (row.original.settings as any)?.chainId as string | undefined;
+          if (chainId) {
+            return (
+              <div className="flex flex-nowrap items-center justify-end gap-0.5">
+                <IconButton icon="link" label="В цепочку" className="!h-7 !w-7 shrink-0" onClick={() => { window.location.href = '/chains'; }} />
+                <IconButton icon="list" label={t.clientList} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original)} />
+                <Badge tone="neutral" className="ml-1">Chain</Badge>
+              </div>
+            );
+          }
+          return (
+            <div className="flex flex-nowrap items-center justify-end gap-0.5">
+              <IconButton icon="list" label={t.clientList} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original)} />
+              <IconButton icon="plus" label={t.addClient} className="!h-7 !w-7 shrink-0" onClick={() => openClients(row.original, true)} />
+              <IconButton icon="users" label={t.group} className="!h-7 !w-7 shrink-0" onClick={() => openGroup(row.original)} />
+              <IconButton icon="edit" label={t.edit} className="!h-7 !w-7 shrink-0" onClick={() => startEdit(row.original)} />
+              <Toggle checked={row.original.enabled ?? true} onChange={(v) => toggleEnabled(row.original, v)} className="shrink-0" />
+              <IconButton icon="trash" label={t.delete} tone="danger" className="!h-7 !w-7 shrink-0" onClick={() => remove(row.original.id)} />
+            </div>
+          );
+        },
       },
     ],
     [t, openClients, openGroup, remove, toggleEnabled],

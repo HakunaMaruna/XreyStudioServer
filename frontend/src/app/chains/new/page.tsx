@@ -147,6 +147,8 @@ export default function ChainsPage() {
   const [bindChain, setBindChain] = useState<ChainRow | null>(null);
   const [bindForm, setBindForm] = useState({ userId: '', squadId: '' });
   const [bindError, setBindError] = useState('');
+  const [manageBindings, setManageBindings] = useState<ChainRow | null>(null);
+  const [bindingSearch, setBindingSearch] = useState('');
 
   const loadChains = useCallback(async () => {
     setLoading(true);
@@ -491,8 +493,9 @@ export default function ChainsPage() {
                 <Button size="sm" icon="link" onClick={() => openBind(chain)}>{t.chainBind}</Button>
                 <Button size="sm" icon="refresh" onClick={loadChains} loading={loading}>{t.refresh}</Button>
                 <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5">
-                  {chain.bindings?.length
-                    ? chain.bindings.map((binding) => (
+                  {chain.bindings?.length ? (
+                    <>
+                      {chain.bindings.slice(0, 6).map((binding) => (
                         <span
                           key={binding.id}
                           className="inline-flex max-w-[160px] items-center gap-1 rounded-lg border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted"
@@ -509,8 +512,25 @@ export default function ChainsPage() {
                             <Icon name="close" size={10} />
                           </button>
                         </span>
-                      ))
-                    : <span className="text-[11px] text-subtle">{t.chainNoBindings}</span>}
+                      ))}
+                      {chain.bindings.length > 6 && (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-2 py-0.5 text-[10px] font-medium text-brand hover:bg-brand/10"
+                          onClick={() => { setManageBindings(chain); setBindingSearch(''); }}
+                        >
+                          Ещё {chain.bindings.length - 6} · показать всех
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2 py-0.5 text-[10px] text-muted hover:text-fg"
+                        onClick={() => { setManageBindings(chain); setBindingSearch(''); }}
+                      >
+                        Управление ({chain.bindings.length})
+                      </button>
+                    </>
+                  ) : <span className="text-[11px] text-subtle">{t.chainNoBindings}</span>}
                 </div>
               </div>
             </Card>
@@ -736,6 +756,42 @@ export default function ChainsPage() {
       >
         <p className="text-sm text-muted">{t.chainDeleteConfirm}</p>
       </Modal>
+
+      {(() => {
+        const manageChain = manageBindings ? chains.find((c) => c.id === manageBindings.id) || manageBindings : null;
+        const q = bindingSearch.trim().toLowerCase();
+        const bindings = (manageChain?.bindings || []).filter((b) => !q || (b.userEmail || b.squadName || '').toLowerCase().includes(q));
+        return (
+          <Modal
+            open={Boolean(manageBindings)}
+            onClose={() => { setManageBindings(null); setBindingSearch(''); }}
+            title={`Привязки: ${manageChain?.name || ''}`}
+            subtitle={`Всего: ${manageChain?.bindings?.length || 0}`}
+            icon={<Icon name="users" size={16} />}
+            size="lg"
+            footer={<Button onClick={() => { setManageBindings(null); setBindingSearch(''); }}>{t.close}</Button>}
+          >
+            <div className="space-y-3">
+              <input className="field" placeholder="Поиск по email или скваду..." value={bindingSearch} onChange={(e) => setBindingSearch(e.target.value)} />
+              <div className="max-h-[50vh] overflow-y-auto space-y-1.5 pr-1">
+                {bindings.length === 0 && <p className="text-sm text-muted py-4 text-center">Ничего не найдено</p>}
+                {bindings.map((binding) => (
+                  <div key={binding.id} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <Icon name="users" size={14} className="shrink-0 text-subtle" />
+                      <span className="truncate text-sm text-fg">{binding.userEmail || binding.squadName || binding.userId || binding.squadId}</span>
+                      <span className="shrink-0 text-[10px] text-subtle">{binding.squadId ? 'squad' : 'user'}</span>
+                    </div>
+                    <Button size="sm" variant="danger" icon="close" loading={busyId === manageChain?.id} onClick={() => manageChain && removeBinding(manageChain, binding.id)}>
+                      {t.chainUnbind}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </>
   );
 }

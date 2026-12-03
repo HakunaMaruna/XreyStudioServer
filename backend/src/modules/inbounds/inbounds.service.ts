@@ -168,6 +168,9 @@ export class InboundsService {
   async update(id: string, dto: UpdateInboundDto, user?: AuthUser) {
     assertSupportedProtocol(dto.protocol);
     const current = await this.findOne(id, user);
+    if ((current.settings as any)?.chainId) {
+      throw new BadRequestException('This inbound is managed by a chain. Edit it in the Chains section.');
+    }
     await this.assertOwner(dto, user);
     const nextNodeId = dto.nodeId !== undefined ? dto.nodeId : current.nodeId;
     const nextPort = dto.port ?? current.port;
@@ -310,7 +313,10 @@ export class InboundsService {
   }
 
   async remove(id: string, user?: AuthUser) {
-    await this.findOne(id, user);
+    const current = await this.findOne(id, user);
+    if ((current.settings as any)?.chainId) {
+      throw new BadRequestException('This inbound is managed by a chain. Edit or delete it in the Chains section.');
+    }
     await this.prisma.inbound.delete({ where: { id } });
     return { success: true };
   }
