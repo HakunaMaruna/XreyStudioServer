@@ -36,7 +36,8 @@ type ExternalLinkRow = {
 };
 
 export default function UsersPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const ru = lang === 'ru';
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
@@ -757,15 +758,15 @@ export default function UsersPage() {
             />
           </Field>
           <div className="border-t border-line pt-4">
-            <p className="mb-3 text-xs font-semibold text-subtle">{t.shaping || 'Шейпинг скорости'}</p>
+            <p className="mb-3 text-xs font-semibold text-subtle">{ru ? 'Шейпинг скорости' : 'Speed shaping'}</p>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label={t.speedDown || 'Скачивание Mbps'} hint="0 = без лимита">
+              <Field label={ru ? 'Скачивание Mbps' : 'Down Mbps'} hint={ru ? '0 = без лимита' : '0 = unlimited'}>
                 <input type="number" min={0} value={editForm.speedLimitDownMbps} onChange={(e) => setEditForm({ ...editForm, speedLimitDownMbps: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
               </Field>
-              <Field label={t.speedUp || 'Загрузка Mbps'} hint="0 = без лимита">
+              <Field label={ru ? 'Загрузка Mbps' : 'Up Mbps'} hint={ru ? '0 = без лимита' : '0 = unlimited'}>
                 <input type="number" min={0} value={editForm.speedLimitUpMbps} onChange={(e) => setEditForm({ ...editForm, speedLimitUpMbps: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
               </Field>
-              <Field label={t.minutes || 'Минут'} hint="0 = постоянно">
+              <Field label={ru ? 'Минут' : 'Minutes'} hint={ru ? '0 = постоянно' : '0 = permanent'}>
                 <input type="number" min={0} value={editForm.speedLimitMinutes} onChange={(e) => setEditForm({ ...editForm, speedLimitMinutes: e.target.value === '' ? '' : Number(e.target.value) })} className="field" />
               </Field>
             </div>
