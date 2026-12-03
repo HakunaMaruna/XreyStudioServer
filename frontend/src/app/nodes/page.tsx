@@ -487,6 +487,9 @@ export default function NodesPage() {
               <p>{lang === 'ru' ? 'Здесь собраны ноды и их состояние. Карточка ноды показывает CPU, RAM, скорость сети и число подключений — данные приходят от агента каждые 15 секунд.' : 'Nodes and their status live here. The node card shows CPU, RAM, network speed and connections — the agent reports every 15 seconds.'}</p>
               <p>{lang === 'ru' ? 'Кнопки рядом: метрики и Ping, история конфигов, редактирование параметров мастера, проверка Cheburcheck, применение конфига, перезапуск и логи.' : 'Buttons next to the card: metrics and ping, config history, wizard parameters, Cheburcheck check, apply config, restart and logs.'}</p>
             </HelpButton>
+            <Button variant="secondary" onClick={() => window.open('https://h2onetwork.pro', '_blank', 'noopener,noreferrer')}>
+              {lang === 'ru' ? 'Купить VPS' : 'Buy VPS'}
+            </Button>
             <Button icon="plus" variant="primary" onClick={() => { window.location.href = '/wizard'; }}>
               {t.wizard}
             </Button>
