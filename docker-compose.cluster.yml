@@ -28,6 +28,7 @@ services:
       replicas: ${BACKEND_API_REPLICAS:-2}
 
   backend-worker:
+    image: ghcr.io/hakunamaruna/xss-backend:${XSS_IMAGE_TAG:-latest}
     build: ./backend
     env_file: .env
     environment:

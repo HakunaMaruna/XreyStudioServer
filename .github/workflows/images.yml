@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Extra image tag (optional)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -42,6 +48,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=sha,format=short
+            type=raw,value=${{ inputs.tag }},enable=${{ inputs.tag != '' }}
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -50,5 +57,11 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ matrix.name == 'frontend' && vars.NEXT_PUBLIC_API_URL || '' }}
+            NEXT_PUBLIC_SITE_URL=${{ matrix.name == 'frontend' && vars.NEXT_PUBLIC_SITE_URL || '' }}
+            NEXT_PUBLIC_CLOUD_URL=${{ matrix.name == 'frontend' && vars.NEXT_PUBLIC_CLOUD_URL || '' }}
+            NEXT_PUBLIC_ICON_SET=${{ matrix.name == 'frontend' && (vars.NEXT_PUBLIC_ICON_SET || 'tabler') || '' }}
+            NEXT_PUBLIC_DNS_PRO_GATING=${{ matrix.name == 'frontend' && vars.NEXT_PUBLIC_DNS_PRO_GATING || '' }}
           cache-from: type=gha,scope=xss-${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=xss-${{ matrix.name }}

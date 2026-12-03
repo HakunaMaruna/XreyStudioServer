@@ -66,6 +66,7 @@ services:
     restart: unless-stopped
 
   store:
+    image: ghcr.io/hakunamaruna/xss-backend:${XSS_IMAGE_TAG:-latest}
     build: ./backend
     env_file: .env
     environment:
@@ -83,6 +84,7 @@ services:
     restart: unless-stopped
 
   backend:
+    image: ghcr.io/hakunamaruna/xss-backend:${XSS_IMAGE_TAG:-latest}
     build: ./backend
     env_file: .env
     environment:
@@ -127,6 +129,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    image: ghcr.io/hakunamaruna/xss-frontend:${XSS_IMAGE_TAG:-latest}
     build:
       context: ./frontend
       args:
@@ -151,6 +154,7 @@ services:
     restart: unless-stopped
 
   agent:
+    image: ghcr.io/hakunamaruna/xss-agent:${XSS_IMAGE_TAG:-latest}
     build: ./agent
     env_file: .agent.env
     environment:
