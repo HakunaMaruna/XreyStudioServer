@@ -379,16 +379,68 @@ export class NodesService {
   async health(id: string, actor?: AuthUser) {
     const node = actor ? await this.findOne(id, actor) : await this.prisma.node.findUnique({ where: { id } });
     if (!node) throw new NotFoundException('Node not found');
-    const last = (node as any).metrics?.[0] || null;
-    // Агент отправляет метрики каждые 15 с, trafficUp/down — байты за интервал.
+    const metrics = ((node as any).metrics || []) as any[];
+    const last = metrics[0] || null;
     const intervalSeconds = Number(process.env.NODE_METRIC_INTERVAL_SECONDS || 15);
     const uploadBps = last ? Math.round(Number(last.trafficUp) / intervalSeconds) : 0;
     const downloadBps = last ? Math.round(Number(last.trafficDown) / intervalSeconds) : 0;
-    const ping = await this.agentClient.ping(node as any);
+    const since = new Date(Date.now() - 2 * 60 * 1000);
+    const [ping, onlineRows, squads, rules] = await Promise.all([
+      this.agentClient.ping(node as any),
+      this.prisma.userTraffic.findMany({
+        where: { nodeId: id, createdAt: { gte: since } },
+        include: { user: { select: { id: true, email: true, status: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.squad.findMany({
+        where: { inboundLinks: { some: { inbound: { nodeId: id } } } },
+        select: { id: true, name: true, _count: { select: { users: true } } },
+        take: 50,
+      }).catch(() => []),
+      this.prisma.rule.findMany({
+        where: { enabled: true, OR: [{ inboundId: null }, { inbound: { nodeId: id } }] },
+        select: { id: true, name: true, type: true, enabled: true, inboundId: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }).catch(() => []),
+    ]);
+    const byUser = new Map<string, any>();
+    for (const r of onlineRows as any[]) {
+      if (!r.user) continue;
+      const prev = byUser.get(r.userId);
+      const up = BigInt(r.bytesUp || 0);
+      const down = BigInt(r.bytesDown || 0);
+      const ts = r.createdAt;
+      if (!prev) byUser.set(r.userId, { userId: r.userId, email: r.user.email, status: r.user.status, up, down, last: ts });
+      else { prev.up += up; prev.down += down; if (ts > prev.last) prev.last = ts; }
+    }
+    const windowSec = 120;
+    const onlineUsers = Array.from(byUser.values()).map((u) => ({
+      userId: u.userId,
+      email: u.email,
+      status: u.status,
+      uploadBps: Math.round(Number(u.up) / windowSec),
+      downloadBps: Math.round(Number(u.down) / windowSec),
+      lastSeenAt: u.last,
+    })).sort((a, b) => (b.downloadBps + b.uploadBps) - (a.downloadBps + a.uploadBps));
+
+    const metricsHistory = metrics.slice(0, 30).reverse().map((m: any) => ({
+      at: m.createdAt,
+      cpu: Number(m.cpu || 0),
+      ram: Number(m.ram || 0),
+      disk: Number(m.disk || 0),
+      uploadMbps: Number((Number(m.trafficUp) * 8 / intervalSeconds / 1_000_000).toFixed(3)),
+      downloadMbps: Number((Number(m.trafficDown) * 8 / intervalSeconds / 1_000_000).toFixed(3)),
+      connections: Number(m.connections || 0),
+      xrayStatus: m.xrayStatus || 'unknown',
+    }));
+
     return {
       nodeId: id,
       status: this.displayStatus(node),
       online: this.isOnline(node),
+      reachability: (node as any).jumpNodeId ? 'jump' : 'direct',
       lastSeenAt: node.lastSeenAt,
       lastError: node.lastError,
       agent: {
@@ -406,6 +458,10 @@ export class NodesService {
       },
       ping,
       latestMetric: last,
+      metricsHistory,
+      onlineUsers,
+      squads: squads.map((s: any) => ({ id: s.id, name: s.name, members: s._count?.users ?? 0 })),
+      rules: rules.map((r: any) => ({ id: r.id, name: r.name, type: r.type, enabled: r.enabled, inboundId: r.inboundId })),
     };
   }
 

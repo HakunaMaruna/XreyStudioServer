@@ -7,10 +7,19 @@ import { COUNTRIES } from '../../lib/countries';
 import { useLang } from '../../lib/i18n';
 import { APP_VERSION } from '../../lib/version';
 import { Icon } from '../../components/icons';
+import { lazyChart } from '../../components/lazy-chart';
 import {
   Alert, Badge, Button, Card, CodeBlock, Field, HelpButton, IconButton, Modal, PageHeader,
   ProgressBar, SectionTitle, StatusBadge, Toggle, formatBytes,
 } from '../../components/ui';
+
+const ResponsiveContainer = lazyChart('ResponsiveContainer');
+const AreaChart = lazyChart('AreaChart');
+const Area = lazyChart('Area');
+const XAxis = lazyChart('XAxis');
+const YAxis = lazyChart('YAxis');
+const Tooltip = lazyChart('Tooltip');
+const CartesianGrid = lazyChart('CartesianGrid');
 
 type NodeGeo = { countryCode: string | null; city: string | null; ip: string | null; asn: string | null; checkedAt: string };
 type NodeMetricRow = {
@@ -100,6 +109,8 @@ export default function NodesPage() {
   const [metricsNode, setMetricsNode] = useState<NodeRow | null>(null);
   const [metricsData, setMetricsData] = useState<any>(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
+  const [metricsLogs, setMetricsLogs] = useState<any>(null);
+  const [metricsLogsLoading, setMetricsLogsLoading] = useState(false);
   const [checkNode, setCheckNode] = useState<NodeRow | null>(null);
   const [checkData, setCheckData] = useState<any>(null);
   const [checkBusy, setCheckBusy] = useState(false);
@@ -437,14 +448,22 @@ export default function NodesPage() {
   const openMetrics = async (node: NodeRow) => {
     setMetricsNode(node);
     setMetricsData(null);
+    setMetricsLogs(null);
     setModalError('');
     setMetricsLoading(true);
+    setMetricsLogsLoading(true);
     try {
-      setMetricsData(await api.get(`/api/nodes/${node.id}/health`));
-    } catch (e: any) {
-      setModalError(e.message);
+      const [healthRes, logsRes] = await Promise.allSettled([
+        api.get(`/api/nodes/${node.id}/health`),
+        api.get(`/api/nodes/${node.id}/logs?service=xray&lines=80`),
+      ]);
+      if (healthRes.status === 'fulfilled') setMetricsData(healthRes.value);
+      else setModalError(healthRes.reason?.message || 'Failed to load metrics');
+      if (logsRes.status === 'fulfilled') setMetricsLogs(logsRes.value);
+      else setMetricsLogs({ error: logsRes.reason?.message || 'Failed to load logs' });
     } finally {
       setMetricsLoading(false);
+      setMetricsLogsLoading(false);
     }
   };
 
@@ -945,10 +964,11 @@ export default function NodesPage() {
 
       <Modal
         open={Boolean(metricsNode)}
-        onClose={() => { setMetricsNode(null); setMetricsData(null); }}
+        onClose={() => { setMetricsNode(null); setMetricsData(null); setMetricsLogs(null); }}
         title={t.metrics}
         subtitle={metricsNode?.name}
         icon={<Icon name="gauge" size={16} />}
+        size="lg"
       >
         <Alert className="mb-3">{modalError}</Alert>
         {metricsLoading ? (
@@ -958,27 +978,109 @@ export default function NodesPage() {
         ) : metricsData ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={metricsData.status} />
-              <Badge tone={metricsData.xray === 'running' ? 'success' : 'danger'} dot>
-                {t.xrayStatus}: {metricsData.xray}
-              </Badge>
-              <Badge tone={metricsData.ping?.reachable ? 'success' : 'danger'} dot>
-                {t.ping}: {metricsData.ping?.reachable ? `${metricsData.ping.latencyMs} ms` : t.unreachable}
-              </Badge>
+              <Badge tone={metricsData.online ? 'success' : 'danger'} dot>{t.node || 'Нода'}: {metricsData.online ? (t.online || 'online') : (t.offline || 'offline')}</Badge>
+              <Badge tone={metricsData.ping?.reachable ? 'success' : 'danger'} dot>Agent: {metricsData.ping?.reachable ? `${metricsData.ping.latencyMs} ms` : (t.unreachable || 'unreachable')}</Badge>
+              <Badge tone={metricsData.xray === 'running' ? 'success' : 'danger'} dot>Xray: {metricsData.xray || 'unknown'}</Badge>
+              {metricsData.reachability === 'jump' && <Badge tone="brand" dot>via jump</Badge>}
             </div>
-            <div>
-              <p className="mb-2 text-[11px] text-subtle">{t.networkSpeed}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {[
-                  { label: t.upload, value: `${metricsData.network?.uploadMbps ?? 0} Mbps` },
-                  { label: t.download, value: `${metricsData.network?.downloadMbps ?? 0} Mbps` },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-lg border border-line bg-surface-2/50 p-3">
-                    <p className="text-[11px] text-subtle">{item.label}</p>
-                    <p className="mt-1 text-sm font-semibold text-fg tabular-nums">{item.value}</p>
-                  </div>
-                ))}
+
+            {metricsData.lastError && (
+              <div className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger">
+                <p className="font-semibold mb-1">{t.lastError || 'Последняя ошибка'}</p>
+                <p className="mono break-all whitespace-pre-wrap">{String(metricsData.lastError)}</p>
               </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: t.upload || 'Upload', value: `${metricsData.network?.uploadMbps ?? 0} Mbps` },
+                { label: t.download || 'Download', value: `${metricsData.network?.downloadMbps ?? 0} Mbps` },
+                { label: t.connections || 'Connections', value: String(metricsData.latestMetric?.connections ?? 0) },
+                { label: 'CPU / RAM', value: `${Number(metricsData.latestMetric?.cpu ?? 0).toFixed(1)}% / ${Number(metricsData.latestMetric?.ram ?? 0).toFixed(1)}%` },
+              ].map((item) => (
+                <div key={item.label} className="rounded-lg border border-line bg-surface-2/50 p-3">
+                  <p className="text-[11px] text-subtle">{item.label}</p>
+                  <p className="mt-1 text-sm font-semibold text-fg tabular-nums">{item.value}</p>
+                </div>
+              ))}
+            </div>
+
+            {(metricsData.metricsHistory || []).length > 1 && (
+              <div className="space-y-3">
+                <p className="text-[11px] text-subtle">{t.traffic || 'Трафик'} / CPU / {t.connections || 'Connections'}</p>
+                <div className="h-44 w-full rounded-lg border border-line bg-surface-2/30 p-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={metricsData.metricsHistory}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                      <XAxis dataKey="at" tickFormatter={(v: any) => new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 10 }} width={36} />
+                      <Tooltip />
+                      <Area type="monotone" dataKey="downloadMbps" stroke="#4de3ff" fill="#4de3ff22" name="Down Mbps" />
+                      <Area type="monotone" dataKey="uploadMbps" stroke="#b7ff3c" fill="#b7ff3c22" name="Up Mbps" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="h-36 w-full rounded-lg border border-line bg-surface-2/30 p-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={metricsData.metricsHistory}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                      <XAxis dataKey="at" tickFormatter={(v: any) => new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 10 }} width={36} />
+                      <Tooltip />
+                      <Area type="monotone" dataKey="cpu" stroke="#f59e0b" fill="#f59e0b22" name="CPU %" />
+                      <Area type="monotone" dataKey="ram" stroke="#a78bfa" fill="#a78bfa22" name="RAM %" />
+                      <Area type="monotone" dataKey="connections" stroke="#34d399" fill="#34d39922" name="Conn" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-lg border border-line bg-surface-2/30 p-3">
+                <p className="mb-2 text-[11px] text-subtle">{t.onlineUsers || 'Онлайн пользователи'} ({(metricsData.onlineUsers || []).length})</p>
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {(metricsData.onlineUsers || []).length ? (metricsData.onlineUsers || []).map((u: any) => (
+                    <div key={u.userId} className="flex items-center justify-between gap-2 rounded border border-line/60 px-2 py-1 text-[11px]">
+                      <span className="min-w-0 truncate text-fg">{u.email}</span>
+                      <span className="shrink-0 tabular-nums text-muted">↓{(u.downloadBps * 8 / 1_000_000).toFixed(2)} ↑{(u.uploadBps * 8 / 1_000_000).toFixed(2)} Mbps</span>
+                    </div>
+                  )) : <p className="text-[11px] text-subtle">{t.noData}</p>}
+                </div>
+              </div>
+              <div className="rounded-lg border border-line bg-surface-2/30 p-3">
+                <p className="mb-2 text-[11px] text-subtle">{t.squads || 'Группы'} / {t.rules || 'Правила'}</p>
+                <div className="max-h-48 space-y-2 overflow-y-auto text-[11px]">
+                  <div>
+                    <p className="mb-1 text-subtle">{t.squads || 'Группы'}</p>
+                    {(metricsData.squads || []).length ? (metricsData.squads || []).map((s: any) => (
+                      <div key={s.id} className="flex justify-between gap-2 py-0.5"><span className="truncate text-fg">{s.name}</span><span className="text-muted">{s.members}</span></div>
+                    )) : <p className="text-subtle">{t.noData}</p>}
+                  </div>
+                  <div className="border-t border-line/60 pt-2">
+                    <p className="mb-1 text-subtle">{t.rules || 'Правила'}</p>
+                    {(metricsData.rules || []).length ? (metricsData.rules || []).map((r: any) => (
+                      <div key={r.id} className="flex justify-between gap-2 py-0.5"><span className="truncate text-fg">{r.name}</span><span className="text-muted">{r.type}</span></div>
+                    )) : <p className="text-subtle">{t.noData}</p>}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-line bg-surface-2/30 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[11px] text-subtle">{t.logs || 'Логи'}</p>
+                <Badge tone="neutral">{metricsLogs?.service || 'xray'}</Badge>
+              </div>
+              {metricsLogsLoading ? (
+                <p className="text-[11px] text-muted">{t.loading}</p>
+              ) : metricsLogs?.error ? (
+                <p className="text-[11px] text-danger">{String(metricsLogs.error)}</p>
+              ) : metricsLogs?.output ? (
+                <pre className="mono max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-app/60 p-2 text-[10px] leading-relaxed text-muted">{String(metricsLogs.output).split('\n').slice(-80).join('\n')}</pre>
+              ) : (
+                <p className="text-[11px] text-subtle">{t.noData}</p>
+              )}
             </div>
           </div>
         ) : (

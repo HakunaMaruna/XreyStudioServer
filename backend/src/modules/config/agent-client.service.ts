@@ -306,16 +306,16 @@ export class AgentClientService {
     service: 'xray' | 'singbox',
     lines: number,
   ) {
-    const base = this.base(node);
+    const base = this.base(node, true);
     const query = new URLSearchParams({ service, lines: String(lines) });
-    return this.request(`${base.replace(/\/$/, '')}/logs?${query}`, undefined, 15000, 'GET', false, this.secretFor(node), node);
+    return this.request(`${base.replace(/\/$/, '')}/logs?${query}`, undefined, 15000, 'GET', true, this.secretFor(node), node);
   }
 
   async applyShaping(
     node: { address: string; agentUrl?: string | null; agentSecret?: string | null; jumpNodeId?: string | null },
     rules: Array<{ port: number; speedUpMbps: number; speedDownMbps: number }>,
   ) {
-    const base = this.base(node);
-    return this.request(`${base.replace(/\/$/, '')}/shaping`, { rules }, 30000, 'POST', false, this.secretFor(node), node);
+    const base = this.base(node, true);
+    return this.request(`${base.replace(/\/$/, '')}/shaping`, { rules }, 30000, 'POST', true, this.secretFor(node), node);
   }
 }

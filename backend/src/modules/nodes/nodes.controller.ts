@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -195,11 +196,15 @@ export class NodesController {
     @Query('lines') lines?: string,
   ) {
     const node = await this.service.findOne(id, user);
-    return this.agent.getLogs(
-      node,
-      service === 'singbox' ? 'singbox' : 'xray',
-      Math.min(1000, Math.max(1, Number(lines) || 200)),
-    );
+    try {
+      return await this.agent.getLogs(
+        node,
+        service === 'singbox' ? 'singbox' : 'xray',
+        Math.min(1000, Math.max(1, Number(lines) || 200)),
+      );
+    } catch (e: any) {
+      throw new BadRequestException(e?.message || 'Failed to fetch logs');
+    }
   }
 
   @Post(':id/apply')
