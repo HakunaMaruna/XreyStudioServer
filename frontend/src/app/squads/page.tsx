@@ -173,7 +173,7 @@ export default function SquadsPage() {
                   </label>
                   {u.telegramId && (
                     <a
-                      href={`https://t.me/${encodeURIComponent(u.telegramId)}`}
+                      href={`tg://user?id=${encodeURIComponent(u.telegramId)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`${t.openTelegram}: ${u.email}`}

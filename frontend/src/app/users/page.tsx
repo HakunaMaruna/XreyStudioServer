@@ -482,7 +482,7 @@ export default function UsersPage() {
         cell: ({ row }) =>
           row.original.telegramId ? (
             <a
-              href={`https://t.me/${encodeURIComponent(row.original.telegramId)}`}
+              href={`tg://user?id=${encodeURIComponent(row.original.telegramId)}`}
               target="_blank"
               rel="noopener noreferrer"
               title={`@${row.original.telegramId}`}
@@ -748,7 +748,7 @@ export default function UsersPage() {
             {notice && <div className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-xs text-success">{notice}</div>}
             {connection.telegramId && (
               <a
-                href={`https://t.me/${encodeURIComponent(connection.telegramId)}`}
+                href={`tg://user?id=${encodeURIComponent(connection.telegramId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-xs text-brand hover:bg-brand/20"
