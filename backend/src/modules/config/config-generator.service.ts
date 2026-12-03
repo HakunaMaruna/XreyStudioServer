@@ -181,6 +181,14 @@ export class ConfigGeneratorService {
     return { content: lines.join('\n') + '\n' };
   }
 
+  private userSpeedActive(user: any) {
+    const up = Math.max(0, Number(user?.speedLimitUpMbps || 0));
+    const down = Math.max(0, Number(user?.speedLimitDownMbps || 0));
+    const exp = user?.speedLimitExpiresAt ? new Date(user.speedLimitExpiresAt).getTime() : 0;
+    if ((up <= 0 && down <= 0) || (exp > 0 && exp < Date.now())) return null;
+    return { up, down };
+  }
+
   private buildSingbox(inbounds: any[], users: any[]) {
     return {
       log: { level: 'warn' },
@@ -198,7 +206,10 @@ export class ConfigGeneratorService {
         if (inbound.protocol === 'hysteria2') {
           return {
             ...base,
-            users: selected.map((u) => ({ name: u.email, password: u.subscriptionToken })),
+            users: selected.map((u) => {
+              const s = this.userSpeedActive(u);
+              return { name: u.email, password: u.subscriptionToken, ...(s?.down ? { down_mbps: s.down } : {}), ...(s?.up ? { up_mbps: s.up } : {}) };
+            }),
             tls: {
               enabled: true,
               certificate_path: settings.certPath || '/etc/sing-box/cert.pem',
@@ -209,11 +220,10 @@ export class ConfigGeneratorService {
         if (inbound.protocol === 'tuic') {
           return {
             ...base,
-            users: selected.map((u) => ({
-              name: u.email,
-              uuid: u.id,
-              password: u.subscriptionToken,
-            })),
+            users: selected.map((u) => {
+              const s = this.userSpeedActive(u);
+              return { name: u.email, uuid: u.id, password: u.subscriptionToken, ...(s?.down ? { down_mbps: s.down } : {}), ...(s?.up ? { up_mbps: s.up } : {}) };
+            }),
             congestion_control: settings.congestionControl || 'cubic',
             tls: {
               enabled: true,
@@ -225,7 +235,10 @@ export class ConfigGeneratorService {
         if (inbound.protocol === 'anytls') {
           return {
             ...base,
-            users: selected.map((u) => ({ name: u.email, password: u.subscriptionToken })),
+            users: selected.map((u) => {
+              const s = this.userSpeedActive(u);
+              return { name: u.email, password: u.subscriptionToken, ...(s?.down ? { down_mbps: s.down } : {}), ...(s?.up ? { up_mbps: s.up } : {}) };
+            }),
             tls: {
               enabled: true,
               certificate_path: settings.certPath || '/etc/sing-box/cert.pem',

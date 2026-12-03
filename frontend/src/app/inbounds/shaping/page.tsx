@@ -21,14 +21,19 @@ export default function ShapingPage() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, { up: string; down: string }>>({});
+  const [userLimits, setUserLimits] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.get('/api/shaping');
+      const [data, usersData] = await Promise.all([
+        api.get('/api/shaping'),
+        api.get('/api/shaping/users?limit=200').catch(() => []),
+      ]);
       const list = Array.isArray(data) ? data : data.data || [];
       setRows(list);
       setDraft(Object.fromEntries(list.map((r: Row) => [r.id, { up: String(r.speedUpMbps || 0), down: String(r.speedDownMbps || 0) }])));
+      setUserLimits(Array.isArray(usersData) ? usersData : usersData.data || []);
       setError('');
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
@@ -153,6 +158,33 @@ export default function ShapingPage() {
           ))}
         </div>
       )}
+
+      <Card className="mt-4 overflow-hidden">
+        <div className="border-b border-line px-4 py-3">
+          <p className="text-sm font-medium text-fg">{ru ? 'Лимиты пользователей' : 'User limits'}</p>
+          <p className="text-[11px] text-subtle">{ru ? 'Per-user лимиты применяются через Xray policy.levels при пуше конфига.' : 'Per-user limits are applied via Xray policy.levels on config push.'}</p>
+        </div>
+        {userLimits.length === 0 ? (
+          <div className="p-4 text-xs text-subtle">{ru ? 'Активных пользовательских лимитов нет' : 'No active user limits'}</div>
+        ) : (
+          <div className="divide-y divide-line">
+            {userLimits.map((u) => (
+              <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-fg">{u.email || u.id}</p>
+                  <p className="text-[11px] text-subtle">↓ {u.speedLimitDownMbps || 0} / ↑ {u.speedLimitUpMbps || 0} Mbps{u.speedLimitExpiresAt ? ` · ${ru ? 'до' : 'until'} ${new Date(u.speedLimitExpiresAt).toLocaleString()}` : ''}</p>
+                </div>
+                <Button size="sm" variant="secondary" loading={busy === `u:${u.id}`} onClick={async () => {
+                  setBusy(`u:${u.id}`);
+                  try { await api.post(`/api/shaping/user/${u.id}/clear`); await load(); }
+                  catch (e: any) { setError(e.message); }
+                  finally { setBusy(null); }
+                }}>{ru ? 'Снять' : 'Clear'}</Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
     </>
   );
 }

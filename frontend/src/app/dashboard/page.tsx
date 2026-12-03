@@ -167,7 +167,7 @@ export default function DashboardPage() {
       fetchUpdateStatus()
         .then(setUpdate)
         .catch(() => setUpdate(null)),
-      api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200')
+      api.get<OnlinePayload>('/api/traffic/online?minutes=2&limit=200')
         .then(setOnline)
         .catch(() => setOnline(null)),
       api
@@ -220,7 +220,7 @@ export default function DashboardPage() {
           setHistory((prev) => [...prev, toSample(value)].slice(-30));
         })
         .catch(() => undefined);
-      api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200')
+      api.get<OnlinePayload>('/api/traffic/online?minutes=2&limit=200')
         .then(setOnline)
         .catch(() => undefined);
     }, 10_000);
@@ -237,7 +237,7 @@ export default function DashboardPage() {
       const expiresAt = mins > 0 ? new Date(Date.now() + mins * 60_000).toISOString() : null;
       await api.patch(`/api/shaping/user/${limitEdit.userId}`, { speedUpMbps, speedDownMbps, expiresAt });
       setLimitEdit(null);
-      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200').catch(() => null);
+      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=2&limit=200').catch(() => null);
       if (data) setOnline(data);
     } catch (e: any) {
       alert(e.message || 'Failed');
@@ -250,7 +250,7 @@ export default function DashboardPage() {
     setLimitBusy(true);
     try {
       await api.post(`/api/shaping/user/${userId}/clear`);
-      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200').catch(() => null);
+      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=2&limit=200').catch(() => null);
       if (data) setOnline(data);
     } catch (e: any) {
       alert(e.message || 'Failed');
