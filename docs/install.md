@@ -37,10 +37,17 @@ or a local console to list snapshots, restore one, update or rebuild the panel. 
 
 ## Upgrades
 Pull the new version, rebuild and restart with `make update` (or `docker compose up -d --build`).
-To update from the dashboard instead, start the optional sidecar once:
-`docker compose --profile updater up -d updater` (needs `UPDATER_TOKEN` in `.env`; `install.sh`
-generates it). See [docs/updates.md](updates.md) for channels, the updater sidecar and node
-agent updates.
+For `panel` and `all-in-one` installs, `install.sh` starts the updater sidecar automatically
+(profile `updater`), so the dashboard **Update** button works out of the box (needs
+`UPDATER_TOKEN` in `.env`; `install.sh` generates it). For existing installs, rerun `./install.sh`
+or start it once manually:
+
+```bash
+docker compose --profile updater up -d updater
+```
+
+Control-plane installs (`docker-compose.control.yml`) do not run an updater sidecar. See
+[docs/updates.md](updates.md) for channels, the updater sidecar and node agent updates.
 The agent container now reads only `.agent.env` (agent-only keys, no panel secrets);
 after upgrading a deployment created by an older version run `./install.sh` once — it
 writes `.agent.env` from the existing `.env` without changing any secrets or data.
