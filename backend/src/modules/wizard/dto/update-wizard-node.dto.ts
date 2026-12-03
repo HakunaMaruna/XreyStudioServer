@@ -15,6 +15,7 @@ export class UpdateWizardNodeDto {
   @IsOptional() @IsString() @MaxLength(253) userDomain?: string;
   @IsOptional() @IsString() @MaxLength(64) jumpNodeId?: string | null;
   @IsOptional() @IsBoolean() protectEntryIp?: boolean;
+  @IsOptional() @IsString() @MaxLength(16) trafficRole?: string | null;
 
   // Пустое значение = оставить существующий секрет; новое = заменить.
   @IsOptional() @IsString() @MaxLength(256) password?: string;

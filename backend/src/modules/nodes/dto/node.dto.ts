@@ -72,6 +72,11 @@ export class UpdateNodeDto {
   @IsOptional()
   @IsBoolean()
   protectEntryIp?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  trafficRole?: string | null;
 }
 
 export class RegisterNodeDto {

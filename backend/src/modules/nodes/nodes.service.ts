@@ -168,6 +168,11 @@ export class NodesService {
       data.jumpNodeId = jumpNodeId;
     }
     if (dto.protectEntryIp !== undefined) data.protectEntryIp = Boolean(dto.protectEntryIp);
+    if (dto.trafficRole !== undefined) {
+      const role = dto.trafficRole ? String(dto.trafficRole) : null;
+      if (role && !['entry','egress','mixed'].includes(role)) throw new BadRequestException('trafficRole must be entry, egress, mixed or null');
+      (data as any).trafficRole = role;
+    }
     const node = await this.prisma.node.update({ where: { id }, data });
     return {
       ...node,

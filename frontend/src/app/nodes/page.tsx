@@ -44,6 +44,7 @@ type NodeRow = {
   ipv6LastError?: string | null;
   clientIpv6Enabled?: boolean;
   protectEntryIp?: boolean;
+  trafficRole?: "entry" | "egress" | "mixed" | null;
 };
 type AgentForm = {
   host: string;
@@ -366,7 +367,9 @@ export default function NodesPage() {
     const critical = (configAudit || []).filter((w: any) => w.level === 'critical');
     if (critical.length && !confirm(`Config audit: ${critical.length} critical warning(s). Apply anyway?`)) return;
     try {
-      await api.post(`/api/nodes/${revisionsNode.id}/apply`, revisionId ? { revisionId } : {});
+      const result: any = await api.post(`/api/nodes/${revisionsNode.id}/apply`, revisionId ? { revisionId } : {});
+      const warnings = Array.isArray(result?.warnings) ? result.warnings : [];
+      if (warnings.length) setModalError(`Config audit: ${warnings.map((w: any) => w.code).join(', ')}`);
       await openRevisions(revisionsNode);
       await load();
     } catch (e: any) {
@@ -433,6 +436,7 @@ export default function NodesPage() {
         userDomain: editData.userDomain || undefined,
         jumpNodeId: editData.jumpNodeId || null,
         protectEntryIp: Boolean(editData.protectEntryIp),
+        trafficRole: editData.trafficRole || null,
       };
       if (editData.password) body.password = editData.password;
       if (editData.privateKey) body.privateKey = editData.privateKey;
@@ -596,6 +600,7 @@ export default function NodesPage() {
                       <StatusBadge status={node.status} />
                       {node.reachability === 'jump' && <Badge tone="brand" dot>jump</Badge>}
                       {node.protectEntryIp && <Badge tone="success" dot>Protect IP</Badge>}
+                      {node.trafficRole && <Badge tone={node.trafficRole === 'entry' ? 'brand' : node.trafficRole === 'egress' ? 'cyan' : 'warning'} dot>{node.trafficRole}</Badge>}
                       {busyNode?.id === node.id && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-brand">
                           <Icon name="refresh" size={11} className="animate-spin" /> {busyNode.label}…
@@ -919,7 +924,15 @@ export default function NodesPage() {
                   ))}
                 </select>
               </Field>
-              <label className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-fg sm:col-span-3">
+              <Field label="Traffic role">
+                <select className="field" value={editData.trafficRole || ''} onChange={(e) => setEditData({ ...editData, trafficRole: e.target.value || null })}>
+                  <option value="">—</option>
+                  <option value="entry">Entry</option>
+                  <option value="egress">Egress</option>
+                  <option value="mixed">Mixed (risk)</option>
+                </select>
+              </Field>
+              <label className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-fg sm:col-span-2">
                 <input type="checkbox" checked={Boolean(editData.protectEntryIp)} onChange={(e) => setEditData({ ...editData, protectEntryIp: e.target.checked })} />
                 <span>
                   <span className="font-medium">{t.protectEntryIp}</span>

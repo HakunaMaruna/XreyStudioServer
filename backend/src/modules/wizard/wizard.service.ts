@@ -408,6 +408,7 @@ export class WizardService {
       userDomain: credential?.userDomain || null,
       jumpNodeId: (node as any).jumpNodeId || null,
       protectEntryIp: Boolean((node as any).protectEntryIp),
+      trafficRole: (node as any).trafficRole || null,
       hasPassword: Boolean(credential?.password),
       hasPrivateKey: Boolean(credential?.privateKey),
       hasPassphrase: Boolean(credential?.passphrase),
@@ -435,6 +436,11 @@ export class WizardService {
       nodeData.jumpNodeId = jumpNodeId;
     }
     if (dto.protectEntryIp !== undefined) nodeData.protectEntryIp = Boolean(dto.protectEntryIp);
+    if (dto.trafficRole !== undefined) {
+      const role = dto.trafficRole ? String(dto.trafficRole) : null;
+      if (role && !['entry','egress','mixed'].includes(role)) throw new BadRequestException('trafficRole must be entry, egress, mixed or null');
+      nodeData.trafficRole = role;
+    }
     if (Object.keys(nodeData).length) {
       await this.prisma.node.update({ where: { id: nodeId }, data: nodeData as any });
     }
