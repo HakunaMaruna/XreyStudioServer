@@ -341,8 +341,8 @@ export class WizardService {
       let agentReady = false;
       const agentNode = await this.prisma.node.findUnique({ where: { id: provisioned.nodeId } });
       const agentTarget = agentNode
-        ? { address: agentNode.address, agentUrl: agentNode.agentUrl, agentSecret: agentNode.agentSecret }
-        : { address: dto.host, agentUrl: provisioned.agentUrl };
+        ? { address: agentNode.address, agentUrl: agentNode.agentUrl, agentSecret: agentNode.agentSecret, jumpNodeId: agentNode.jumpNodeId }
+        : { address: dto.host, agentUrl: provisioned.agentUrl, jumpNodeId: dto.jumpNodeId || null };
       for (let attempt = 0; attempt < 12; attempt += 1) {
         const ping = await this.agent.ping(agentTarget);
         if (ping.reachable) { agentReady = true; break; }
