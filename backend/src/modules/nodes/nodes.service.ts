@@ -484,7 +484,7 @@ export class NodesService {
 
   async configAudit(id: string, actor: AuthUser) {
     await this.findOne(id, actor);
-    const { config } = await this.configGenerator.generate(id);
+    const { config } = await this.configGenerator.generateConfig(id);
     return { nodeId: id, warnings: this.configGenerator.auditConfig(config) };
   }
 
