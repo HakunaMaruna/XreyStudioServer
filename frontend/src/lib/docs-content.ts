@@ -725,7 +725,7 @@ curl -X PATCH https://panel.example.com/api/notifications/relay-node \\
 
 Раздел **Балансировщики** — редактор \`routing.balancers\` Xray. Доступен ADMIN и OPERATOR (OPERATOR видит только свою организацию). Формы и поля описаны в \`docs/balancers.md\`; ниже — готовые JSON-тела для \`POST /api/balancers\` (\`PATCH\` принимает те же поля).
 
-> **Protect Entry IP:** по умолчанию fallback балансировщика — `blackhole`, а у ноды есть opt-in `Protect Entry IP` (catch-all -> blocked вместо direct). Перед Apply используйте `GET /api/nodes/:id/config-audit` или кнопку «Проверить конфиг» в ревизиях ноды.
+> **Protect Entry IP:** по умолчанию fallback балансировщика — \`blackhole\`, а у ноды есть opt-in \`Protect Entry IP\` (catch-all -> blocked вместо direct). Перед Apply используйте \`GET /api/nodes/:id/config-audit\` или кнопку «Проверить конфиг» в ревизиях ноды.
 
 Для тех, кто не хочет вручную вводить UUID и пароли, в форме есть поле «Добавить каналы по ссылке»: вставьте ссылку подписки провайдера или несколько ссылок \`vless://\`, \`vmess://\`, \`trojan://\`, \`ss://\` — панель разберёт их и покажет список найденных каналов с галочками. Стратегии названы человеческими словами («Поровну», «Самый быстрый», «Меньше загружен», «Случайно»), технические настройки спрятаны под «Дополнительно», а новый балансировщик создаётся выключенным.
 
@@ -855,10 +855,10 @@ organizationId    опционально, организация
 
 ## Protect Entry IP / Anti-TSPU
 
-- По умолчанию `fallbackTag` балансировщика — `blackhole` (безопаснее, чем `direct/freedom`).
-- В карточке ноды есть opt-in `Protect Entry IP`: catch-all становится `blocked` вместо `direct`. Включайте только при явных egress/WARP/gateway правилах.
-- Кнопка «Проверить конфиг» в ревизиях ноды вызывает `/api/nodes/:id/config-audit` и показывает предупреждения (fallback direct, sniffing, IPv6, raw TCP+REALITY, catch-all direct).
-- Рекомендуемая модель: `клиент -> entry -> egress/WARP -> интернет`; при недоступности egress — `blackhole`.
+- По умолчанию \`fallbackTag\` балансировщика — \`blackhole\` (безопаснее, чем \`direct/freedom\`).
+- В карточке ноды есть opt-in \`Protect Entry IP\`: catch-all становится \`blocked\` вместо \`direct\`. Включайте только при явных egress/WARP/gateway правилах.
+- Кнопка «Проверить конфиг» в ревизиях ноды вызывает \`/api/nodes/:id/config-audit\` и показывает предупреждения (fallback direct, sniffing, IPv6, raw TCP+REALITY, catch-all direct).
+- Рекомендуемая модель: \`клиент -> entry -> egress/WARP -> интернет\`; при недоступности egress — \`blackhole\`.
 
 ## Как сделать тестовый балансировщик
 
