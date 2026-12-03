@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, Max } from 'class-validator';
+import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, Max } from 'class-validator';
 
 export class CreateNodeDto {
   @IsString()
@@ -68,6 +68,10 @@ export class UpdateNodeDto {
   @IsString()
   @MaxLength(64)
   jumpNodeId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  protectEntryIp?: boolean;
 }
 
 export class RegisterNodeDto {

@@ -341,7 +341,7 @@ export class BalancersService {
         name: 'Round Robin — two exits',
         description: 'Delivers connections evenly between two outbound nodes. No probing needed.',
         payload: {
-          name: 'Round Robin test', strategy: 'roundRobin', enabled: true, fallbackTag: 'direct',
+          name: 'Round Robin test', strategy: 'roundRobin', enabled: true, fallbackTag: 'blackhole',
           observatoryMode: 'observatory', probeUrl: 'https://www.google.com/generate_204', probeIntervalSec: 30,
           rule: { type: 'field', domain: ['geosite:google'] },
           members: [
@@ -355,7 +355,7 @@ export class BalancersService {
         name: 'Failover — primary + backup',
         description: 'Uses the first healthy outbound; switches to backup when probing fails.',
         payload: {
-          name: 'Failover test', strategy: 'leastPing', enabled: true, fallbackTag: 'direct',
+          name: 'Failover test', strategy: 'leastPing', enabled: true, fallbackTag: 'blackhole',
           observatoryMode: 'observatory', probeUrl: 'https://www.google.com/generate_204', probeIntervalSec: 30,
           rule: { type: 'field', network: 'tcp,udp' },
           members: [
@@ -369,7 +369,7 @@ export class BalancersService {
         name: 'Least Load — burst observatory',
         description: 'Chooses the least loaded outbound using short burst measurements.',
         payload: {
-          name: 'Least Load test', strategy: 'leastLoad', enabled: true, fallbackTag: 'direct',
+          name: 'Least Load test', strategy: 'leastLoad', enabled: true, fallbackTag: 'blackhole',
           observatoryMode: 'burstObservatory', burstDestination: 'https://www.cloudflare.com/cdn-cgi/trace',
           burstIntervalSec: 30, burstSampling: 3, burstTimeoutSec: 3,
           rule: { type: 'field', domain: ['geosite:category-ads-all'] },
@@ -384,7 +384,7 @@ export class BalancersService {
         name: 'Random — simple test',
         description: 'Simplest preset: picks a random outbound, no observatory required.',
         payload: {
-          name: 'Random test', strategy: 'random', enabled: true, fallbackTag: 'direct',
+          name: 'Random test', strategy: 'random', enabled: true, fallbackTag: 'blackhole',
           observatoryMode: 'observatory', probeUrl: 'https://www.google.com/generate_204', probeIntervalSec: 30,
           rule: { type: 'field', ip: ['geoip:ru'] },
           members: [
@@ -404,7 +404,7 @@ export class BalancersService {
         name: dto.name,
         strategy: dto.strategy || 'roundRobin',
         enabled: dto.enabled ?? false,
-        fallbackTag: dto.fallbackTag || 'direct',
+        fallbackTag: dto.fallbackTag || 'blackhole',
         probeUrl: dto.probeUrl || 'https://www.google.com/generate_204',
         probeIntervalSec: dto.probeIntervalSec || 30,
         observatoryMode: dto.observatoryMode || 'observatory',

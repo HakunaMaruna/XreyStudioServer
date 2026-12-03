@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export class UpdateWizardNodeDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string;
@@ -14,6 +14,7 @@ export class UpdateWizardNodeDto {
   @IsOptional() @Matches(/^[0-9a-fA-F:]+$/) ipv6?: string;
   @IsOptional() @IsString() @MaxLength(253) userDomain?: string;
   @IsOptional() @IsString() @MaxLength(64) jumpNodeId?: string | null;
+  @IsOptional() @IsBoolean() protectEntryIp?: boolean;
 
   // Пустое значение = оставить существующий секрет; новое = заменить.
   @IsOptional() @IsString() @MaxLength(256) password?: string;

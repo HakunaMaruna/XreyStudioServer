@@ -16,7 +16,11 @@ export class StoreController {
   async moderationPage(@Headers('x-store-token') token: string | undefined, @Res() res: any) {
     this.service.assertAdminToken(token);
     const plugins = await this.service.adminList();
-    const rows = plugins.map((plugin) => `<tr><td>${escapeHtml(plugin.slug)}</td><td>${escapeHtml(plugin.name)}</td><td>${escapeHtml(plugin.status)}</td><td><select id="s-${escapeHtml(plugin.slug)}"><option>DRAFT</option><option>REVIEW</option><option>PUBLISHED</option><option>SUSPENDED</option></select></td><td><button onclick="setStatus('${escapeHtml(plugin.slug)}')">Save</button></td></tr>`).join('');
+    const rows = plugins.map((plugin) => {
+      const slug = escapeHtml(plugin.slug);
+      const slugAttr = escapeHtml(JSON.stringify(plugin.slug));
+      return `<tr><td>${slug}</td><td>${escapeHtml(plugin.name)}</td><td>${escapeHtml(plugin.status)}</td><td><select id="s-${slug}"><option>DRAFT</option><option>REVIEW</option><option>PUBLISHED</option><option>SUSPENDED</option></select></td><td><button data-slug="${slugAttr}" onclick="setStatus(JSON.parse(this.getAttribute('data-slug')))">Save</button></td></tr>`;
+    }).join('');
     res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>Store moderation</title><style>body{font:14px system-ui;background:#0a0d16;color:#eee;padding:24px}input,select,button{background:#151d33;color:#eee;border:1px solid #3a4a6b;border-radius:8px;padding:8px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #263149;padding:8px;text-align:left}</style></head><body><h1>Store moderation</h1><p>Admin token: <input id="token" type="password" placeholder="STORE_ADMIN_TOKEN"></p><table><tr><th>Slug</th><th>Name</th><th>Status</th><th>New</th><th></th></tr>${rows}</table><script>async function setStatus(slug){const t=document.getElementById('token').value;const status=document.getElementById('s-'+slug).value;const r=await fetch('/api/store/status/'+encodeURIComponent(slug),{method:'POST',headers:{'Content-Type':'application/json','X-Store-Token':t},body:JSON.stringify({status})});alert(r.ok?'saved':'error '+r.status);}</script></body></html>`);
   }
 

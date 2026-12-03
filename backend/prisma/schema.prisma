@@ -112,6 +112,7 @@ model Node {
   ipv6Addresses        Json?
   ipv6Enabled          Boolean             @default(false)
   clientIpv6Enabled    Boolean             @default(true)
+  protectEntryIp       Boolean             @default(false)
   ipv6Address          String?
   ipv6VerifiedAt       DateTime?
   ipv6LastError        String?

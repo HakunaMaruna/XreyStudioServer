@@ -124,10 +124,12 @@ export function buildBalancers(list: BalancerInput[], quarantined?: ReadonlySet<
 
     if (!memberTags.length) continue;
     const tag = `balancer-${balancer.id.slice(0, 8)}`;
+    // Safer default: avoid leaking user traffic from the entry node when all
+    // members are unhealthy. Admins can still set an explicit fallbackTag.
     result.balancers.push({
       tag,
       selector: [prefix],
-      fallbackTag: balancer.fallbackTag || 'direct',
+      fallbackTag: balancer.fallbackTag || 'blackhole',
       strategy: { type: balancer.strategy || 'roundRobin' },
     });
     const rule = normalizeRule(balancer.rule);

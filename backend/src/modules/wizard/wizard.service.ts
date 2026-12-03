@@ -407,6 +407,7 @@ export class WizardService {
       ipv6: credential?.ipv6 || null,
       userDomain: credential?.userDomain || null,
       jumpNodeId: (node as any).jumpNodeId || null,
+      protectEntryIp: Boolean((node as any).protectEntryIp),
       hasPassword: Boolean(credential?.password),
       hasPrivateKey: Boolean(credential?.privateKey),
       hasPassphrase: Boolean(credential?.passphrase),
@@ -433,6 +434,7 @@ export class WizardService {
       }
       nodeData.jumpNodeId = jumpNodeId;
     }
+    if (dto.protectEntryIp !== undefined) nodeData.protectEntryIp = Boolean(dto.protectEntryIp);
     if (Object.keys(nodeData).length) {
       await this.prisma.node.update({ where: { id: nodeId }, data: nodeData as any });
     }

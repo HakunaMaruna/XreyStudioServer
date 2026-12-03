@@ -510,7 +510,9 @@ export class ConfigGeneratorService {
         ...reverseOutbounds,
       ],
       routing: {
-        domainStrategy: 'IPIfNonMatch',
+        // IPOnDemand resolves domains only when an IP-based rule is evaluated,
+        // so geoip rules work correctly alongside domain rules and a catch-all.
+        domainStrategy: 'IPOnDemand',
         balancers: balancerConfig.balancers.length ? balancerConfig.balancers : undefined,
         rules: [
           ...reverseRules,
@@ -523,7 +525,10 @@ export class ConfigGeneratorService {
             }),
           ...profileRules,
           ...chainRules,
-          { type: 'field', network: 'tcp,udp', outboundTag: 'direct' },
+          // Protect Entry IP: avoid leaking user traffic from the entry node when
+          // no explicit egress rule matched. Opt-in because it can break setups
+          // that rely on direct egress from this node.
+          { type: 'field', network: 'tcp,udp', outboundTag: node.protectEntryIp ? 'blocked' : 'direct' },
         ],
       },
       policy: {
@@ -649,6 +654,43 @@ export class ConfigGeneratorService {
       tags.add(inbound.tag);
     }
     return true;
+  }
+
+  auditConfig(config: any) {
+    const warnings: Array<{ level: 'info' | 'warn' | 'critical'; code: string; message: string }> = [];
+    const xray = config?.xray && typeof config.xray === 'object' ? config.xray : config;
+    if (!xray || typeof xray !== 'object') return warnings;
+
+    const routing = xray.routing || {};
+    const rules = Array.isArray(routing.rules) ? routing.rules : [];
+    const balancers = Array.isArray(routing.balancers) ? routing.balancers : [];
+    const inbounds = Array.isArray(xray.inbounds) ? xray.inbounds : [];
+    const outbounds = Array.isArray(xray.outbounds) ? xray.outbounds : [];
+    const hasDirect = outbounds.some((o: any) => o?.tag === 'direct' && o?.protocol === 'freedom');
+
+    if (routing.domainStrategy === 'IPIfNonMatch' && rules.some((r: any) => Array.isArray(r?.ip) && r.ip.length)) {
+      warnings.push({ level: 'warn', code: 'routing.ipifnonmatch', message: 'domainStrategy=IPIfNonMatch может мешать geoip/IP-правилам при наличии catch-all; предпочтительнее IPOnDemand.' });
+    }
+    if (!inbounds.some((i: any) => i?.sniffing?.enabled)) {
+      warnings.push({ level: 'warn', code: 'sniffing.disabled', message: 'Sniffing отключён или отсутствует: domain-based routing может работать некорректно.' });
+    }
+    for (const b of balancers) {
+      if (String(b?.fallbackTag || '') === 'direct') {
+        warnings.push({ level: 'critical', code: 'balancer.fallback.direct', message: `Balancer ${b?.tag || '?'} использует fallbackTag=direct: при недоступности членов трафик может уйти с entry-ноды.` });
+      }
+    }
+    const catchAllDirect = rules.find((r: any) => r?.outboundTag === 'direct' && r?.network === 'tcp,udp' && !r?.inboundTag && !r?.domain && !r?.ip && !r?.port && !r?.protocol && !r?.source && !r?.user);
+    const catchAllBlocked = rules.find((r: any) => r?.outboundTag === 'blocked' && r?.network === 'tcp,udp' && !r?.inboundTag && !r?.domain && !r?.ip && !r?.port && !r?.protocol && !r?.source && !r?.user);
+    if (catchAllDirect && hasDirect) {
+      warnings.push({ level: 'info', code: 'routing.catchall.direct', message: 'Есть catch-all правило в direct/freedom. Для защиты entry IP рассмотрите отдельный egress/gateway или blackhole-fail-safe.' });
+    } else if (catchAllBlocked) {
+      warnings.push({ level: 'info', code: 'routing.catchall.blocked', message: 'Включён fail-safe: catch-all трафик блокируется (Protect Entry IP). Убедитесь, что есть явные правила egress/WARP/gateway.' });
+    }
+    const ipv6Blocked = rules.some((r: any) => r?.outboundTag === 'blocked' && Array.isArray(r?.ip) && r.ip.includes('::/0'));
+    if (!ipv6Blocked) {
+      warnings.push({ level: 'info', code: 'ipv6.leak.possible', message: 'Нет явного правила блокировки IPv6 (::/0 -> blocked). Если IPv6 не настроен, возможна утечка/некорректный выход.' });
+    }
+    return warnings;
   }
 
   /**

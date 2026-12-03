@@ -167,6 +167,7 @@ export class NodesService {
       }
       data.jumpNodeId = jumpNodeId;
     }
+    if (dto.protectEntryIp !== undefined) data.protectEntryIp = Boolean(dto.protectEntryIp);
     const node = await this.prisma.node.update({ where: { id }, data });
     return {
       ...node,
@@ -479,6 +480,12 @@ export class NodesService {
   async applyConfig(id: string, actor: AuthUser, revisionId?: string) {
     await this.findOne(id, actor);
     return this.configGenerator.applyRevision(id, revisionId);
+  }
+
+  async configAudit(id: string, actor: AuthUser) {
+    await this.findOne(id, actor);
+    const { config } = await this.configGenerator.generate(id);
+    return { nodeId: id, warnings: this.configGenerator.auditConfig(config) };
   }
 
   async revisions(id: string, actor: AuthUser) {

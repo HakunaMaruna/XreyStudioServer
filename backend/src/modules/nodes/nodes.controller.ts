@@ -222,6 +222,13 @@ export class NodesController {
     return result;
   }
 
+  @Get(':id/config-audit')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.ADMIN, Role.OPERATOR)
+  configAudit(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.service.configAudit(id, user);
+  }
+
   @Get(':id/revisions')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.ADMIN, Role.OPERATOR)

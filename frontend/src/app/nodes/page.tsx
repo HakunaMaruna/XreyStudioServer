@@ -43,6 +43,7 @@ type NodeRow = {
   ipv6VerifiedAt?: string | null;
   ipv6LastError?: string | null;
   clientIpv6Enabled?: boolean;
+  protectEntryIp?: boolean;
 };
 type AgentForm = {
   host: string;
@@ -97,6 +98,8 @@ export default function NodesPage() {
   const [revisionsNode, setRevisionsNode] = useState<NodeRow | null>(null);
   const [revisions, setRevisions] = useState<RevisionRow[]>([]);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
+  const [configAudit, setConfigAudit] = useState<any[] | null>(null);
+  const [configAuditLoading, setConfigAuditLoading] = useState(false);
   const [logsNode, setLogsNode] = useState<NodeRow | null>(null);
   const [logsData, setLogsData] = useState<NodeLogs | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -331,6 +334,7 @@ export default function NodesPage() {
   const openRevisions = async (node: NodeRow) => {
     setRevisionsNode(node);
     setRevisions([]);
+    setConfigAudit(null);
     setModalError('');
     setRevisionsLoading(true);
     try {
@@ -340,6 +344,20 @@ export default function NodesPage() {
       setModalError(e.message);
     } finally {
       setRevisionsLoading(false);
+    }
+  };
+
+  const runConfigAudit = async () => {
+    if (!revisionsNode) return;
+    setConfigAuditLoading(true);
+    setModalError('');
+    try {
+      const data = await api.get(`/api/nodes/${revisionsNode.id}/config-audit`);
+      setConfigAudit(Array.isArray(data?.warnings) ? data.warnings : []);
+    } catch (e: any) {
+      setModalError(e.message);
+    } finally {
+      setConfigAuditLoading(false);
     }
   };
 
@@ -412,6 +430,7 @@ export default function NodesPage() {
         ipv6: editData.ipv6 || undefined,
         userDomain: editData.userDomain || undefined,
         jumpNodeId: editData.jumpNodeId || null,
+        protectEntryIp: Boolean(editData.protectEntryIp),
       };
       if (editData.password) body.password = editData.password;
       if (editData.privateKey) body.privateKey = editData.privateKey;
@@ -687,6 +706,27 @@ export default function NodesPage() {
 
       <Modal open={Boolean(revisionsNode)} onClose={() => setRevisionsNode(null)} title={`${t.revisions} — ${revisionsNode?.name || ''}`} size="lg">
         <Alert className="mb-3">{modalError}</Alert>
+        <div className="mb-4 rounded-lg border border-line bg-surface-2/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-medium text-fg">{t.configAudit}</div>
+              <div className="text-[11px] text-muted">Проверка утечек entry IP, fallback direct/freedom, sniffing, IPv6, domainStrategy.</div>
+            </div>
+            <Button size="sm" variant="ghost" icon="shield" onClick={runConfigAudit} loading={configAuditLoading}>{t.configAuditRun}</Button>
+          </div>
+          {configAudit && (
+            <div className="mt-3 space-y-2">
+              {configAudit.length === 0 ? (
+                <div className="text-[11px] text-emerald-400">{t.configAuditClean}</div>
+              ) : configAudit.map((w: any, i: number) => (
+                <div key={`${w.code}-${i}`} className="flex items-start gap-2 rounded-md border border-line bg-surface px-2.5 py-2 text-[11px]">
+                  <Badge tone={w.level === 'critical' ? 'danger' : w.level === 'warn' ? 'warning' : 'default'}>{w.level}</Badge>
+                  <div><div className="font-medium text-fg">{w.code}</div><div className="text-muted">{w.message}</div></div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <SectionTitle title={t.configHistory} action={<Button size="sm" icon="play" onClick={() => applyRevision('')} loading={revisionsLoading}>{t.applyLatest}</Button>} />
         {revisionsLoading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted"><Icon name="refresh" size={15} className="animate-spin text-brand" />{t.loading}</div>
@@ -876,6 +916,13 @@ export default function NodesPage() {
                   ))}
                 </select>
               </Field>
+              <label className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-fg sm:col-span-3">
+                <input type="checkbox" checked={Boolean(editData.protectEntryIp)} onChange={(e) => setEditData({ ...editData, protectEntryIp: e.target.checked })} />
+                <span>
+                  <span className="font-medium">Protect Entry IP (fail-safe)</span>
+                  <span className="block text-[11px] text-muted">Если включено: catch-all трафик блокируется вместо direct/freedom. Включайте только если есть явные правила egress/WARP/gateway.</span>
+                </span>
+              </label>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label={t.wizardPassword} hint={t.keepSecret}>

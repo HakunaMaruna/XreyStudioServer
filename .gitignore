@@ -29,3 +29,7 @@ frontend/AGENTS.md
 /install-credentials.txt
 /install-credentials*
 .github-token.local
+
+# Local session/access notes (may contain credentials)
+/ACCESS.md
+/SESSION-HANDOFF.md
