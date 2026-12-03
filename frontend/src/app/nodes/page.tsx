@@ -978,6 +978,7 @@ export default function NodesPage() {
               <Badge tone={metricsData.xray === 'running' ? 'success' : 'danger'} dot>Xray: {metricsData.xray || 'unknown'}</Badge>
               {metricsData.reachability === 'jump' && <Badge tone="brand" dot>via jump</Badge>}
               {metricsNode?.protectEntryIp && <Badge tone="success" dot>Protect IP</Badge>}
+              {metricsNode?.trafficRole && <Badge tone={metricsNode.trafficRole === 'entry' ? 'brand' : metricsNode.trafficRole === 'egress' ? 'cyan' : 'warning'} dot>{metricsNode.trafficRole}</Badge>}
             </div>
 
             {metricsData.lastError && (
