@@ -65,4 +65,14 @@ describe('ConfigGeneratorService audit/protectEntryIp', () => {
     });
     expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'sniffing.disabled', level: 'warn' })]));
   });
+
+  it('warns when entry role node is unprotected', () => {
+    const service = mk({ id: 'n1', inbounds: [], organizationId: null });
+    const audit = service.auditConfig({
+      routing: { domainStrategy: 'IPOnDemand', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'direct' }] },
+      inbounds: [{ protocol: 'vless', sniffing: { enabled: true } }],
+      outbounds: [{ tag: 'direct', protocol: 'freedom' }, { tag: 'blocked', protocol: 'blackhole' }],
+    }, { trafficRole: 'entry', protectEntryIp: false });
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'entry.role.unprotected', level: 'warn' })]));
+  });
 });
