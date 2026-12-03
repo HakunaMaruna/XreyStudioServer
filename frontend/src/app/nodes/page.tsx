@@ -593,6 +593,7 @@ export default function NodesPage() {
                       <p className="truncate font-semibold text-fg">{node.name}</p>
                       <StatusBadge status={node.status} />
                       {node.reachability === 'jump' && <Badge tone="brand" dot>jump</Badge>}
+                      {node.protectEntryIp && <Badge tone="success" dot>Protect IP</Badge>}
                       {busyNode?.id === node.id && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-brand">
                           <Icon name="refresh" size={11} className="animate-spin" /> {busyNode.label}…
@@ -710,7 +711,7 @@ export default function NodesPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-medium text-fg">{t.configAudit}</div>
-              <div className="text-[11px] text-muted">Проверка утечек entry IP, fallback direct/freedom, sniffing, IPv6, domainStrategy.</div>
+              <div className="text-[11px] text-muted">{t.configAuditHint}</div>
             </div>
             <Button size="sm" variant="ghost" icon="shield" onClick={runConfigAudit} loading={configAuditLoading}>{t.configAuditRun}</Button>
           </div>
@@ -919,8 +920,8 @@ export default function NodesPage() {
               <label className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-fg sm:col-span-3">
                 <input type="checkbox" checked={Boolean(editData.protectEntryIp)} onChange={(e) => setEditData({ ...editData, protectEntryIp: e.target.checked })} />
                 <span>
-                  <span className="font-medium">Protect Entry IP (fail-safe)</span>
-                  <span className="block text-[11px] text-muted">Если включено: catch-all трафик блокируется вместо direct/freedom. Включайте только если есть явные правила egress/WARP/gateway.</span>
+                  <span className="font-medium">{t.protectEntryIp}</span>
+                  <span className="block text-[11px] text-muted">{t.protectEntryIpHint}</span>
                 </span>
               </label>
             </div>
@@ -961,6 +962,7 @@ export default function NodesPage() {
               <Badge tone={metricsData.ping?.reachable ? 'success' : 'danger'} dot>Agent: {metricsData.ping?.reachable ? `${metricsData.ping.latencyMs} ms` : ((t as any).unreachable || 'unreachable')}</Badge>
               <Badge tone={metricsData.xray === 'running' ? 'success' : 'danger'} dot>Xray: {metricsData.xray || 'unknown'}</Badge>
               {metricsData.reachability === 'jump' && <Badge tone="brand" dot>via jump</Badge>}
+              {metricsNode?.protectEntryIp && <Badge tone="success" dot>Protect IP</Badge>}
             </div>
 
             {metricsData.lastError && (

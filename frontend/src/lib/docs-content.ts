@@ -725,6 +725,8 @@ curl -X PATCH https://panel.example.com/api/notifications/relay-node \\
 
 Раздел **Балансировщики** — редактор \`routing.balancers\` Xray. Доступен ADMIN и OPERATOR (OPERATOR видит только свою организацию). Формы и поля описаны в \`docs/balancers.md\`; ниже — готовые JSON-тела для \`POST /api/balancers\` (\`PATCH\` принимает те же поля).
 
+> **Protect Entry IP:** по умолчанию fallback балансировщика — `blackhole`, а у ноды есть opt-in `Protect Entry IP` (catch-all -> blocked вместо direct). Перед Apply используйте `GET /api/nodes/:id/config-audit` или кнопку «Проверить конфиг» в ревизиях ноды.
+
 Для тех, кто не хочет вручную вводить UUID и пароли, в форме есть поле «Добавить каналы по ссылке»: вставьте ссылку подписки провайдера или несколько ссылок \`vless://\`, \`vmess://\`, \`trojan://\`, \`ss://\` — панель разберёт их и покажет список найденных каналов с галочками. Стратегии названы человеческими словами («Поровну», «Самый быстрый», «Меньше загружен», «Случайно»), технические настройки спрятаны под «Дополнительно», а новый балансировщик создаётся выключенным.
 
 ## Общая форма payload
@@ -733,7 +735,7 @@ curl -X PATCH https://panel.example.com/api/notifications/relay-node \\
 name              имя (до 120 символов)
 strategy          random | roundRobin | leastPing | leastLoad
 enabled           включать ли балансировщик в конфиг (обязательно true для работы)
-fallbackTag       тег outbound'а при отказе участников (по умолчанию direct)
+fallbackTag       тег outbound'а при отказе участников (по умолчанию blackhole; direct/freedom опасен: трафик может уйти с entry-ноды)
 rule              объект с matchers: domain, ip, port, network, inboundTag, protocol, source, user (+ ruleTag)
 members           от 1 до 32 участников
 probeUrl          URL проверки (http/https), по умолчанию https://www.google.com/generate_204
@@ -752,7 +754,7 @@ organizationId    опционально, организация
   "name": "RR — два канала",
   "strategy": "roundRobin",
   "enabled": true,
-  "fallbackTag": "direct",
+  "fallbackTag": "blackhole",
   "rule": { "domain": ["example.com", "geosite:google"] },
   "members": [
     { "protocol": "vless", "address": "a.example.com", "port": 443, "uuid": "11111111-1111-1111-1111-111111111111", "security": "tls", "sni": "a.example.com", "transport": "tcp", "enabled": true },
@@ -775,7 +777,7 @@ organizationId    опционально, организация
   "probeUrl": "https://www.google.com/generate_204",
   "probeIntervalSec": 30,
   "enabled": true,
-  "fallbackTag": "direct",
+  "fallbackTag": "blackhole",
   "rule": { "domain": ["critical.example.com"] },
   "members": [
     { "protocol": "vless", "address": "primary.example.com", "port": 443, "uuid": "22222222-2222-2222-2222-222222222222", "security": "tls", "sni": "primary.example.com", "enabled": true },
@@ -802,7 +804,7 @@ organizationId    опционально, организация
   "probeUrl": "https://www.google.com/generate_204",
   "probeIntervalSec": 30,
   "enabled": true,
-  "fallbackTag": "direct",
+  "fallbackTag": "blackhole",
   "rule": { "ip": ["0.0.0.0/0"], "network": "tcp" },
   "members": [
     { "protocol": "vless", "address": "n1.example.com", "port": 443, "uuid": "44444444-4444-4444-4444-444444444444", "security": "tls", "sni": "n1.example.com", "enabled": true },

@@ -29,6 +29,17 @@
   основного TCP-соединение переключается на резервный без участия клиента. В подписке client
   видит только один сервер входа.
 
+## Защита IP входа (Protect Entry IP)
+
+По статье о блокировках 2026: пользовательский трафик не должен выходить с того же IP, к которому подключается клиент. Если entry IP засветится, его могут точечно заблокировать.
+
+В XSS есть opt-in режим на ноде: `protectEntryIp=true`.
+
+- **Выкл (по умолчанию)**: catch-all правило остаётся `direct/freedom` — совместимость с текущими установками.
+- **Вкл**: catch-all правило становится `blocked`. Включайте только если есть явные правила egress/WARP/gateway/chain, иначе клиенты потеряют доступ в интернет.
+
+Проверка перед применением: `GET /api/nodes/:id/config-audit` или кнопка «Проверить конфиг» в модалке ревизий ноды. Аудит сообщает о `balancer.fallback.direct`, `routing.catchall.direct`, `sniffing.disabled`, `ipv6.leak.possible` и `domainStrategy`.
+
 ## Агент
 
 `POST /relays` с телом `{relays:[{id,listenPort,targetHost,targetPort,enabled}]}`.

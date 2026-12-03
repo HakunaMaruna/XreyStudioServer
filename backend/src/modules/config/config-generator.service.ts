@@ -671,12 +671,14 @@ export class ConfigGeneratorService {
     if (routing.domainStrategy === 'IPIfNonMatch' && rules.some((r: any) => Array.isArray(r?.ip) && r.ip.length)) {
       warnings.push({ level: 'warn', code: 'routing.ipifnonmatch', message: 'domainStrategy=IPIfNonMatch может мешать geoip/IP-правилам при наличии catch-all; предпочтительнее IPOnDemand.' });
     }
-    if (!inbounds.some((i: any) => i?.sniffing?.enabled)) {
-      warnings.push({ level: 'warn', code: 'sniffing.disabled', message: 'Sniffing отключён или отсутствует: domain-based routing может работать некорректно.' });
+    const noSniff = inbounds.filter((i: any) => i?.protocol && !['dokodemo-door'].includes(i.protocol) && !i?.sniffing?.enabled);
+    if (noSniff.length) {
+      warnings.push({ level: 'warn', code: 'sniffing.disabled', message: `Sniffing отключён на ${noSniff.length} inbound(s): domain-based routing может работать некорректно.` });
     }
     for (const b of balancers) {
-      if (String(b?.fallbackTag || '') === 'direct') {
-        warnings.push({ level: 'critical', code: 'balancer.fallback.direct', message: `Balancer ${b?.tag || '?'} использует fallbackTag=direct: при недоступности членов трафик может уйти с entry-ноды.` });
+      const fb = String(b?.fallbackTag || '');
+      if (fb === 'direct' || fb === 'freedom') {
+        warnings.push({ level: 'critical', code: 'balancer.fallback.direct', message: `Balancer ${b?.tag || '?'} использует fallbackTag=${fb}: при недоступности членов трафик может уйти с entry-ноды.` });
       }
     }
     const catchAllDirect = rules.find((r: any) => r?.outboundTag === 'direct' && r?.network === 'tcp,udp' && !r?.inboundTag && !r?.domain && !r?.ip && !r?.port && !r?.protocol && !r?.source && !r?.user);
