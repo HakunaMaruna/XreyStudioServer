@@ -853,6 +853,13 @@ organizationId    опционально, организация
 
 Выпадающий список \`fallbackTag\` в UI содержит только \`direct\` и \`blocked\`; произвольное значение (\`extern\`) задаётся через API: \`PATCH /api/balancers/<id>\` с \`{"fallbackTag":"extern"}\`. DTO допускает любую строку до 80 символов, но не проверяет существование тега — несуществующий \`fallbackTag\` приведёт к ошибке Xray при запуске конфига.
 
+## Protect Entry IP / Anti-TSPU
+
+- По умолчанию `fallbackTag` балансировщика — `blackhole` (безопаснее, чем `direct/freedom`).
+- В карточке ноды есть opt-in `Protect Entry IP`: catch-all становится `blocked` вместо `direct`. Включайте только при явных egress/WARP/gateway правилах.
+- Кнопка «Проверить конфиг» в ревизиях ноды вызывает `/api/nodes/:id/config-audit` и показывает предупреждения (fallback direct, sniffing, IPv6, raw TCP+REALITY, catch-all direct).
+- Рекомендуемая модель: `клиент -> entry -> egress/WARP -> интернет`; при недоступности egress — `blackhole`.
+
 ## Как сделать тестовый балансировщик
 
 1. На тестовой ноде поднимите два тестовых подключения/outbound'а (например, два VLESS-инбаунда на разных портах) и запомните их адрес, порт и UUID — это будут два участника. Убедитесь, что нода онлайн и конфиг применён.
