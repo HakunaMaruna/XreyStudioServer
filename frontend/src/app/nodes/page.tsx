@@ -26,6 +26,8 @@ type NodeRow = {
   agentUpdateAvailable?: boolean;
   lastError?: string | null;
   domain?: string | null;
+  jumpNodeId?: string | null;
+  reachability?: 'direct' | 'jump';
   ipv6Enabled?: boolean;
   ipv6Address?: string | null;
   ipv6Addresses?: string[] | null;
@@ -570,6 +572,7 @@ export default function NodesPage() {
                       {flag && <span title={node.geo?.countryCode || node.location || ''}>{flag}</span>}
                       <p className="truncate font-semibold text-fg">{node.name}</p>
                       <StatusBadge status={node.status} />
+                      {node.reachability === 'jump' && <Badge tone="brand" dot>jump</Badge>}
                       {busyNode?.id === node.id && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-brand">
                           <Icon name="refresh" size={11} className="animate-spin" /> {busyNode.label}…

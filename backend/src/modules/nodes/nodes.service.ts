@@ -72,6 +72,7 @@ export class NodesService {
       agentSecret: undefined,
       status: this.displayStatus(n),
       online: this.isOnline(n),
+      reachability: n.jumpNodeId ? 'jump' : 'direct',
       agentOutdated: isAgentOutdated(n.agentVersion),
       agentUpdateAvailable: isAgentUpdateAvailable(n.agentVersion),
       domain: domainByNode.get(n.id) || null,
@@ -106,6 +107,7 @@ export class NodesService {
       agentSecret: undefined,
       status: this.displayStatus(node),
       online: this.isOnline(node),
+      reachability: (node as any).jumpNodeId ? 'jump' : 'direct',
     };
   }
 
@@ -172,6 +174,7 @@ export class NodesService {
       agentSecret: undefined,
       status: this.displayStatus(node),
       online: this.isOnline(node),
+      reachability: (node as any).jumpNodeId ? 'jump' : 'direct',
     };
   }
 
