@@ -40,6 +40,9 @@ model User {
   status                 UserStatus            @default(ACTIVE)
   trafficLimit           BigInt                @default(0)
   trafficUsed            BigInt                @default(0)
+  speedLimitUpMbps       Int                   @default(0)
+  speedLimitDownMbps     Int                   @default(0)
+  speedLimitExpiresAt    DateTime?
   deviceLimit            Int                   @default(0)
   devices                Device[]
   externalLinks          UserExternalLink[]

@@ -25,24 +25,34 @@ export class ConfigGeneratorService {
     private dnsProfiles: DnsProfilesService,
   ) {}
 
-  private clientFor(user: { id: string; email: string; subscriptionToken: string }, inbound: any) {
+  private userSpeedLevel(user: { speedLimitUpMbps?: number; speedLimitDownMbps?: number; speedLimitExpiresAt?: Date | null }) {
+    const up = Math.max(0, Number(user.speedLimitUpMbps || 0));
+    const down = Math.max(0, Number(user.speedLimitDownMbps || 0));
+    const exp = user.speedLimitExpiresAt ? new Date(user.speedLimitExpiresAt).getTime() : 0;
+    if ((up <= 0 && down <= 0) || (exp > 0 && exp < Date.now())) return null;
+    // Deterministic level id per (up,down) combo; avoid 0 (default).
+    return { level: 100000 + up * 1000 + down, up, down };
+  }
+
+  private clientFor(user: { id: string; email: string; subscriptionToken: string; speedLimitUpMbps?: number; speedLimitDownMbps?: number; speedLimitExpiresAt?: Date | null }, inbound: any) {
     const settings = (inbound.settings || {}) as any;
-    switch (inbound.protocol) {
-      case 'vless':
-        return {
-          id: user.id,
-          email: user.email,
-          flow: inbound.flow || settings.flow || '',
-        };
-      case 'vmess':
-        return { id: user.id, email: user.email, alterId: 0 };
-      case 'trojan':
-        return { password: user.subscriptionToken, email: user.email };
-      case 'shadowsocks':
-        return { password: user.subscriptionToken, email: user.email, method: settings.method || 'aes-256-gcm' };
-      default:
-        return { email: user.email };
-    }
+    const speed = this.userSpeedLevel(user);
+    const base: any = (() => {
+      switch (inbound.protocol) {
+        case 'vless':
+          return { id: user.id, email: user.email, flow: inbound.flow || settings.flow || '' };
+        case 'vmess':
+          return { id: user.id, email: user.email, alterId: 0 };
+        case 'trojan':
+          return { password: user.subscriptionToken, email: user.email };
+        case 'shadowsocks':
+          return { password: user.subscriptionToken, email: user.email, method: settings.method || 'aes-256-gcm' };
+        default:
+          return { email: user.email };
+      }
+    })();
+    if (speed) base.level = speed.level;
+    return base;
   }
 
   private buildStream(inbound: any) {
@@ -255,7 +265,7 @@ export class ConfigGeneratorService {
         // A node must only receive clients from its own tenant.
         organizationId: node.organizationId || null,
       },
-      select: { id: true, email: true, subscriptionToken: true, trafficUsed: true, configProfileId: true },
+      select: { id: true, email: true, subscriptionToken: true, trafficUsed: true, configProfileId: true, speedLimitUpMbps: true, speedLimitDownMbps: true, speedLimitExpiresAt: true },
       orderBy: { id: 'asc' },
     });
     const inboundTags = new Map<string, string>(
@@ -504,19 +514,35 @@ export class ConfigGeneratorService {
         ],
       },
       policy: {
-        levels: {
-          '0': {
-            // Keep the client handshake window sane (4s) — a widened value
-            // (60s) was applied to generated configs and caused client-side
-            // connection checks to hang/timeout on affected nodes.
-            handshake: 4,
-            connIdle: 300,
-            uplinkOnly: 2,
-            downlinkOnly: 5,
-            statsUserUplink: true,
-            statsUserDownlink: true,
-          },
-        },
+        levels: (() => {
+          const levels: Record<string, any> = {
+            '0': {
+              // Keep the client handshake window sane (4s) — a widened value
+              // (60s) was applied to generated configs and caused client-side
+              // connection checks to hang/timeout on affected nodes.
+              handshake: 4,
+              connIdle: 300,
+              uplinkOnly: 2,
+              downlinkOnly: 5,
+              statsUserUplink: true,
+              statsUserDownlink: true,
+            },
+          };
+          for (const u of users) {
+            const s = this.userSpeedLevel(u as any);
+            if (!s) continue;
+            levels[String(s.level)] = {
+              handshake: 4,
+              connIdle: 300,
+              // Xray policy expects MB/s. UI stores Mbps.
+              uplinkOnly: s.up > 0 ? +(s.up / 8).toFixed(3) : 0,
+              downlinkOnly: s.down > 0 ? +(s.down / 8).toFixed(3) : 0,
+              statsUserUplink: true,
+              statsUserDownlink: true,
+            };
+          }
+          return levels;
+        })(),
       },
     };
 

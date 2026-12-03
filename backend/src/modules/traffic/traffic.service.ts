@@ -163,7 +163,7 @@ export class TrafficService {
     const users = userIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: userIds } },
-          select: { id: true, email: true, status: true, telegramId: true },
+          select: { id: true, email: true, status: true, telegramId: true, speedLimitUpMbps: true, speedLimitDownMbps: true, speedLimitExpiresAt: true },
         })
       : [];
     const byId = new Map(users.map((u) => [u.id, u]));
@@ -179,6 +179,9 @@ export class TrafficService {
         email: u?.email || null,
         status: u?.status || null,
         telegramId: u?.telegramId || null,
+        speedLimitUpMbps: u?.speedLimitUpMbps || 0,
+        speedLimitDownMbps: u?.speedLimitDownMbps || 0,
+        speedLimitExpiresAt: u?.speedLimitExpiresAt ? u.speedLimitExpiresAt.toISOString() : null,
         bytesUp: agg.up.toString(),
         bytesDown: agg.down.toString(),
         upBps: Math.round(up / windowSec),

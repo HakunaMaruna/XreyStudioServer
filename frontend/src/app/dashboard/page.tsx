@@ -27,6 +27,7 @@ type OnlineUser = {
   userId: string; username: string | null; email: string | null; status: string | null;
   telegramId: string | null; bytesUp: string; bytesDown: string;
   upBps: number; downBps: number; totalBps: number; lastSeenAt: string;
+  speedLimitUpMbps?: number; speedLimitDownMbps?: number; speedLimitExpiresAt?: string | null;
 };
 type OnlinePayload = { minutes: number; windowSec: number; total: number; items: OnlineUser[] };
 type HostSample = {
@@ -143,6 +144,8 @@ export default function DashboardPage() {
   const [speedLoading, setSpeedLoading] = useState(false);
   const [online, setOnline] = useState<OnlinePayload | null>(null);
   const [onlineOpen, setOnlineOpen] = useState(false);
+  const [limitEdit, setLimitEdit] = useState<{ userId: string; email: string; up: string; down: string; minutes: string } | null>(null);
+  const [limitBusy, setLimitBusy] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -223,6 +226,38 @@ export default function DashboardPage() {
     }, 10_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const applyUserLimit = async () => {
+    if (!limitEdit) return;
+    setLimitBusy(true);
+    try {
+      const speedUpMbps = Math.max(0, parseInt(limitEdit.up || '0', 10) || 0);
+      const speedDownMbps = Math.max(0, parseInt(limitEdit.down || '0', 10) || 0);
+      const mins = Math.max(0, parseInt(limitEdit.minutes || '0', 10) || 0);
+      const expiresAt = mins > 0 ? new Date(Date.now() + mins * 60_000).toISOString() : null;
+      await api.patch(`/api/shaping/user/${limitEdit.userId}`, { speedUpMbps, speedDownMbps, expiresAt });
+      setLimitEdit(null);
+      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200').catch(() => null);
+      if (data) setOnline(data);
+    } catch (e: any) {
+      alert(e.message || 'Failed');
+    } finally {
+      setLimitBusy(false);
+    }
+  };
+
+  const clearUserLimit = async (userId: string) => {
+    setLimitBusy(true);
+    try {
+      await api.post(`/api/shaping/user/${userId}/clear`);
+      const data = await api.get<OnlinePayload>('/api/traffic/online?minutes=5&limit=200').catch(() => null);
+      if (data) setOnline(data);
+    } catch (e: any) {
+      alert(e.message || 'Failed');
+    } finally {
+      setLimitBusy(false);
+    }
+  };
 
   const userStatus = [
     { name: t.activeUsers, value: stats?.active || 0 },
@@ -556,14 +591,42 @@ export default function DashboardPage() {
 
       {onlineOpen && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4" onClick={() => setOnlineOpen(false)}>
-          <div className="w-full max-w-4xl rounded-2xl border border-line bg-surface p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-5xl rounded-2xl border border-line bg-surface p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-fg">{ru ? 'Пользователи онлайн' : 'Online users'}</p>
                 <p className="text-[11px] text-subtle">{ru ? `Окно ${online?.minutes || 5} мин · ${online?.total ?? 0} пользователей` : `${online?.minutes || 5} min window · ${online?.total ?? 0} users`}</p>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => setOnlineOpen(false)}>{ru ? 'Закрыть' : 'Close'}</Button>
+              <Button size="sm" variant="secondary" onClick={() => { setOnlineOpen(false); setLimitEdit(null); }}>{ru ? 'Закрыть' : 'Close'}</Button>
             </div>
+            {limitEdit && (
+              <div className="mb-3 rounded-lg border border-brand/25 bg-brand-soft/30 p-3">
+                <p className="mb-2 text-xs font-medium text-fg">{ru ? 'Лимит скорости' : 'Speed limit'}: {limitEdit.email}</p>
+                <div className="grid gap-2 sm:grid-cols-[140px_140px_140px_auto_auto] sm:items-end">
+                  <label className="text-[11px] text-subtle">
+                    <span className="mb-1 block">{ru ? 'Скачивание Mbps' : 'Down Mbps'}</span>
+                    <input type="number" min={0} className="field w-full" value={limitEdit.down} onChange={(e) => setLimitEdit({ ...limitEdit, down: e.target.value })} />
+                  </label>
+                  <label className="text-[11px] text-subtle">
+                    <span className="mb-1 block">{ru ? 'Загрузка Mbps' : 'Up Mbps'}</span>
+                    <input type="number" min={0} className="field w-full" value={limitEdit.up} onChange={(e) => setLimitEdit({ ...limitEdit, up: e.target.value })} />
+                  </label>
+                  <label className="text-[11px] text-subtle">
+                    <span className="mb-1 block">{ru ? 'Минут (0=постоянно)' : 'Minutes (0=permanent)'}</span>
+                    <input type="number" min={0} className="field w-full" value={limitEdit.minutes} onChange={(e) => setLimitEdit({ ...limitEdit, minutes: e.target.value })} />
+                  </label>
+                  <Button size="sm" loading={limitBusy} onClick={applyUserLimit}>{ru ? 'Применить' : 'Apply'}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setLimitEdit(null)}>{ru ? 'Отмена' : 'Cancel'}</Button>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[{d:10,u:10,m:60},{d:20,u:10,m:60},{d:50,u:20,m:120},{d:5,u:5,m:30}].map((p) => (
+                    <button key={`${p.d}-${p.u}-${p.m}`} type="button" className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-brand/40 hover:text-fg" onClick={() => setLimitEdit({ ...limitEdit, down: String(p.d), up: String(p.u), minutes: String(p.m) })}>
+                      ↓{p.d}/↑{p.u} · {p.m}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="max-h-[70vh] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-surface">
@@ -572,24 +635,36 @@ export default function DashboardPage() {
                     <th className="py-2 pr-3 font-medium">↓</th>
                     <th className="py-2 pr-3 font-medium">↑</th>
                     <th className="py-2 pr-3 font-medium">{ru ? 'Всего' : 'Total'}</th>
-                    <th className="py-2 pr-3 font-medium">{ru ? 'Трафик окна' : 'Window traffic'}</th>
-                    <th className="py-2 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Лимит' : 'Limit'}</th>
+                    <th className="py-2 pr-3 font-medium">{ru ? 'Последняя активность' : 'Last seen'}</th>
+                    <th className="py-2 font-medium"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(online?.items || []).map((u) => (
-                    <tr key={u.userId} className="border-b border-line/60 last:border-0">
-                      <td className="py-2 pr-3">
-                        <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
-                        <p className="truncate text-[11px] text-subtle">{u.email || u.userId}</p>
-                      </td>
-                      <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
-                      <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
-                      <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
-                      <td className="py-2 pr-3 tabular-nums text-subtle">↓ {formatBytes(u.bytesDown)} / ↑ {formatBytes(u.bytesUp)}</td>
-                      <td className="py-2 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleString()}</td>
-                    </tr>
-                  ))}
+                  {(online?.items || []).map((u) => {
+                    const limited = (u.speedLimitDownMbps || 0) > 0 || (u.speedLimitUpMbps || 0) > 0;
+                    return (
+                      <tr key={u.userId} className="border-b border-line/60 last:border-0">
+                        <td className="py-2 pr-3">
+                          <p className="truncate font-medium text-fg">{u.username || u.email || u.userId.slice(0, 8)}</p>
+                          <p className="truncate text-[11px] text-subtle">{u.email || u.userId}</p>
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-cyan">{formatBps(u.downBps)}</td>
+                        <td className="py-2 pr-3 tabular-nums text-brand">{formatBps(u.upBps)}</td>
+                        <td className="py-2 pr-3 tabular-nums font-medium text-fg">{formatBps(u.totalBps)}</td>
+                        <td className="py-2 pr-3 text-[11px] text-subtle">
+                          {limited ? <span className="text-warning">↓{u.speedLimitDownMbps}/↑{u.speedLimitUpMbps} Mbps</span> : '—'}
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-subtle">{new Date(u.lastSeenAt).toLocaleString()}</td>
+                        <td className="py-2">
+                          <div className="flex gap-1.5">
+                            <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-brand/40 hover:text-fg" onClick={() => setLimitEdit({ userId: u.userId, email: u.email || u.userId.slice(0,8), up: String(u.speedLimitUpMbps || 0), down: String(u.speedLimitDownMbps || 0), minutes: '60' })}>{ru ? 'Лимит' : 'Limit'}</button>
+                            {limited && <button type="button" className="rounded-md border border-line px-2 py-1 text-[11px] text-muted hover:border-danger/40 hover:text-danger" disabled={limitBusy} onClick={() => clearUserLimit(u.userId)}>{ru ? 'Снять' : 'Clear'}</button>}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
