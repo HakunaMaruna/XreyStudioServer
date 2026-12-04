@@ -477,26 +477,39 @@ export class ChainsService {
     };
   }
 
-  async subscriptionServers(userId: string, organizationId?: string | null, squadId?: string | null, name?: string): Promise<ChainServer[]> {
-    const binding = await this.bindingForUser(userId, organizationId, squadId);
-    if (!binding) return [];
-    const chain = await this.prisma.proxyChain.findUnique({
-      where: { id: binding.chainId },
-      include: { hops: { include: { node: true } } },
+  async subscriptionServers(userId: string, organizationId?: string | null, squadId?: string | null, _name?: string): Promise<ChainServer[]> {
+    const orgScope = organizationId
+      ? { chain: { OR: [{ organizationId }, { organizationId: null }] } }
+      : {};
+    const bindings = await this.prisma.chainBinding.findMany({
+      where: { OR: [{ userId }, ...(squadId ? [{ squadId }] : [])], ...orgScope },
+      include: { chain: { include: { hops: { include: { node: true } } } } },
+      orderBy: { createdAt: 'desc' },
     });
-    if (!chain) return [];
-    const primary = chain.hops.filter((hop) => hop.role === 'exit' && hop.enabled)
-      .sort((a, b) => a.priority - b.priority)[0];
-    return primary ? [{
-        host: binding.host,
-        port: binding.port,
+    const seen = new Set<string>();
+    const out: ChainServer[] = [];
+    for (const binding of bindings) {
+      const chain = binding.chain;
+      if (!chain || chain.status !== 'active' || seen.has(chain.id)) continue;
+      seen.add(chain.id);
+      const entry = chain.hops.find((hop) => hop.role === 'entry');
+      const primary = chain.hops.filter((hop) => hop.role === 'exit' && hop.enabled)
+        .sort((a, b) => a.priority - b.priority)[0];
+      if (!entry || !primary) continue;
+      const node = entry.node || await this.prisma.node.findUnique({ where: { id: entry.nodeId } });
+      const host = entry.sni || (node as any)?.address || '';
+      out.push({
+        host,
+        port: entry.port,
         uuid: userId,
         publicKey: primary.publicKey || '',
         shortId: primary.shortId || '',
         sni: primary.sni || '',
         flow: 'xtls-rprx-vision',
-      name: name || chain.name || 'Chain',
-    }] : [];
+        name: chain.name || 'Chain',
+      });
+    }
+    return out;
   }
 
   async apply(id: string, user: AuthUser) {
@@ -533,13 +546,21 @@ export class ChainsService {
           enabled: hop.enabled && chain.status === 'active',
         }))
       : [];
+    const isOwnRelay = (relayId: unknown) => {
+      const id = String(relayId || '');
+      return id === chain.id || id.startsWith(`${chain.id}:`);
+    };
+    const mergeRelays = (existing: any[], own: any[]) => [
+      ...((Array.isArray(existing) ? existing : []).filter((r) => !isOwnRelay(r?.id))),
+      ...own,
+    ];
     const before = await this.agent.relayStatus(entryNode as any);
     const beforeByNode = new Map<string, any[]>();
     beforeByNode.set(entryNode.id, (before as any)?.relays || []);
     const applied: string[] = [];
     const warnings: Record<string, Array<{ level: string; code: string; message: string }>> = {};
     try {
-      await this.agent.applyRelays(entryNode as any, relays);
+      await this.agent.applyRelays(entryNode as any, mergeRelays((before as any)?.relays || [], relays));
       applied.push(entryNode.id);
       for (const exit of chain.hops.filter((hop) => hop.role === 'exit')) {
         const node = await this.prisma.node.findUnique({ where: { id: exit.nodeId } });
@@ -548,7 +569,7 @@ export class ChainsService {
           const prev = await this.agent.relayStatus(node as any);
           beforeByNode.set(node.id, (prev as any)?.relays || []);
           const own = exitRelays.filter((relay) => relay.id.endsWith(`:${exit.id}`));
-          await this.agent.applyRelays(node as any, own);
+          await this.agent.applyRelays(node as any, mergeRelays((prev as any)?.relays || [], own));
         }
         const appliedConfig = await this.config.applyRevision(node.id);
         if (!appliedConfig?.applied) throw new Error(`Config apply failed on ${node.name}`);
