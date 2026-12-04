@@ -104,20 +104,18 @@ describe('ChainsService', () => {
   });
 
   it('returns chain servers for a bound user', async () => {
-    prisma.chainBinding.findFirst.mockResolvedValueOnce({
-      id: 'b1', chainId: 'c1', userId: 'user-1',
-      chain: { id: 'c1', status: 'active', hops: [
-        { role: 'entry', nodeId: 'n1', port: 10000, sni: 'n1.example' },
-        { role: 'exit', nodeId: 'n2', port: 443, publicKey: 'pbk', shortId: 'sid', sni: 'n2.example', priority: 0, enabled: true },
-      ] },
-    });
-    prisma.proxyChain.findUnique.mockResolvedValueOnce({
-      id: 'c1', status: 'active',
-      hops: [
-        { role: 'entry', nodeId: 'n1', port: 10000, sni: 'n1.example' },
-        { role: 'exit', nodeId: 'n2', port: 443, publicKey: 'pbk', shortId: 'sid', sni: 'n2.example', priority: 0, enabled: true, node: { name: 'n2' } },
-      ],
-    });
+    prisma.chainBinding.findMany.mockResolvedValueOnce([
+      {
+        id: 'b1', chainId: 'c1', userId: 'user-1',
+        chain: {
+          id: 'c1', status: 'active', name: 'Chain',
+          hops: [
+            { role: 'entry', nodeId: 'n1', port: 10000, sni: 'n1.example', node: { address: '10.0.0.1' } },
+            { role: 'exit', nodeId: 'n2', port: 443, publicKey: 'pbk', shortId: 'sid', sni: 'n2.example', priority: 0, enabled: true, node: { name: 'n2', address: '10.0.0.2' } },
+          ],
+        },
+      },
+    ]);
     const servers = await service.subscriptionServers('user-1');
     expect(servers).toEqual([expect.objectContaining({ host: 'n1.example', port: 10000, publicKey: 'pbk' })]);
   });

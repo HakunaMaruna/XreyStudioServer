@@ -31,7 +31,7 @@ describe('InboundsService update', () => {
     expect(prisma.inboundFallback.deleteMany).toHaveBeenCalledWith({ where: { masterId: 'i1' } });
   });
 
-  it('allows renaming a chain inbound whose port is shared with its hop', async () => {
+  it('blocks editing a chain-managed inbound', async () => {
     const prisma: any = {
       inbound: {
         findFirst: jest.fn(async () => ({
@@ -48,9 +48,8 @@ describe('InboundsService update', () => {
     const service = new InboundsService(prisma, { refreshNodesForInbounds: jest.fn(async () => ({ applied: [], failed: [] })) } as any);
     await expect(service.update('c1', {
       tag: 'chain-renamed', nodeId: 'n1', port: 5050, listen: '0.0.0.0',
-    } as any)).resolves.toBeDefined();
-    // The hop owns the same port by design; no collision check should run.
-    expect(prisma.proxyChainHop.findMany).not.toHaveBeenCalled();
+    } as any)).rejects.toThrow('managed by a chain');
+    expect(prisma.inbound.update).not.toHaveBeenCalled();
   });
 
   it('rejects a second inbound on a taken node port', async () => {

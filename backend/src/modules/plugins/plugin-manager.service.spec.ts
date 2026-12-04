@@ -42,6 +42,7 @@ describe('PluginManagerService', () => {
       pluginLog: { count: jest.fn(async () => 0), create: jest.fn(async ({ data }: any) => data), findMany: jest.fn(async () => []) },
       pluginStorage: { deleteMany: jest.fn(async () => ({})) },
       $executeRawUnsafe: jest.fn(async () => 1),
+      $transaction: jest.fn(async (fn: any) => fn({ $executeRawUnsafe: jest.fn(async () => 1) })),
     };
     storage = {
       artifactDir: jest.fn(async () => '/tmp/plugin'),
