@@ -105,6 +105,7 @@ model Node {
   name                 String
   address              String
   extraIpv4Addresses   Json?
+  extraIpv4InSubscription Boolean          @default(false)
   port                 Int                 @default(443)
   agentUrl             String?
   tokenHash            String

@@ -255,11 +255,37 @@ export class SubscriptionsService {
         ipv6Links.push({ ...link, id: `${link.id}-ipv6`, tag: `${link.tag} · IPv6`, link: url.toString() });
       } catch { /* malformed link address */ }
     }
+
+    // Extra IPv4 entries: same credentials/keys, only address changes.
+    // Opt-in per node to avoid subscription bloat.
+    const extraIpv4Links: any[] = [];
+    for (const link of links) {
+      const inbound: any = allInbounds.find((item) => item.id === link.id);
+      const node: any = inbound?.node;
+      const settings = (inbound?.settings || {}) as any;
+      if (!node?.extraIpv4InSubscription) continue;
+      if (settings.publicHost) continue;
+      const extras = Array.isArray(node.extraIpv4Addresses) ? node.extraIpv4Addresses : [];
+      if (!extras.length) continue;
+      if (!['vless', 'trojan', 'shadowsocks', 'hysteria2'].includes(link.protocol)) continue;
+      extras.forEach((ip: string, idx: number) => {
+        const address = String(ip || '').trim();
+        if (!address || address === node.address) return;
+        try {
+          const url = new URL(link.link);
+          url.host = `${address}:${url.port || inbound.port}`;
+          const fragment = decodeURIComponent(url.hash.slice(1));
+          const suffix = extras.length > 1 ? ` · IPv4 ${idx + 1}` : ' · IPv4';
+          url.hash = encodeURIComponent(`${fragment}${suffix}`);
+          extraIpv4Links.push({ ...link, id: `${link.id}-ipv4-${idx}`, tag: `${link.tag}${suffix}`, link: url.toString() });
+        } catch { /* malformed link address */ }
+      });
+    }
     // UDP-first: TSPU/operator DPI stalls TCP sessions on some destination
     // subnets while UDP keeps working. Hysteria2 therefore goes first in the
     // subscription; VLESS+Reality remains as a fallback.
     const priority: Record<string, number> = { hysteria2: 0, vless: 1 };
-    const allLinks = [...links, ...ipv6Links].sort(
+    const allLinks = [...links, ...ipv6Links, ...extraIpv4Links].sort(
       (a, b) => (priority[a.protocol] ?? 2) - (priority[b.protocol] ?? 2),
     );
 

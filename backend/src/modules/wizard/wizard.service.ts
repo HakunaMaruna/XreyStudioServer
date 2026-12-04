@@ -399,6 +399,7 @@ export class WizardService {
       name: node.name,
       address: node.address,
       extraIpv4Addresses: Array.isArray((node as any).extraIpv4Addresses) ? (node as any).extraIpv4Addresses : [],
+      extraIpv4InSubscription: Boolean((node as any).extraIpv4InSubscription),
       location: node.location || credential?.location || null,
       authMode: credential?.authMode || 'key',
       sshHost: credential?.sshHost || node.address,
@@ -441,6 +442,7 @@ export class WizardService {
       }
       nodeData.extraIpv4Addresses = out;
     }
+    if (dto.extraIpv4InSubscription !== undefined) nodeData.extraIpv4InSubscription = Boolean(dto.extraIpv4InSubscription);
     if (dto.location !== undefined) nodeData.location = dto.location;
     if (dto.jumpNodeId !== undefined) {
       const jumpNodeId = dto.jumpNodeId || null;

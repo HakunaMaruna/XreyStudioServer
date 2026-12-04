@@ -30,6 +30,7 @@ type NodeMetricRow = {
 type NodeRow = {
   id: string; name: string; address: string; port: number; status: string;
   extraIpv4Addresses?: string[] | null;
+  extraIpv4InSubscription?: boolean;
   location?: string | null; geo?: NodeGeo | null; metrics?: NodeMetricRow[];
   agentVersion?: string | null;
   agentOutdated?: boolean;
@@ -439,6 +440,7 @@ export default function NodesPage() {
         address: data.address || node.address,
         extraIpv4Addresses: Array.isArray(data.extraIpv4Addresses) ? data.extraIpv4Addresses : [],
         extraIpv4Text: (Array.isArray(data.extraIpv4Addresses) ? data.extraIpv4Addresses : []).join('\n'),
+        extraIpv4InSubscription: Boolean(data.extraIpv4InSubscription),
       });
     } catch (e: any) {
       setEditNodeId(null);
@@ -461,6 +463,7 @@ export default function NodesPage() {
         name: editData.name,
         address: editData.address,
         extraIpv4Addresses,
+        extraIpv4InSubscription: Boolean(editData.extraIpv4InSubscription),
         location: editData.location || undefined,
         sshUser: editData.sshUser,
         sshPort: Number(editData.sshPort) || 22,
@@ -926,6 +929,10 @@ export default function NodesPage() {
               </Field>
               <Field label={lang === 'ru' ? 'Дополнительные IPv4' : 'Extra IPv4 addresses'} hint={lang === 'ru' ? 'По одному IP в строке или через запятую. Эти адреса указывают на ту же ноду.' : 'One IP per line or comma-separated. These addresses point to the same node.'}>
                 <textarea className="field mono min-h-20 text-[11px]" value={editData.extraIpv4Text || ''} onChange={(e) => setEditData({ ...editData, extraIpv4Text: e.target.value })} placeholder="2.27.255.170" />
+                <label className="mt-2 flex items-center gap-2 text-[11px] text-muted">
+                  <input type="checkbox" checked={Boolean(editData.extraIpv4InSubscription)} onChange={(e) => setEditData({ ...editData, extraIpv4InSubscription: e.target.checked })} />
+                  {lang === 'ru' ? 'Генерировать доп. IPv4 ссылки в подписке (opt-in)' : 'Generate extra IPv4 links in subscription (opt-in)'}
+                </label>
               </Field>
               <Field label={t.wizardLocation}>
                 <select className="field" value={editData.location || ''} onChange={(e) => setEditData({ ...editData, location: e.target.value || null })}>

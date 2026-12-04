@@ -17,6 +17,10 @@ export class CreateNodeDto {
   extraIpv4Addresses?: string[];
 
   @IsOptional()
+  @IsBoolean()
+  extraIpv4InSubscription?: boolean;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(65535)
@@ -57,6 +61,10 @@ export class UpdateNodeDto {
   @IsString({ each: true })
   @Matches(/^\d{1,3}(?:\.\d{1,3}){3}$/, { each: true, message: 'invalid extra IPv4 address' })
   extraIpv4Addresses?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  extraIpv4InSubscription?: boolean;
 
   @IsOptional()
   @IsInt()

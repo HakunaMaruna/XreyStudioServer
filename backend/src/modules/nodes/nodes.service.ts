@@ -141,6 +141,7 @@ export class NodesService {
       name: dto.name,
       address: dto.address,
       extraIpv4Addresses: extraIpv4Addresses ?? [],
+      extraIpv4InSubscription: Boolean(dto.extraIpv4InSubscription),
       port: dto.port || 443,
       agentUrl: dto.agentUrl || null,
       tokenHash: this.hashToken(agentToken),
@@ -170,6 +171,7 @@ export class NodesService {
       const current = Array.isArray((existing as any).extraIpv4Addresses) ? (existing as any).extraIpv4Addresses as string[] : [];
       (data as any).extraIpv4Addresses = this.normalizeExtraIpv4(current, dto.address);
     }
+    if (dto.extraIpv4InSubscription !== undefined) (data as any).extraIpv4InSubscription = Boolean(dto.extraIpv4InSubscription);
     if (dto.port !== undefined) data.port = dto.port;
     if (dto.agentUrl !== undefined) data.agentUrl = dto.agentUrl;
     if (dto.location !== undefined) data.location = dto.location;
