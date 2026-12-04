@@ -574,9 +574,22 @@ export class ChainsService {
     const chain = await this.findOwned(id, user);
     const hops = await Promise.all(chain.hops.map(async (hop) => {
       const node = hop.node as any;
-      const ping = await this.agent.ping(node).catch(() => ({ reachable: false }));
-      return { id: hop.id, role: hop.role, node: node?.name, reachable: ping.reachable, status: node?.status };
+      const [ping, relays] = await Promise.all([
+        this.agent.ping(node).catch(() => ({ reachable: false })),
+        this.agent.relayStatus(node).catch(() => null),
+      ]);
+      const relayList = Array.isArray((relays as any)?.relays) ? (relays as any).relays : [];
+      const ownRelays = relayList.filter((r: any) => String(r?.id || '') === chain.id || String(r?.id || '').startsWith(`${chain.id}:`));
+      return {
+        id: hop.id,
+        role: hop.role,
+        node: node?.name,
+        nodeId: node?.id,
+        reachable: (ping as any).reachable,
+        status: node?.status,
+        relays: ownRelays.map((r: any) => ({ id: r.id, mode: r.mode, listenPort: r.listenPort, bridgePort: r.bridgePort, enabled: r.enabled, connections: r.connections, channels: r.channels, replicas: r.replicas })),
+      };
     }));
-    return { id: chain.id, status: chain.status, hops };
+    return { id: chain.id, status: chain.status, bridgeMode: chain.bridgeMode, hops };
   }
 }

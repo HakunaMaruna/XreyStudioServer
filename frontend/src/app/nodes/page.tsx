@@ -376,7 +376,17 @@ export default function NodesPage() {
 
   const applyRevision = async (revisionId: string) => {
     if (!revisionsNode) return;
-    const critical = (configAudit || []).filter((w: any) => w.level === 'critical');
+    let audit = configAudit;
+    if (!audit) {
+      try {
+        const data: any = await api.get(`/api/nodes/${revisionsNode.id}/config-audit`);
+        audit = Array.isArray(data?.warnings) ? data.warnings : [];
+        setConfigAudit(audit);
+      } catch {
+        audit = [];
+      }
+    }
+    const critical = (audit || []).filter((w: any) => w.level === 'critical');
     if (critical.length && !confirm(`Config audit: ${critical.length} critical warning(s). Apply anyway?`)) return;
     try {
       const result: any = await api.post(`/api/nodes/${revisionsNode.id}/apply`, revisionId ? { revisionId } : {});

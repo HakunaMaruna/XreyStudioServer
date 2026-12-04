@@ -656,7 +656,7 @@ export class ConfigGeneratorService {
     return true;
   }
 
-  auditConfig(config: any, ctx?: { protectEntryIp?: boolean; trafficRole?: string | null }) {
+  auditConfig(config: any, ctx?: { protectEntryIp?: boolean; trafficRole?: string | null; nodeAddress?: string }) {
     const warnings: Array<{ level: 'info' | 'warn' | 'critical'; code: string; message: string }> = [];
     const xray = config?.xray && typeof config.xray === 'object' ? config.xray : config;
     if (!xray || typeof xray !== 'object') return warnings;
@@ -667,6 +667,7 @@ export class ConfigGeneratorService {
     const inbounds = Array.isArray(xray.inbounds) ? xray.inbounds : [];
     const outbounds = Array.isArray(xray.outbounds) ? xray.outbounds : [];
     const hasDirect = outbounds.some((o: any) => o?.tag === 'direct' && o?.protocol === 'freedom');
+    const nodeAddr = String(ctx?.nodeAddress || '').toLowerCase().trim();
 
     if (routing.domainStrategy === 'IPIfNonMatch' && rules.some((r: any) => Array.isArray(r?.ip) && r.ip.length)) {
       warnings.push({ level: 'warn', code: 'routing.ipifnonmatch', message: 'domainStrategy=IPIfNonMatch может мешать geoip/IP-правилам при наличии catch-all; предпочтительнее IPOnDemand.' });
@@ -675,9 +676,29 @@ export class ConfigGeneratorService {
     if (noSniff.length) {
       warnings.push({ level: 'warn', code: 'sniffing.disabled', message: `Sniffing отключён на ${noSniff.length} inbound(s): domain-based routing может работать некорректно.` });
     }
+    const sniffNoRouteOnly = inbounds.filter((i: any) => i?.sniffing?.enabled && i?.sniffing?.routeOnly !== true && Array.isArray(i?.sniffing?.destOverride) && i.sniffing.destOverride.length > 0);
+    if (sniffNoRouteOnly.length) {
+      warnings.push({ level: 'info', code: 'sniffing.route_only.off', message: `Sniffing включён без routeOnly на ${sniffNoRouteOnly.length} inbound(s). Если destination override не нужен, рассмотрите routeOnly=true.` });
+    }
     const rawReality = inbounds.filter((i: any) => i?.protocol === 'vless' && i?.streamSettings?.security === 'reality' && (i?.streamSettings?.network || 'tcp') === 'tcp');
     if (rawReality.length) {
       warnings.push({ level: 'warn', code: 'transport.reality.tcp', message: `VLESS+REALITY поверх raw TCP на ${rawReality.length} inbound(s): статья рекомендует XHTTP для устойчивости к DPI.` });
+    }
+    const realityInbounds = inbounds.filter((i: any) => i?.protocol === 'vless' && i?.streamSettings?.security === 'reality');
+    for (const inbound of realityInbounds) {
+      const reality = inbound?.streamSettings?.realitySettings || {};
+      const dest = String(reality.dest || '').toLowerCase().trim();
+      const destHost = dest.replace(/^\[|\]$/g, '').split(':')[0];
+      if (destHost && (destHost === '127.0.0.1' || destHost === 'localhost' || destHost === '::1' || (nodeAddr && destHost === nodeAddr))) {
+        warnings.push({ level: 'warn', code: 'reality.dest.self', message: `Inbound ${inbound?.tag || '?'}: REALITY dest указывает на self/localhost (${reality.dest}). Для self-steal используйте реальный локальный сайт на том же IP:443 и проверьте SNI/dest.` });
+      }
+      if (!dest) {
+        warnings.push({ level: 'warn', code: 'reality.dest.missing', message: `Inbound ${inbound?.tag || '?'}: REALITY dest не задан.` });
+      }
+      const serverNames = Array.isArray(reality.serverNames) ? reality.serverNames.map((s: any) => String(s).toLowerCase()) : [];
+      if (nodeAddr && serverNames.includes(nodeAddr)) {
+        warnings.push({ level: 'info', code: 'reality.sni.node_ip', message: `Inbound ${inbound?.tag || '?'}: serverNames содержит IP/адрес ноды; убедитесь, что SNI соответствует self-steal сайту.` });
+      }
     }
     for (const b of balancers) {
       const fb = String(b?.fallbackTag || '');
@@ -800,7 +821,7 @@ export class ConfigGeneratorService {
     ).catch((e) => {
       this.logger.error(`Failed to emit CONFIG_APPLIED for ${node.id}`, e as Error);
     });
-    return { applied: true, revisionId: revision.id, version: revision.version, agent: result, warnings: this.auditConfig(content, { protectEntryIp: Boolean((node as any).protectEntryIp), trafficRole: (node as any).trafficRole || null }) };
+    return { applied: true, revisionId: revision.id, version: revision.version, agent: result, warnings: this.auditConfig(content, { protectEntryIp: Boolean((node as any).protectEntryIp), trafficRole: (node as any).trafficRole || null, nodeAddress: String((node as any).address || '') }) };
   }
 
   async listRevisions(nodeId: string) {

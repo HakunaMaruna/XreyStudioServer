@@ -490,7 +490,7 @@ export class NodesService {
   async configAudit(id: string, actor: AuthUser) {
     const node = await this.findOne(id, actor);
     const { config } = await this.configGenerator.generateConfig(id);
-    return { nodeId: id, warnings: this.configGenerator.auditConfig(config, { protectEntryIp: Boolean((node as any).protectEntryIp), trafficRole: (node as any).trafficRole || null }) };
+    return { nodeId: id, warnings: this.configGenerator.auditConfig(config, { protectEntryIp: Boolean((node as any).protectEntryIp), trafficRole: (node as any).trafficRole || null, nodeAddress: String((node as any).address || '') }) };
   }
 
   async revisions(id: string, actor: AuthUser) {

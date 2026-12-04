@@ -322,8 +322,31 @@ export default function ChainsPage() {
     setBusyId(chain.id);
     setError('');
     try {
-      await api.post(`/api/chains/${encodeURIComponent(chain.id)}/apply`);
-      flash(t.chainApplyDone);
+      const nodeIds = [...new Set([chain.entryNode?.id, ...chain.exits.map((e) => e.nodeId)].filter(Boolean))] as string[];
+      if (nodeIds.length) {
+        const audits = await Promise.all(nodeIds.map(async (nodeId) => {
+          try {
+            const data: any = await api.get(`/api/nodes/${encodeURIComponent(nodeId)}/config-audit`);
+            return Array.isArray(data?.warnings) ? data.warnings : [];
+          } catch {
+            return [];
+          }
+        }));
+        const critical = audits.flat().filter((w: any) => w?.level === 'critical');
+        if (critical.length && !confirm(`Config audit: ${critical.length} critical warning(s) on chain nodes. Apply anyway?`)) {
+          return;
+        }
+      }
+      const res: any = await api.post(`/api/chains/${encodeURIComponent(chain.id)}/apply`);
+      const warnings = res?.warnings && typeof res.warnings === 'object' ? Object.values(res.warnings).flat() as any[] : [];
+      const critical = warnings.filter((w: any) => w?.level === 'critical');
+      if (critical.length) {
+        setError(`Config audit: ${critical.map((w: any) => w.code).join(', ')}`);
+      } else if (warnings.length) {
+        flash(`${t.chainApplyDone} · audit: ${warnings.length}`);
+      } else {
+        flash(t.chainApplyDone);
+      }
       await loadChains();
     } catch (e: any) {
       setError(String(e?.message || ''));
@@ -557,7 +580,9 @@ export default function ChainsPage() {
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/40 p-3">
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-fg">{lang === 'ru' ? 'Шаблон Entry → Egress' : 'Entry → Egress template'}</p>
-              <p className="text-[11px] text-muted">{lang === 'ru' ? 'Рекомендуется: bridge, routing all. Подходит для схемы клиент → entry → exit → интернет.' : 'Recommended: bridge, routing all. For client → entry → exit → internet.'}</p>
+              <p className="text-[11px] text-muted">{lang === 'ru'
+                ? 'Рекомендуется: bridge, routing all. Entry: роль Entry + Protect Entry IP. Exit: роль Egress, порт 443 устойчивее к DPI. Перед Apply проверьте config audit на нодах.'
+                : 'Recommended: bridge, routing all. Entry: role Entry + Protect Entry IP. Exit: role Egress, port 443 is more DPI-resistant. Run config audit on nodes before Apply.'}</p>
             </div>
             <Button size="sm" icon="route" onClick={() => setDraft((d) => ({ ...d, bridgeMode: 'bridge', routingMode: 'all', name: d.name || (lang === 'ru' ? 'Entry → Egress' : 'Entry → Egress') }))}>
               {lang === 'ru' ? 'Применить' : 'Apply'}
