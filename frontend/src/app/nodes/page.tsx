@@ -613,6 +613,7 @@ export default function NodesPage() {
                       {node.reachability === 'jump' && <Badge tone="brand" dot>jump</Badge>}
                       {node.protectEntryIp && <Badge tone="success" dot>Protect IP</Badge>}
                       {node.trafficRole && <Badge tone={node.trafficRole === 'entry' ? 'brand' : node.trafficRole === 'egress' ? 'cyan' : 'warning'} dot>{node.trafficRole}</Badge>}
+                      {node.trafficRole === 'entry' && !node.protectEntryIp && <Badge tone="warning" dot>no protect</Badge>}
                       {busyNode?.id === node.id && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium text-brand">
                           <Icon name="refresh" size={11} className="animate-spin" /> {busyNode.label}…
