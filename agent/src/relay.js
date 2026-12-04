@@ -85,7 +85,7 @@ function normalizeRelays(config) {
       throw new Error('relay entry must be an object');
     }
     const id = normalizeId(entry.id);
-    const listenPort = normalizePort(entry.listenPort);
+    let listenPort = normalizePort(entry.listenPort);
     const targetsSource = Array.isArray(entry.targets) && entry.targets.length
       ? [...entry.targets].sort((a, b) => Number(a?.priority || 0) - Number(b?.priority || 0))
       : [{ host: entry.targetHost, port: entry.targetPort, priority: 0 }];
@@ -102,12 +102,18 @@ function normalizeRelays(config) {
     }
     if (!id) throw new Error('relay id is invalid');
     if (ids.has(id)) throw new Error(`relay ${id}: duplicate id`);
-    if (listenPort === null) throw new Error(`relay ${id}: listenPort must be 1..65535`);
-    if (ports.has(listenPort)) throw new Error(`relay ${id}: duplicate listenPort ${listenPort}`);
 
     const mode = entry.mode === undefined || entry.mode === null || entry.mode === ''
       ? 'direct' : entry.mode;
     if (!MODES.has(mode)) throw new Error(`relay ${id}: mode is invalid`);
+
+    if (mode === 'bridge-exit') {
+      // bridge-exit does not listen; listenPort is irrelevant but keep a stable value.
+      if (listenPort === null) listenPort = 0;
+    } else {
+      if (listenPort === null) throw new Error(`relay ${id}: listenPort must be 1..65535`);
+      if (ports.has(listenPort)) throw new Error(`relay ${id}: duplicate listenPort ${listenPort}`);
+    }
 
     let bridgePort = null;
     if (entry.bridgePort !== undefined && entry.bridgePort !== null && entry.bridgePort !== '') {
@@ -147,7 +153,7 @@ function normalizeRelays(config) {
       throw new Error(`relay ${id}: duplicate bridgePort ${bridgePort}`);
     }
     ids.add(id);
-    ports.add(listenPort);
+    if (mode !== 'bridge-exit') ports.add(listenPort);
     if (mode === 'bridge-entry') ports.add(bridgePort);
     result.push({
       id, listenPort,
