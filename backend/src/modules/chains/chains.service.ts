@@ -537,6 +537,7 @@ export class ChainsService {
     const beforeByNode = new Map<string, any[]>();
     beforeByNode.set(entryNode.id, (before as any)?.relays || []);
     const applied: string[] = [];
+    const warnings: Record<string, Array<{ level: string; code: string; message: string }>> = {};
     try {
       await this.agent.applyRelays(entryNode as any, relays);
       applied.push(entryNode.id);
@@ -549,11 +550,14 @@ export class ChainsService {
           const own = exitRelays.filter((relay) => relay.id.endsWith(`:${exit.id}`));
           await this.agent.applyRelays(node as any, own);
         }
-                const appliedConfig = await this.config.applyRevision(node.id);
+        const appliedConfig = await this.config.applyRevision(node.id);
         if (!appliedConfig?.applied) throw new Error(`Config apply failed on ${node.name}`);
+        if (Array.isArray((appliedConfig as any).warnings) && (appliedConfig as any).warnings.length) {
+          warnings[node.id] = (appliedConfig as any).warnings;
+        }
         applied.push(node.id);
       }
-      return { applied: true, relays: relays.length, bridge: bridge || undefined, nodes: applied.length };
+      return { applied: true, relays: relays.length, bridge: bridge || undefined, nodes: applied.length, warnings };
     } catch (error: any) {
       for (const [nodeId, previous] of beforeByNode) {
         const node = await this.prisma.node.findUnique({ where: { id: nodeId } });
