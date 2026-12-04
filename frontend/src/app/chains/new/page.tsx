@@ -127,7 +127,7 @@ function SchemaArrow() {
 }
 
 export default function ChainsPage() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [chains, setChains] = useState<ChainRow[]>([]);
   const [nodes, setNodes] = useState<NodeOption[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -554,6 +554,15 @@ export default function ChainsPage() {
       >
         <form id="chain-form" onSubmit={(event) => { event.preventDefault(); void save(); }} className="space-y-4">
           {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/40 p-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-fg">{lang === 'ru' ? 'Шаблон Entry → Egress' : 'Entry → Egress template'}</p>
+              <p className="text-[11px] text-muted">{lang === 'ru' ? 'Рекомендуется: bridge, routing all. Подходит для схемы клиент → entry → exit → интернет.' : 'Recommended: bridge, routing all. For client → entry → exit → internet.'}</p>
+            </div>
+            <Button size="sm" icon="route" onClick={() => setDraft((d) => ({ ...d, bridgeMode: 'bridge', routingMode: 'all', name: d.name || (lang === 'ru' ? 'Entry → Egress' : 'Entry → Egress') }))}>
+              {lang === 'ru' ? 'Применить' : 'Apply'}
+            </Button>
+          </div>
           <div>
             <Field label={t.name}>
               <input
@@ -591,6 +600,11 @@ export default function ChainsPage() {
                 <option value="direct">{t.chainBridgeDirect}</option>
                 <option value="bridge">{t.chainBridgeReverse}</option>
               </select>
+              <p className="mt-1 text-[11px] text-muted">
+                {lang === 'ru'
+                  ? 'Bridge: exit сам подключается к entry (обход DPI/TSPU на пути entry→exit). Direct: entry подключается к exit.'
+                  : 'Bridge: exit connects back to entry (bypasses DPI/TSPU on entry→exit path). Direct: entry connects to exit.'}
+              </p>
             </Field>
             <Field label={t.chainRoutingMode}>
               <select
