@@ -97,6 +97,65 @@ const emptyForm = (): FormState => ({
 
 const splitList = (value: string) => value.split(/[,;\n]/).map((item) => item.trim()).filter(Boolean);
 
+function parseShareLink(raw: string): Partial<MemberForm> | null {
+  const value = raw.trim();
+  if (!value) return null;
+  try {
+    if (value.startsWith('vmess://')) {
+      const decoded = JSON.parse(atob(value.slice(8).replace(/-/g, '+').replace(/_/g, '/')));
+      return {
+        protocol: 'vmess',
+        address: String(decoded.add || ''),
+        port: String(decoded.port || ''),
+        uuid: String(decoded.id || ''),
+        security: decoded.tls === 'tls' ? 'tls' : (decoded.security === 'reality' ? 'reality' : 'none'),
+        transport: String(decoded.net || 'tcp'),
+        sni: String(decoded.sni || decoded.host || ''),
+        path: String(decoded.path || ''),
+      };
+    }
+    const url = new URL(value);
+    const proto = url.protocol.replace(':', '').toLowerCase();
+    if (proto === 'ss') {
+      // ss://base64(method:password)@host:port#tag or ss://method:password@host:port
+      let method = 'aes-256-gcm';
+      let password = '';
+      if (url.username && !url.password && !url.username.includes(':')) {
+        try {
+          const decoded = atob(url.username.replace(/-/g, '+').replace(/_/g, '/'));
+          const [m, ...rest] = decoded.split(':');
+          method = m || method;
+          password = rest.join(':');
+        } catch { /* ignore */ }
+      } else {
+        method = decodeURIComponent(url.username || method);
+        password = decodeURIComponent(url.password || '');
+      }
+      return { protocol: 'shadowsocks', address: url.hostname, port: url.port, method, password };
+    }
+    if (!['vless', 'trojan', 'socks', 'http'].includes(proto)) return null;
+    const q = url.searchParams;
+    const security = q.get('security') || 'none';
+    const transport = q.get('type') || q.get('transport') || 'tcp';
+    return {
+      protocol: proto,
+      address: url.hostname,
+      port: url.port,
+      uuid: decodeURIComponent(url.username || ''),
+      password: decodeURIComponent(url.password || ''),
+      security,
+      transport,
+      sni: q.get('sni') || q.get('host') || '',
+      path: q.get('path') || '',
+      publicKey: q.get('pbk') || '',
+      shortId: q.get('sid') || '',
+      flow: q.get('flow') || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function BalancersPage() {
   const { t, lang } = useLang();
   const [rows, setRows] = useState<BalancerRow[]>([]);
@@ -619,6 +678,14 @@ export default function BalancersPage() {
                       <Button size="sm" variant="danger" icon="trash" onClick={() => setForm({ ...form, members: form.members.filter((_, i) => i !== index) })}>{t.delete}</Button>
                     </div>
                   </div>
+                  <div className="mb-3">
+                    <Field label={lang === 'ru' ? 'Ссылка для автозаполнения' : 'Share link autofill'} hint={lang === 'ru' ? 'Вставьте vless://, vmess://, trojan:// или ss:// — поля ниже заполнятся автоматически.' : 'Paste vless://, vmess://, trojan:// or ss:// to autofill fields below.'}>
+                      <input className="field mono text-[11px]" placeholder="vless://uuid@host:443?security=reality&..." onChange={(e) => {
+                        const parsed = parseShareLink(e.target.value);
+                        if (parsed) updateMember(index, parsed);
+                      }} />
+                    </Field>
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <Field label={t.protocol} hint={hint('Протокол исходящего подключения участника','Outbound protocol of the member')}>
                       <select className="field" value={member.protocol} onChange={(e) => updateMember(index, { protocol: e.target.value })}>
@@ -627,7 +694,7 @@ export default function BalancersPage() {
                     </Field>
                     <Field label={t.balancerAddress} hint={hint('Домен или IP сервера участника','Member server domain or IP')}><input className="field" value={member.address} onChange={(e) => updateMember(index, { address: e.target.value })} /></Field>
                     <Field label={t.balancerPort} hint={hint('Порт сервера участника, 1–65535','Member server port, 1–65535')}><input className="field" type="number" min={1} max={65535} value={member.port} onChange={(e) => updateMember(index, { port: e.target.value })} /></Field>
-                    <Field label={t.balancerUuid} hint={hint('UUID клиента для VLESS/VMess','Client UUID for VLESS/VMess')}><input className="field" value={member.uuid} onChange={(e) => updateMember(index, { uuid: e.target.value })} /></Field>
+                    <Field label={t.balancerUuid} hint={hint('UUID клиента на upstream-сервере. Для VLESS в XSS это ID пользователя (Users).','Client UUID on the upstream server. For VLESS in XSS this is the user ID (Users).')}><input className="field" value={member.uuid} onChange={(e) => updateMember(index, { uuid: e.target.value })} /></Field>
                     <Field label={t.balancerPassword} hint={hint('Пароль для Trojan/Shadowsocks','Password for Trojan/Shadowsocks')}><input className="field" type="password" value={member.password} onChange={(e) => updateMember(index, { password: e.target.value })} /></Field>
                     {memberAdvanced[index] && (
                       <>
