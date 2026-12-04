@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, Max } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, Max } from 'class-validator';
 
 export class CreateNodeDto {
   @IsString()
@@ -8,6 +8,13 @@ export class CreateNodeDto {
 
   @Matches(/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\d{1,3}(?:\.\d{1,3}){3})$/, { message: 'invalid node address' })
   address: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  @IsString({ each: true })
+  @Matches(/^\d{1,3}(?:\.\d{1,3}){3}$/, { each: true, message: 'invalid extra IPv4 address' })
+  extraIpv4Addresses?: string[];
 
   @IsOptional()
   @IsInt()
@@ -43,6 +50,13 @@ export class UpdateNodeDto {
   @IsOptional()
   @Matches(/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\d{1,3}(?:\.\d{1,3}){3})$/, { message: 'invalid node address' })
   address?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  @IsString({ each: true })
+  @Matches(/^\d{1,3}(?:\.\d{1,3}){3}$/, { each: true, message: 'invalid extra IPv4 address' })
+  extraIpv4Addresses?: string[];
 
   @IsOptional()
   @IsInt()

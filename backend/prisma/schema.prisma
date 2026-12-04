@@ -104,6 +104,7 @@ model Node {
   id                   String              @id @default(uuid())
   name                 String
   address              String
+  extraIpv4Addresses   Json?
   port                 Int                 @default(443)
   agentUrl             String?
   tokenHash            String

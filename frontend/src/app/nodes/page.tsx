@@ -29,6 +29,7 @@ type NodeMetricRow = {
 };
 type NodeRow = {
   id: string; name: string; address: string; port: number; status: string;
+  extraIpv4Addresses?: string[] | null;
   location?: string | null; geo?: NodeGeo | null; metrics?: NodeMetricRow[];
   agentVersion?: string | null;
   agentOutdated?: boolean;
@@ -432,7 +433,13 @@ export default function NodesPage() {
     setModalError('');
     try {
       const data = await api.get(`/api/wizard/nodes/${node.id}`);
-      setEditData({ ...data, name: data.name || node.name, address: data.address || node.address });
+      setEditData({
+        ...data,
+        name: data.name || node.name,
+        address: data.address || node.address,
+        extraIpv4Addresses: Array.isArray(data.extraIpv4Addresses) ? data.extraIpv4Addresses : [],
+        extraIpv4Text: (Array.isArray(data.extraIpv4Addresses) ? data.extraIpv4Addresses : []).join('\n'),
+      });
     } catch (e: any) {
       setEditNodeId(null);
       setError(e.message);
@@ -446,9 +453,14 @@ export default function NodesPage() {
     setModalError('');
     setNotice('');
     try {
+      const extraIpv4Addresses = String(editData.extraIpv4Text || '')
+        .split(/[\n,]+/)
+        .map((v) => v.trim())
+        .filter(Boolean);
       const body: Record<string, unknown> = {
         name: editData.name,
         address: editData.address,
+        extraIpv4Addresses,
         location: editData.location || undefined,
         sshUser: editData.sshUser,
         sshPort: Number(editData.sshPort) || 22,
@@ -642,6 +654,11 @@ export default function NodesPage() {
                     <p className="mono mt-0.5 truncate text-[10px] text-subtle">
                       {node.address}:{node.port} · {t.idLabel} {node.id.slice(0, 8)}
                     </p>
+                    {Array.isArray(node.extraIpv4Addresses) && node.extraIpv4Addresses.length > 0 && (
+                      <p className="mono mt-0.5 truncate text-[10px] text-cyan">
+                        +IPv4: {node.extraIpv4Addresses.join(', ')}
+                      </p>
+                    )}
                     {node.domain && (
                       <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-brand">
                         <Icon name="globe" size={12} className="shrink-0" />
@@ -906,6 +923,9 @@ export default function NodesPage() {
               </Field>
               <Field label={t.wizardHost}>
                 <input className="field" value={editData.address || ''} onChange={(e) => setEditData({ ...editData, address: e.target.value })} required />
+              </Field>
+              <Field label={lang === 'ru' ? 'Дополнительные IPv4' : 'Extra IPv4 addresses'} hint={lang === 'ru' ? 'По одному IP в строке или через запятую. Эти адреса указывают на ту же ноду.' : 'One IP per line or comma-separated. These addresses point to the same node.'}>
+                <textarea className="field mono min-h-20 text-[11px]" value={editData.extraIpv4Text || ''} onChange={(e) => setEditData({ ...editData, extraIpv4Text: e.target.value })} placeholder="2.27.255.170" />
               </Field>
               <Field label={t.wizardLocation}>
                 <select className="field" value={editData.location || ''} onChange={(e) => setEditData({ ...editData, location: e.target.value || null })}>

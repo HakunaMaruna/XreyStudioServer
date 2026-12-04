@@ -398,6 +398,7 @@ export class WizardService {
       id: node.id,
       name: node.name,
       address: node.address,
+      extraIpv4Addresses: Array.isArray((node as any).extraIpv4Addresses) ? (node as any).extraIpv4Addresses : [],
       location: node.location || credential?.location || null,
       authMode: credential?.authMode || 'key',
       sshHost: credential?.sshHost || node.address,
@@ -421,6 +422,25 @@ export class WizardService {
     const nodeData: Record<string, unknown> = {};
     if (dto.name !== undefined) nodeData.name = dto.name;
     if (dto.address !== undefined) nodeData.address = dto.address;
+    if (dto.extraIpv4Addresses !== undefined || dto.address !== undefined) {
+      const primary = dto.address ?? (node as any).address;
+      const raw = dto.extraIpv4Addresses !== undefined
+        ? dto.extraIpv4Addresses
+        : (Array.isArray((node as any).extraIpv4Addresses) ? (node as any).extraIpv4Addresses : []);
+      const out: string[] = [];
+      const seen = new Set<string>();
+      for (const item of raw || []) {
+        const ip = String(item || '').trim();
+        if (!ip) continue;
+        if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) throw new BadRequestException(`Invalid extra IPv4 address: ${ip}`);
+        const parts = ip.split('.').map((n) => Number(n));
+        if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) throw new BadRequestException(`Invalid extra IPv4 address: ${ip}`);
+        if (ip === primary || seen.has(ip)) continue;
+        seen.add(ip);
+        out.push(ip);
+      }
+      nodeData.extraIpv4Addresses = out;
+    }
     if (dto.location !== undefined) nodeData.location = dto.location;
     if (dto.jumpNodeId !== undefined) {
       const jumpNodeId = dto.jumpNodeId || null;

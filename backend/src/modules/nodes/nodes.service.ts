@@ -111,16 +111,36 @@ export class NodesService {
     };
   }
 
+  private normalizeExtraIpv4(addresses: string[] | undefined, primaryAddress: string) {
+    if (addresses === undefined) return undefined;
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of addresses || []) {
+      const ip = String(raw || '').trim();
+      if (!ip) continue;
+      if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) throw new BadRequestException(`Invalid extra IPv4 address: ${ip}`);
+      const parts = ip.split('.').map((n) => Number(n));
+      if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) throw new BadRequestException(`Invalid extra IPv4 address: ${ip}`);
+      if (ip === primaryAddress) continue;
+      if (seen.has(ip)) continue;
+      seen.add(ip);
+      out.push(ip);
+    }
+    return out;
+  }
+
   async create(dto: CreateNodeDto, actor: AuthUser) {
     await assertNotPanelHost(dto.address, 'address');
     if (dto.agentUrl) await assertNotPanelHost(dto.agentUrl, 'agentUrl');
     if (actor.role !== Role.ADMIN && dto.organizationId && dto.organizationId !== actor.organizationId) {
       throw new ForbiddenException('Cannot assign a node to another organization');
     }
+    const extraIpv4Addresses = this.normalizeExtraIpv4(dto.extraIpv4Addresses, dto.address);
     const agentToken = randomBytes(32).toString('hex');
     const data: any = {
       name: dto.name,
       address: dto.address,
+      extraIpv4Addresses: extraIpv4Addresses ?? [],
       port: dto.port || 443,
       agentUrl: dto.agentUrl || null,
       tokenHash: this.hashToken(agentToken),
@@ -139,10 +159,17 @@ export class NodesService {
   async update(id: string, dto: UpdateNodeDto, actor: AuthUser) {
     if (dto.address) await assertNotPanelHost(dto.address, 'address');
     if (dto.agentUrl) await assertNotPanelHost(dto.agentUrl, 'agentUrl');
-    await this.findOne(id, actor);
+    const existing = await this.findOne(id, actor);
     const data: Prisma.NodeUpdateInput = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.address !== undefined) data.address = dto.address;
+    if (dto.extraIpv4Addresses !== undefined) {
+      const primary = dto.address ?? (existing as any).address;
+      (data as any).extraIpv4Addresses = this.normalizeExtraIpv4(dto.extraIpv4Addresses, primary);
+    } else if (dto.address !== undefined) {
+      const current = Array.isArray((existing as any).extraIpv4Addresses) ? (existing as any).extraIpv4Addresses as string[] : [];
+      (data as any).extraIpv4Addresses = this.normalizeExtraIpv4(current, dto.address);
+    }
     if (dto.port !== undefined) data.port = dto.port;
     if (dto.agentUrl !== undefined) data.agentUrl = dto.agentUrl;
     if (dto.location !== undefined) data.location = dto.location;

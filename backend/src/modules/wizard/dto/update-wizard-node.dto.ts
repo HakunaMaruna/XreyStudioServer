@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 HakunaMaruna
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export class UpdateWizardNodeDto {
   @IsOptional() @IsString() @MaxLength(120) name?: string;
   @IsOptional() @IsString() @MaxLength(253) address?: string;
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(16)
+  @IsString({ each: true })
+  @Matches(/^\d{1,3}(?:\.\d{1,3}){3}$/, { each: true, message: 'invalid extra IPv4 address' })
+  extraIpv4Addresses?: string[];
   @IsOptional() @Matches(/^[A-Z]{2}$/) location?: string;
 
   @IsOptional() @IsIn(['password', 'password_key', 'key']) authMode?: 'password' | 'password_key' | 'key';
