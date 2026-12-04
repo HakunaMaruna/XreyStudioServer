@@ -709,6 +709,9 @@ export class ConfigGeneratorService {
     if (ctx?.trafficRole === 'entry' && catchAllDirect && !ctx?.protectEntryIp) {
       warnings.push({ level: 'warn', code: 'entry.role.unprotected', message: 'Нода помечена как Entry, но Protect Entry IP выключен и catch-all идёт в direct/freedom.' });
     }
+    if (ctx?.trafficRole === 'mixed') {
+      warnings.push({ level: 'warn', code: 'node.role.mixed', message: 'Нода помечена как Mixed: entry и exit на одной ноде повышают риск блокировки IP.' });
+    }
     return warnings;
   }
 

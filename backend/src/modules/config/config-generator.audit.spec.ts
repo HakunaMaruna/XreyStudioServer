@@ -75,4 +75,14 @@ describe('ConfigGeneratorService audit/protectEntryIp', () => {
     }, { trafficRole: 'entry', protectEntryIp: false });
     expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'entry.role.unprotected', level: 'warn' })]));
   });
+
+  it('warns when node role is mixed', () => {
+    const service = mk({ id: 'n1', inbounds: [], organizationId: null });
+    const audit = service.auditConfig({
+      routing: { domainStrategy: 'IPOnDemand', rules: [{ type: 'field', network: 'tcp,udp', outboundTag: 'blocked' }] },
+      inbounds: [{ protocol: 'vless', sniffing: { enabled: true } }],
+      outbounds: [{ tag: 'direct', protocol: 'freedom' }, { tag: 'blocked', protocol: 'blackhole' }],
+    }, { trafficRole: 'mixed' });
+    expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'node.role.mixed', level: 'warn' })]));
+  });
 });
