@@ -112,24 +112,32 @@ export class AgentClientService {
       if (credential.passphrase) config.passphrase = decryptSecret(credential.passphrase);
     }
     if (!config.password && !config.privateKey) throw new BadRequestException('Jump node has no usable SSH credentials');
-    const ssh = new Client();
-    await new Promise<void>((resolve, reject) => {
-      ssh.once('ready', () => resolve());
-      ssh.once('error', reject);
-      ssh.connect(config);
-    });
-    try {
-      const socket = await new Promise<any>((resolve, reject) => {
-        ssh.forwardOut('127.0.0.1', 0, node.address, 9090, (error, stream) => {
-          if (error || !stream) reject(error || new Error('Jump forwardOut failed'));
-          else resolve(stream);
+
+    let lastError: any;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const ssh = new Client();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          ssh.once('ready', () => resolve());
+          ssh.once('error', reject);
+          ssh.connect(config);
         });
-      });
-      return { socket, close: () => { try { ssh.end(); } catch { /* already closed */ } } };
-    } catch (error) {
-      ssh.end();
-      throw error;
+        const socket = await new Promise<any>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('Jump forwardOut timeout')), 8000);
+          ssh.forwardOut('127.0.0.1', 0, node.address, 9090, (error, stream) => {
+            clearTimeout(timer);
+            if (error || !stream) reject(error || new Error('Jump forwardOut failed'));
+            else resolve(stream);
+          });
+        });
+        return { socket, close: () => { try { ssh.end(); } catch { /* already closed */ } } };
+      } catch (error: any) {
+        lastError = error;
+        try { ssh.end(); } catch { /* already closed */ }
+        if (attempt < 3) await new Promise((r) => setTimeout(r, 500 * attempt));
+      }
     }
+    throw lastError || new Error('Jump forwardOut failed');
   }
 
   /** Agents use their own AGENT_TOKEN as the shared secret. Prefer the per-node
