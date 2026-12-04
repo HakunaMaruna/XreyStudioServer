@@ -313,6 +313,18 @@ export default function NodesPage() {
   };
 
   const apply = async (id: string) => {
+    try {
+      const audit: any = await api.get(`/api/nodes/${id}/config-audit`);
+      const warnings = Array.isArray(audit?.warnings) ? audit.warnings : [];
+      const critical = warnings.filter((w: any) => w.level === 'critical');
+      if (critical.length && !confirm(`Config audit: ${critical.length} critical warning(s). Apply anyway?\n${critical.map((w: any) => w.code).join(', ')}`)) {
+        throw new Error('Apply cancelled: config audit has critical warnings');
+      }
+    } catch (e: any) {
+      if (String(e?.message || '').startsWith('Apply cancelled')) throw e;
+      // Audit endpoint failure should not block apply; surface as notice.
+      setNotice(`Config audit unavailable: ${e?.message || 'unknown error'}`);
+    }
     await api.post(`/api/nodes/${id}/apply`, {});
     await load();
   };
@@ -931,6 +943,12 @@ export default function NodesPage() {
                   <option value="egress">Egress</option>
                   <option value="mixed">Mixed (risk)</option>
                 </select>
+                {editData.trafficRole === 'entry' && !editData.protectEntryIp && (
+                  <div className="mt-1 text-[11px] text-warning">Entry без Protect Entry IP: риск утечки entry IP при direct/fallback.</div>
+                )}
+                {editData.trafficRole === 'mixed' && (
+                  <div className="mt-1 text-[11px] text-warning">Mixed: entry и exit на одной ноде — выше риск блокировки IP.</div>
+                )}
               </Field>
               <label className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-fg sm:col-span-2">
                 <input type="checkbox" checked={Boolean(editData.protectEntryIp)} onChange={(e) => setEditData({ ...editData, protectEntryIp: e.target.checked })} />

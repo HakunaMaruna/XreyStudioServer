@@ -62,7 +62,17 @@ git reset --hard origin/$BRANCH
 if grep -q '^XSS_IMAGE_TAG=' .env; then sed -i 's/^XSS_IMAGE_TAG=.*/XSS_IMAGE_TAG=$TAG/' .env; else echo 'XSS_IMAGE_TAG=$TAG' >> .env; fi
 sudo docker compose -f docker-compose.control.yml -f docker-compose.cluster.yml pull backend backend-worker frontend store
 sudo docker compose -f docker-compose.control.yml -f docker-compose.cluster.yml up -d --no-build --no-deps --force-recreate backend backend-worker frontend store
-sleep 15
-curl -fsS http://127.0.0.1:3000/api/health
+ok=""
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  code=\$(curl -s -o /tmp/xss-health.json -w "%{http_code}" http://127.0.0.1:3000/api/health || true)
+  if [ "\$code" = "200" ]; then ok=1; cat /tmp/xss-health.json; break; fi
+  echo "health attempt \$i: \$code"
+  sleep 6
+done
+if [ -z "\$ok" ]; then
+  echo "Health check failed after retries"
+  sudo docker compose -f docker-compose.control.yml -f docker-compose.cluster.yml ps
+  exit 1
+fi
 SSH
 echo "==> Deploy OK: $TAG"
