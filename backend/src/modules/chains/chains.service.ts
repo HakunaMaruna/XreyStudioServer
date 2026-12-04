@@ -105,7 +105,10 @@ export class ChainsService {
     const value = String(sni || '').trim().toLowerCase();
     if (!value) return '127.0.0.1:8443';
     const isIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value) || value.includes(':');
-    const isManagedNodeDomain = value.endsWith('.node.h2onetwork.pro');
+    const isManagedNodeDomain =
+      value.endsWith('.node.h2onetwork.pro') ||
+      value.endsWith('.agent.h2onetwork.pro') ||
+      value.endsWith('.node.12o4.space');
     if (isIp || isManagedNodeDomain) return '127.0.0.1:8443';
     return `${String(sni).trim()}:443`;
   }
