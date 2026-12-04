@@ -101,6 +101,15 @@ export class ChainsService {
     return node;
   }
 
+  private realityDestForSni(sni: string) {
+    const value = String(sni || '').trim().toLowerCase();
+    if (!value) return '127.0.0.1:8443';
+    const isIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(value) || value.includes(':');
+    const isManagedNodeDomain = value.endsWith('.node.h2onetwork.pro');
+    if (isIp || isManagedNodeDomain) return '127.0.0.1:8443';
+    return `${String(sni).trim()}:443`;
+  }
+
   private async domainForNode(nodeId: string) {
     const domain = await this.prisma.nodeDomain.findFirst({
       where: { nodeId, releasedAt: null },
@@ -265,7 +274,7 @@ export class ChainsService {
             realityShortIds: [hop.shortId],
             realityServerNames: [hop.sni],
             realityFingerprint: 'chrome',
-            realityDest: '127.0.0.1:8443',
+            realityDest: this.realityDestForSni(hop.sni),
             spiderX: '/',
           },
           enabled: true,
@@ -318,7 +327,7 @@ export class ChainsService {
               flow: 'xtls-rprx-vision', realityPrivateKey: hop.privateKey,
               realityPublicKey: hop.publicKey, realityShortIds: [hop.shortId],
               realityServerNames: [hop.sni], realityFingerprint: 'chrome',
-              realityDest: '127.0.0.1:8443', spiderX: '/',
+              realityDest: this.realityDestForSni(hop.sni), spiderX: '/',
             },
           },
         });

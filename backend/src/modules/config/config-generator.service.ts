@@ -690,7 +690,7 @@ export class ConfigGeneratorService {
       const dest = String(reality.dest || '').toLowerCase().trim();
       const destHost = dest.replace(/^\[|\]$/g, '').split(':')[0];
       if (destHost && (destHost === '127.0.0.1' || destHost === 'localhost' || destHost === '::1' || (nodeAddr && destHost === nodeAddr))) {
-        warnings.push({ level: 'warn', code: 'reality.dest.self', message: `Inbound ${inbound?.tag || '?'}: REALITY dest указывает на self/localhost (${reality.dest}). Для self-steal используйте реальный локальный сайт на том же IP:443 и проверьте SNI/dest.` });
+        warnings.push({ level: 'info', code: 'reality.dest.self', message: `Inbound ${inbound?.tag || '?'}: REALITY dest указывает на локальный/self dest (${reality.dest}). Для self-steal это нормально при работающем локальном decoy/сайте; проверьте, что SNI и cert совпадают с dest.` });
       }
       if (!dest) {
         warnings.push({ level: 'warn', code: 'reality.dest.missing', message: `Inbound ${inbound?.tag || '?'}: REALITY dest не задан.` });
