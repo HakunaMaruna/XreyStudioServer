@@ -1,14 +1,29 @@
 # XreyStudioServer (XSS)
 
-Self-hosted control panel for **Xray-core** with multi-node agents, client management, subscription delivery, payments, Telegram integration and monitoring.
+Self-hosted control panel for **Xray-core**: nodes, users, subscriptions, routing chains, balancers, monitoring, backups and Telegram notifications.
 
-> Short name: **XSS** · Repository: `XreyStudioServer` · Current version: **v2.62.6**
+> **XSS** · `XreyStudioServer` · v2.62.13 · AGPL-3.0-or-later
 
-Self-hosted Xray VPN panel, node manager and subscription server with traffic analytics, HWID
-device limits, encrypted backups and a documented operator workflow.
+[Русская версия](README.ru.md) · [Docs](docs/) · [Install](docs/install.md) · [API](docs/api.md) · [Architecture](docs/architecture.md)
 
-**Keywords:** self-hosted VPN panel, Xray control panel, VPN subscription manager, multi-node
-management, encrypted backups, Prometheus metrics.
+## Screenshots
+
+| Dashboard | Nodes | Users |
+|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Nodes](docs/screenshots/nodes.png) | ![Users](docs/screenshots/users.png) |
+
+| Inbounds | Chains | Subscription |
+|---|---|---|
+| ![Inbounds](docs/screenshots/inbounds.png) | ![Chains](docs/screenshots/chains.png) | ![Subscription](docs/screenshots/subscription.png) |
+
+<details>
+<summary>More screenshots</summary>
+
+| Login | Public docs | Decoy mode |
+|---|---|---|
+| ![Login](docs/screenshots/login.png) | ![Public docs](docs/screenshots/public-docs.png) | ![Decoy mode](docs/screenshots/decoy.png) |
+
+</details>
 
 ## Contents
 
@@ -24,37 +39,16 @@ management, encrypted backups, Prometheus metrics.
 
 ## Features
 
-- Web admin panel for users, clients, nodes, inbounds, hosts and routing rules.
-- Traffic limits, expiry dates, statuses, protocols and keys.
-- Multi-node management: registration, health checks, metrics, logs, Xray restart.
-- Xray configuration generation, validation, apply and rollback.
-- Public subscription page with QR codes and client instructions.
-- Subscription formats: raw, base64, Clash / Clash Meta, sing-box, JSON.
-- Format auto-detection by `User-Agent`.
-- RBAC: `ADMIN`, `OPERATOR`, `USER`.
-- Per-user device limit (HWID): bind devices by subscription token, revoke from the Users page,
-  and reject unregistered devices once the cap is reached.
-- Multi-tenant organizations and white-label branding.
-- Audit log, backups and restore, plus the `xss` interactive terminal menu.
-- Payments, plans, trials, referrals and resellers (extensible).
-- Notifications via Telegram, generic webhook, SMTP email and Signal (`signal-cli-rest-api`).
-- AdminLTE-based control panel UI by default (v2.23.2): sidebar, cards and tables, light/dark themes,
-  full Russian/English localization and mobile layout. The legacy Aurora UI is still available via the
-  in-app switch or `NEXT_PUBLIC_UI=aurora`.
-- Searchable, sortable, paginated tables; user edit forms and dashboard charts.
-- Full CRUD forms for hosts and routing rules, plus a config revision browser with rollback.
-- Server-side search, sorting, filtering and pagination for large user lists.
-- Alert history stored in PostgreSQL with an admin UI and a channel-status overview.
-- Provisioned Grafana alerts delivered through a token-protected webhook.
-- Argon2id password hashing with transparent compatibility for existing bcrypt hashes.
-- Per-user traffic reports from nodes, stored per period with automatic quota enforcement.
-- Reports by organization and protocol with CSV export.
-- Admin UI for audit logs, organizations, payments, subscription plans, inbound editing and node logs.
-- Paid plans automatically activate users, reset traffic and set the expiry date.
-- Hysteria2 / TUIC / WireGuard via a sing-box adapter on the node.
-- Prometheus metrics and a pre-provisioned Grafana dashboard; Kubernetes manifests with Prometheus/Grafana.
-- Backup and restore management in the UI, daily traffic charts and CSV exports.
-- Redis-backed global rate limiting shared across replicas, with an in-memory fallback.
+- **Users & access**: users, statuses, expiry/traffic limits, speed limits, HWID device limits, RBAC (`ADMIN`/`OPERATOR`/`USER`), organizations/squads.
+- **Nodes & agents**: multi-node management, health checks, metrics, logs, Xray restart/update, jump-node support, extra IPv4 addresses, encrypted agent secrets.
+- **Inbounds & protocols**: VLESS Reality, VMess WS, Trojan, Shadowsocks, Hysteria2/TUIC/WireGuard (sing-box adapter), AmneziaWG, recipes and full inbound CRUD.
+- **Subscriptions**: public `/sub/<token>` page with QR, copy/import links, app instructions, formats `raw/base64/clash/singbox/json`, User-Agent format detection.
+- **Chains & balancers**: RU→EU routing chains (bridge/relay hops), chain status/observability, balancers for multi-node distribution.
+- **Routing & config**: hosts/rules, DNS profiles, config profiles/geodata, config generation/validation/apply/rollback, revisions.
+- **Monitoring & reports**: Prometheus/Grafana, traffic reports/charts/CSV, audit log, alert history, Cheburcheck block checks with Telegram digest.
+- **Notifications**: Telegram, webhook, SMTP, Signal.
+- **Operations**: backups/restore, snapshots, updates, doctor diagnostics, `xss` CLI menu, API tokens/MCP.
+- **Security**: HTTPS via Caddy, JWT auth, Argon2id passwords, Redis-backed rate limiting, CSRF/XSS/SQLi/IDOR protections, mTLS/signed agent channel, decoy entry mode.
 
 ## Architecture
 
@@ -404,8 +398,8 @@ cd agent && npm install && npm start
 
 ## Documentation
 
-Start with the [operator UI guide](docs/user-guide.md) and the [process diagrams](docs/processes.md).
-The full set of guides lives in [`docs/`](docs/):
+Start with the [docs index](docs/README.md), the [operator UI guide](docs/user-guide.md), and the [process diagrams](docs/processes.md).
+Full guides live in [`docs/`](docs/):
 
 - [Installation](docs/install.md) — deployment modes, verification checklist and rollback.
 - [Node onboarding](docs/node-onboarding.md) — connect an agent and verify traffic.

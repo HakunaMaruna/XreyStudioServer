@@ -271,7 +271,7 @@ bind to `PANEL_BIND_IP` (127.0.0.1 by default).
    ```
 
 3. The script checks CPU/RAM/disk/OS/architecture, asks for the mode and domain (unless flags are used), then shows a summary and asks for confirmation.
-4. It clones a **pinned release tag** (`v2.62.6` by default, override with `--version TAG`) into the current directory. If the tag is unavailable, it falls back to `main`.
+4. It clones a **pinned release tag** (`v2.62.13` by default, override with `--version TAG`) into the current directory. If the tag is unavailable, it falls back to `main`.
 5. It creates `.env` with generated secrets: `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ADMIN_PASSWORD`, `AGENT_TOKEN`, `ALERT_WEBHOOK_TOKEN`, `POSTGRES_PASSWORD`, `UPDATER_TOKEN` and others. `.env` is chmod 600.
 6. It starts PostgreSQL and Redis, builds the backend image and runs `npx prisma db push --skip-generate` — this creates the database schema **before** the API starts. Without this step a fresh install would fail because the bootstrap seed reads the `User` table.
 7. It starts the panel containers (`postgres`, `redis`, `backend`, `frontend` via Caddy dependencies, `caddy`) and installs the `xss` CLI symlink.
