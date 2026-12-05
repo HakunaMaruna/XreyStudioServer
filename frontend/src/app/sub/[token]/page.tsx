@@ -71,9 +71,12 @@ export default function SubscriptionPage() {
   const [platform, setPlatform] = useState<string>('all');
   const [appFilter, setAppFilter] = useState<string>('featured');
   const [now, setNow] = useState(0);
+  const [origin, setOrigin] = useState('');
 
   const apiBase = process.env.NEXT_PUBLIC_API_URL || '';
   const isPreview = token === 'preview';
+
+  useEffect(() => { setOrigin(window.location.origin); }, []);
 
   useEffect(() => {
     setNow(Date.now());
@@ -172,8 +175,9 @@ export default function SubscriptionPage() {
 
   const subscriptionUrl = useMemo(() => {
     const hwid = isPreview ? '' : getBrowserHwid();
-    return `${apiBase}/api/subscriptions/${token}?format=base64${hwid ? `&hwid=${encodeURIComponent(hwid)}` : ''}`;
-  }, [token, apiBase, isPreview]);
+    const base = apiBase || origin;
+    return `${base}/api/subscriptions/${token}?format=base64${hwid ? `&hwid=${encodeURIComponent(hwid)}` : ''}`;
+  }, [token, apiBase, isPreview, origin]);
 
   const deepLink = (app: VpnApp) => app.deepLinkTemplate
     ? app.deepLinkTemplate.replace('{subscription_url}', encodeURIComponent(subscriptionUrl))
