@@ -83,10 +83,12 @@ export class CheburcheckService implements OnModuleInit, OnModuleDestroy {
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean);
+      const activeNodes = await this.prisma.node.findMany({ select: { id: true, address: true }, take: 20 });
+      const activeNodeIds = activeNodes.map((row) => row.id);
       const domains = configured.length
         ? configured
         : (await this.prisma.nodeDomain.findMany({
-            where: { releasedAt: null },
+            where: { releasedAt: null, nodeId: { in: activeNodeIds } },
             select: { fqdn: true },
             take: 20,
           })).map((row) => row.fqdn);
@@ -94,7 +96,7 @@ export class CheburcheckService implements OnModuleInit, OnModuleDestroy {
       // subnet/AS blocking. Cheburcheck maintains separate domain and IPv4 bases.
       const includeIps = process.env.CHEBURCHECK_CHECK_IPS !== 'false';
       const ips = includeIps
-        ? (await this.prisma.node.findMany({ select: { address: true }, take: 20 })).map((row) => row.address)
+        ? activeNodes.map((row) => row.address)
         : [];
       const targets = [...new Set([...domains, ...ips])].filter(Boolean).slice(0, 40);
       if (!targets.length) return;
