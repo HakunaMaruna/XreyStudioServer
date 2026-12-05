@@ -6,6 +6,8 @@ Self-hosted control panel for **Xray-core**: nodes, users, subscriptions, routin
 
 [Русская версия](README.ru.md) · [Docs](docs/) · [Install](docs/install.md) · [API](docs/api.md) · [Architecture](docs/architecture.md)
 
+![Dashboard](docs/screenshots/dashboard.png)
+
 ## Screenshots
 
 | Dashboard | Nodes | Users |

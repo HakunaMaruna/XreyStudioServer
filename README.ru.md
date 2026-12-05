@@ -6,6 +6,8 @@ Self-hosted панель управления **Xray-core**: ноды, поль�
 
 [English version](README.md) · [Документация](docs/) · [Установка](docs/install.md) · [API](docs/api.md) · [Архитектура](docs/architecture.md)
 
+![Дашборд](docs/screenshots/dashboard.png)
+
 ## Скриншоты
 
 | Дашборд | Ноды | Пользователи |
